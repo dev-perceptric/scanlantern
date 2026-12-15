@@ -1,0 +1,40 @@
+export const SCHEDULES = ["off", "daily", "weekly", "monthly"] as const;
+export type Schedule = (typeof SCHEDULES)[number];
+
+export const PLAN_IDS = ["free", "starter", "pro", "msp"] as const;
+export type PlanId = (typeof PLAN_IDS)[number];
+
+export interface Plan {
+  readonly name: string;
+  readonly priceMonthly: number;
+  readonly maxTargets: number;
+  readonly schedules: readonly Schedule[];
+}
+
+const FREE_TARGETS = 1;
+const STARTER_TARGETS = 10;
+const PRO_TARGETS = 50;
+const MSP_TARGETS = 100;
+const STARTER_PRICE = 39;
+const PRO_PRICE = 129;
+const MSP_PRICE = 299;
+
+export const PLANS: Readonly<Record<PlanId, Plan>> = {
+  free: { name: "Free", priceMonthly: 0, maxTargets: FREE_TARGETS, schedules: ["off", "monthly"] },
+  starter: { name: "Starter", priceMonthly: STARTER_PRICE, maxTargets: STARTER_TARGETS, schedules: ["off", "weekly", "monthly"] },
+  pro: { name: "Pro", priceMonthly: PRO_PRICE, maxTargets: PRO_TARGETS, schedules: SCHEDULES },
+  msp: { name: "MSP", priceMonthly: MSP_PRICE, maxTargets: MSP_TARGETS, schedules: SCHEDULES },
+};
+
+export const planFor = (id: string): Plan => PLANS[(PLAN_IDS as readonly string[]).includes(id) ? (id as PlanId) : "free"]; // guarded by the includes check
+
+export const SCHEDULE_LABEL: Readonly<Record<Schedule, string>> = {
+  off: "Off", daily: "Every day", weekly: "Every week", monthly: "Every month",
+};
+
+/** Postgres interval for each schedule; "off" has none. */
+export const SCHEDULE_INTERVAL: Readonly<Record<Schedule, string | null>> = {
+  off: null, daily: "1 day", weekly: "7 days", monthly: "1 month",
+};
+
+export const isSchedule = (value: string): value is Schedule => (SCHEDULES as readonly string[]).includes(value);

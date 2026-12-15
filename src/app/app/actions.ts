@@ -1,0 +1,182 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import * as OTPAuth from "otpauth";
+import { sql } from "@/lib/db";
+import { audit, canEdit, clientIp, rateLimit, requireUser, requireWorkspace } from "@/lib/auth";
+import { encrypt, randomToken } from "@/lib/crypto";
+import { codeMatches } from "@/lib/totp";
+import { isStatus } from "@/lib/findings";
+import { HostError, normalizeHost, resolvePublic } from "@/lib/net";
+import { SCHEDULE_INTERVAL, isSchedule, planFor } from "@/lib/plans";
+import { looksLikeId } from "@/lib/queries";
+import { queueScan } from "@/lib/scans";
+import { checkOwnership, viaParent } from "@/lib/verify";
+
+const MANUAL_SCANS_PER_HOUR = 10;
+const VERIFY_CHECKS_PER_HOUR = 30;
+const HOUR_SECONDS = 3600;
+const MAX_NOTE = 1000;
+const TOTP_SECRET_BYTES = 20;
+
+function fail(path: string, error: string): never {
+  redirect(`${path}${path.includes("?") ? "&" : "?"}${new URLSearchParams({ error }).toString()}`);
+}
+
+async function editableWorkspace(path: string): Promise<{ readonly userId: string; readonly workspaceId: string; readonly plan: string }> {
+  const { user, workspace } = await requireWorkspace();
+  if (!canEdit(workspace)) fail(path, "Your role can only view this workspace.");
+  return { userId: user.id, workspaceId: workspace.id, plan: workspace.plan };
+}
+
+async function ownTarget(workspaceId: string, targetId: string): Promise<{ readonly id: string; readonly host: string; readonly verify_token: string; readonly verified_at: Date | null }> {
+  if (!looksLikeId(targetId)) redirect("/app/targets");
+  const [target] = await sql`select id, host, verify_token, verified_at from targets where id = ${targetId} and workspace_id = ${workspaceId}`;
+  if (!target) redirect("/app/targets");
+  return { id: target.id, host: target.host, verify_token: target.verify_token, verified_at: target.verified_at };
+}
+
+export async function addTarget(form: FormData): Promise<void> {
+  const path = "/app/targets/new";
+  const { userId, workspaceId, plan } = await editableWorkspace(path);
+  if (form.get("consent") !== "yes") fail(path, "Please confirm you own this target or have written permission to test it.");
+  const raw = String(form.get("host") ?? "");
+  const host = await (async (): Promise<string> => {
+    try {
+      const clean = normalizeHost(raw);
+      await resolvePublic(clean);
+      return clean;
+    } catch (error) {
+      return fail(`${path}?${new URLSearchParams({ host: raw }).toString()}`, error instanceof HostError ? error.message : "We couldn't find that host. Check the spelling.");
+    }
+  })();
+  const [{ count }] = await sql`select count(*)::int as count from targets where workspace_id = ${workspaceId}`;
+  if (count >= planFor(plan).maxTargets) fail(path, `Your plan allows ${planFor(plan).maxTargets} target${planFor(plan).maxTargets === 1 ? "" : "s"}. Remove one or upgrade.`);
+  const [target] = await sql`
+    insert into targets (workspace_id, host, verify_token, consent_at, consent_ip, consent_user_id)
+    values (${workspaceId}, ${host}, ${randomToken()}, now(), ${await clientIp()}, ${userId})
+    on conflict (workspace_id, host) do nothing
+    returning id`;
+  if (!target) fail(path, "That target is already in your workspace.");
+  await audit(workspaceId, userId, "target.add", { host });
+  if (await viaParent(workspaceId, host)) {
+    await sql`update targets set verified_at = now(), verify_method = 'parent', verify_checked_at = now() where id = ${target.id}`;
+    await queueScan(workspaceId, target.id, userId, "verify");
+  }
+  redirect(`/app/targets/${target.id}`);
+}
+
+export async function verifyTarget(form: FormData): Promise<void> {
+  const { userId, workspaceId } = await editableWorkspace("/app/targets");
+  const target = await ownTarget(workspaceId, String(form.get("targetId")));
+  const path = `/app/targets/${target.id}`;
+  if (!(await rateLimit(`verify:${workspaceId}`, VERIFY_CHECKS_PER_HOUR, HOUR_SECONDS))) fail(path, "Too many checks. Wait a bit and try again.");
+  const method = await checkOwnership(workspaceId, target.host, target.verify_token);
+  if (!method) fail(path, "We couldn't find your proof yet. DNS changes can take a few minutes to show up. Try again soon.");
+  await sql`update targets set verified_at = now(), verify_method = ${method}, verify_checked_at = now(), verify_lapsed = false where id = ${target.id}`;
+  await audit(workspaceId, userId, "target.verified", { host: target.host, method });
+  await queueScan(workspaceId, target.id, userId, "verify");
+  revalidatePath(path);
+  redirect(`${path}?ok=verified`);
+}
+
+export async function scanNow(form: FormData): Promise<void> {
+  const { userId, workspaceId } = await editableWorkspace("/app/targets");
+  const target = await ownTarget(workspaceId, String(form.get("targetId")));
+  const path = `/app/targets/${target.id}`;
+  if (!target.verified_at) fail(path, "Prove you own this target before scanning it.");
+  if (!(await rateLimit(`scan:${workspaceId}`, MANUAL_SCANS_PER_HOUR, HOUR_SECONDS))) fail(path, "You've started a lot of scans this hour. Try again later.");
+  const trigger = form.get("trigger") === "rescan" ? "rescan" : "manual";
+  const scanId = await queueScan(workspaceId, target.id, userId, trigger);
+  await audit(workspaceId, userId, "scan.start", { host: target.host, trigger });
+  redirect(`/app/scans/${scanId}`);
+}
+
+export async function setSchedule(form: FormData): Promise<void> {
+  const { userId, workspaceId, plan } = await editableWorkspace("/app/targets");
+  const target = await ownTarget(workspaceId, String(form.get("targetId")));
+  const path = `/app/targets/${target.id}`;
+  const schedule = String(form.get("schedule"));
+  if (!isSchedule(schedule)) fail(path, "Pick a schedule.");
+  if (!planFor(plan).schedules.includes(schedule)) fail(path, `The ${planFor(plan).name} plan can't scan ${schedule}. Upgrade to scan more often.`);
+  const interval = SCHEDULE_INTERVAL[schedule];
+  await sql`update targets set schedule = ${schedule}, next_run_at = ${interval ? sql`now() + ${interval}::interval` : null} where id = ${target.id}`;
+  await audit(workspaceId, userId, "target.schedule", { host: target.host, schedule });
+  revalidatePath(path);
+  redirect(`${path}?ok=schedule`);
+}
+
+export async function deleteTarget(form: FormData): Promise<void> {
+  const { userId, workspaceId } = await editableWorkspace("/app/targets");
+  const target = await ownTarget(workspaceId, String(form.get("targetId")));
+  await sql`delete from targets where id = ${target.id}`;
+  await audit(workspaceId, userId, "target.delete", { host: target.host });
+  redirect("/app/targets");
+}
+
+export async function setFindingStatus(form: FormData): Promise<void> {
+  const { userId, workspaceId } = await editableWorkspace("/app/findings");
+  const id = String(form.get("findingId"));
+  if (!looksLikeId(id)) redirect("/app/findings");
+  const path = `/app/findings/${id}`;
+  const status = String(form.get("status"));
+  const note = String(form.get("note") ?? "").trim().slice(0, MAX_NOTE);
+  if (!isStatus(status) || status === "fixed") fail(path, "Pick a status.");
+  const [before] = await sql`select status from findings where id = ${id} and workspace_id = ${workspaceId}`;
+  if (!before) redirect("/app/findings");
+  await sql.begin(async (tx) => {
+    await tx`update findings set status = ${status}, fixed_at = null where id = ${id}`;
+    await tx`insert into finding_events (finding_id, user_id, kind, from_status, to_status, note) values (${id}, ${userId}, 'status', ${before.status}, ${status}, ${note || null})`;
+  });
+  revalidatePath(path);
+  redirect(path);
+}
+
+export async function addComment(form: FormData): Promise<void> {
+  const { userId, workspaceId } = await editableWorkspace("/app/findings");
+  const id = String(form.get("findingId"));
+  if (!looksLikeId(id)) redirect("/app/findings");
+  const note = String(form.get("note") ?? "").trim().slice(0, MAX_NOTE);
+  const [finding] = await sql`select 1 from findings where id = ${id} and workspace_id = ${workspaceId}`;
+  if (finding && note) await sql`insert into finding_events (finding_id, user_id, kind, note) values (${id}, ${userId}, 'comment', ${note})`;
+  revalidatePath(`/app/findings/${id}`);
+  redirect(`/app/findings/${id}`);
+}
+
+export async function saveSettings(form: FormData): Promise<void> {
+  const path = "/app/settings";
+  const { user, workspace } = await requireWorkspace();
+  if (workspace.role !== "owner" && workspace.role !== "admin") fail(path, "Only owners and admins can change settings.");
+  const name = String(form.get("name") ?? "").trim();
+  const alertEmail = String(form.get("alertEmail") ?? "").trim().toLowerCase();
+  if (!name) fail(path, "Workspace name can't be empty.");
+  await sql`update workspaces set name = ${name}, alert_email = ${alertEmail || null} where id = ${workspace.id}`;
+  await audit(workspace.id, user.id, "workspace.settings");
+  revalidatePath(path);
+  redirect(`${path}?ok=saved`);
+}
+
+export async function startTwoFactor(): Promise<void> {
+  const user = await requireUser();
+  const secret = new OTPAuth.Secret({ size: TOTP_SECRET_BYTES });
+  await sql`update users set totp_secret = ${encrypt(secret.base32)}, totp_enabled = false where id = ${user.id}`;
+  redirect("/app/settings?setup=2fa");
+}
+
+export async function confirmTwoFactor(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const [row] = await sql`select totp_secret from users where id = ${user.id}`;
+  if (!row?.totp_secret) redirect("/app/settings");
+  if (!codeMatches(row.totp_secret, String(form.get("code") ?? ""))) fail("/app/settings?setup=2fa", "That code didn't work. Try the newest code in your app.");
+  await sql`update users set totp_enabled = true where id = ${user.id}`;
+  await audit(null, user.id, "user.2fa_on");
+  redirect("/app/settings?ok=2fa");
+}
+
+export async function disableTwoFactor(): Promise<void> {
+  const user = await requireUser();
+  await sql`update users set totp_enabled = false, totp_secret = null where id = ${user.id}`;
+  await audit(null, user.id, "user.2fa_off");
+  redirect("/app/settings?ok=2fa_off");
+}

@@ -1,0 +1,60 @@
+# ScanLantern on srv1. Traefik (host network) routes the domains to the web container by these labels.
+name: scanlantern
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: scanlantern
+      POSTGRES_DB: scanlantern
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scanlantern -d scanlantern"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build: { context: ., dockerfile: docker/worker.Dockerfile }
+    image: scanlantern-worker
+    entrypoint: ["node_modules/.bin/tsx", "scripts/migrate.ts"]
+    command: []
+    env_file: .env
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    build: { context: ., dockerfile: docker/web.Dockerfile }
+    image: scanlantern-web
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.scanlantern.rule=Host(`scanlantern.com`) || Host(`www.scanlantern.com`) || Host(`app.scanlantern.com`)
+      - traefik.http.routers.scanlantern.entrypoints=websecure
+      - traefik.http.routers.scanlantern.tls=true
+      - traefik.http.routers.scanlantern.tls.certresolver=letsencrypt
+      - traefik.http.routers.scanlantern-http.rule=Host(`scanlantern.com`) || Host(`www.scanlantern.com`) || Host(`app.scanlantern.com`)
+      - traefik.http.routers.scanlantern-http.entrypoints=web
+      - traefik.http.routers.scanlantern-http.middlewares=scanlantern-https
+      - traefik.http.middlewares.scanlantern-https.redirectscheme.scheme=https
+      - traefik.http.services.scanlantern.loadbalancer.server.port=3000
+
+  worker:
+    image: scanlantern-worker
+    restart: unless-stopped
+    env_file: .env
+    cap_add: [NET_ADMIN]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    deploy:
+      resources:
+        limits: { cpus: "4", memory: 4g }
+
+volumes:
+  db-data:

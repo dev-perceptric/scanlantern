@@ -1,0 +1,228 @@
+// The scan worker: takes scans from the queue, runs each check, saves findings, and sends alerts.
+import { sql } from "../src/lib/db";
+import { checkEmail } from "../src/lib/checks/email";
+import { checkHeaders } from "../src/lib/checks/headers";
+import { appUrl, sendEmail } from "../src/lib/email";
+import { SCANNERS, SEVERITY_LABEL, type FindingInput, type Scanner } from "../src/lib/findings";
+import { resolvePublic, rootDomain } from "../src/lib/net";
+import { SCHEDULE_INTERVAL, isSchedule } from "../src/lib/plans";
+import type { ScanStep } from "../src/lib/scans";
+import { checkOwnership } from "../src/lib/verify";
+import { scanNuclei, scanPorts, scanSsl } from "./tools";
+
+const IDLE_POLL_MS = 5000;
+const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY ?? "2");
+const STALE_MINUTES = 15;
+const RECHECK_DAYS = 30;
+const ALERT_SEVERITIES: ReadonlySet<string> = new Set(["critical", "high"]);
+
+interface ClaimedScan {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly targetId: string;
+  readonly host: string;
+  readonly verifyToken: string;
+  readonly needsRecheck: boolean;
+}
+
+const log = (message: string): void => console.log(`${new Date().toISOString()} ${message}`);
+
+// ---------- Housekeeping ----------
+
+async function paused(): Promise<boolean> {
+  const [row] = await sql`select value from app_settings where key = 'scans_paused'`;
+  return row?.value === true;
+}
+
+/** Queues scans for targets whose schedule is due, and moves their next run forward. */
+async function queueScheduled(): Promise<void> {
+  const due = await sql`
+    select id, workspace_id, schedule from targets
+    where schedule <> 'off' and next_run_at <= now() and verified_at is not null and not verify_lapsed`;
+  await Promise.all(
+    due.map(async (target) => {
+      const schedule = String(target.schedule);
+      const interval = isSchedule(schedule) ? SCHEDULE_INTERVAL[schedule] : null;
+      await sql`update targets set next_run_at = ${interval ? sql`now() + ${interval}::interval` : null} where id = ${target.id}`;
+      await sql`
+        insert into scans (workspace_id, target_id, trigger) values (${target.workspace_id}, ${target.id}, 'schedule')
+        on conflict (target_id) where status in ('queued','running') do nothing`;
+    }),
+  );
+}
+
+/** A scan whose worker died stops sending heartbeats. Mark it failed so the target can be scanned again. */
+async function failStale(): Promise<void> {
+  await sql`
+    update scans set status = 'failed', finished_at = now(), error = 'The scan stopped responding. Please try again.'
+    where status = 'running' and heartbeat_at < now() - ${STALE_MINUTES} * interval '1 minute'`;
+}
+
+async function claim(): Promise<ClaimedScan | undefined> {
+  const [row] = await sql`
+    update scans set status = 'running', started_at = now(), heartbeat_at = now()
+    where id = (
+      select s.id from scans s join targets t on t.id = s.target_id
+      where s.status = 'queued' and t.verified_at is not null
+      order by s.created_at for update of s skip locked limit 1)
+    returning id, workspace_id, target_id`;
+  if (!row) return undefined;
+  const [target] = await sql`
+    select host, verify_token, verify_checked_at < now() - ${RECHECK_DAYS} * interval '1 day' as needs_recheck
+    from targets where id = ${row.target_id}`;
+  return { id: row.id, workspaceId: row.workspace_id, targetId: row.target_id, host: target.host, verifyToken: target.verify_token, needsRecheck: Boolean(target.needs_recheck) };
+}
+
+// ---------- One scan ----------
+
+type Check = (host: string, ip: string) => Promise<readonly FindingInput[] | "skip">;
+
+const CHECKS: Readonly<Record<Scanner, Check>> = {
+  email: async (host) => (rootDomain(host) === host ? (await checkEmail(host)).findings : "skip"),
+  headers: async (host) => (await checkHeaders(host)).findings,
+  ports: async (_host, ip) => scanPorts(ip),
+  ssl: async (host, ip) => scanSsl(host, ip),
+  nuclei: async (host) => scanNuclei(host),
+};
+
+async function saveSteps(scanId: string, steps: readonly ScanStep[]): Promise<void> {
+  await sql`update scans set steps = ${sql.json(steps as unknown as Parameters<typeof sql.json>[0])}, heartbeat_at = now() where id = ${scanId}`; // ScanStep is plain JSON data
+}
+
+async function runSteps(scan: ClaimedScan, ip: string): Promise<{ readonly steps: readonly ScanStep[]; readonly findings: readonly FindingInput[] }> {
+  const initial: readonly ScanStep[] = SCANNERS.map((scanner) => ({ scanner, status: "pending" }));
+  return SCANNERS.reduce<Promise<{ readonly steps: readonly ScanStep[]; readonly findings: readonly FindingInput[] }>>(async (previous, scanner, index) => {
+    const state = await previous;
+    const withStep = (step: ScanStep): readonly ScanStep[] => state.steps.map((item, i) => (i === index ? step : item));
+    await saveSteps(scan.id, withStep({ scanner, status: "running" }));
+    try {
+      const result = await CHECKS[scanner](scan.host, ip);
+      const step: ScanStep = result === "skip" ? { scanner, status: "skipped", note: "Runs on the main domain only" } : { scanner, status: "done", found: result.length };
+      const steps = withStep(step);
+      await saveSteps(scan.id, steps);
+      return { steps, findings: result === "skip" ? state.findings : [...state.findings, ...result] };
+    } catch (error) {
+      log(`scan ${scan.id} ${scanner} failed: ${error instanceof Error ? error.message : String(error)}`);
+      const steps = withStep({ scanner, status: "failed" });
+      await saveSteps(scan.id, steps);
+      return { steps, findings: state.findings };
+    }
+  }, Promise.resolve({ steps: initial, findings: [] }));
+}
+
+interface Saved {
+  readonly id: string;
+  readonly severity: string;
+  readonly title: string;
+  readonly isNew: boolean;
+  readonly reopened: boolean;
+}
+
+/** Saves findings. New ones are added, fixed ones that came back are reopened, and accepted ones stay accepted. */
+async function saveFindings(scan: ClaimedScan, findings: readonly FindingInput[]): Promise<readonly Saved[]> {
+  return Promise.all(
+    findings.map(async (finding) => {
+      const [row] = await sql`
+        insert into findings (workspace_id, target_id, fingerprint, scanner, severity, title, summary, fix, evidence, refs, first_seen_scan_id, last_seen_scan_id)
+        values (${scan.workspaceId}, ${scan.targetId}, ${finding.fingerprint}, ${finding.scanner}, ${finding.severity}, ${finding.title}, ${finding.summary},
+                ${sql.json(finding.fix as unknown as Parameters<typeof sql.json>[0])}, ${finding.evidence}, ${sql.json([...finding.refs])}, ${scan.id}, ${scan.id})
+        on conflict (target_id, fingerprint) do update set
+          severity = excluded.severity, title = excluded.title, summary = excluded.summary, fix = excluded.fix,
+          evidence = excluded.evidence, refs = excluded.refs, last_seen_scan_id = excluded.last_seen_scan_id, last_seen_at = now(),
+          reopened = findings.reopened or findings.status = 'fixed',
+          status = case when findings.status = 'fixed' then 'open' else findings.status end,
+          fixed_at = case when findings.status = 'fixed' then null else findings.fixed_at end
+        returning id, severity, title, (xmax = 0) as is_new,
+          (select status from findings f where f.id = findings.id) as old_status`; // Fix is plain JSON data
+      const reopened = !row.is_new && row.old_status === "fixed";
+      if (reopened) await sql`insert into finding_events (finding_id, kind, from_status, to_status) values (${row.id}, 'reopened', 'fixed', 'open')`;
+      return { id: row.id, severity: row.severity, title: row.title, isNew: row.is_new, reopened };
+    }),
+  );
+}
+
+/** Open findings this scan looked for but didn't see again are marked fixed. Only checks that finished count. */
+async function autoFix(scan: ClaimedScan, steps: readonly ScanStep[]): Promise<number> {
+  const finished = steps.filter((step) => step.status === "done").map((step) => step.scanner);
+  if (!finished.length) return 0;
+  const fixed = await sql`
+    update findings set status = 'fixed', fixed_at = now()
+    where target_id = ${scan.targetId} and status = 'open' and scanner in ${sql(finished)}
+      and last_seen_scan_id is distinct from ${scan.id}
+    returning id`;
+  await Promise.all(fixed.map((row) => sql`insert into finding_events (finding_id, kind, from_status, to_status) values (${row.id}, 'auto_fixed', 'open', 'fixed')`));
+  return fixed.length;
+}
+
+async function alert(scan: ClaimedScan, saved: readonly Saved[]): Promise<void> {
+  const serious = saved.filter((item) => (item.isNew || item.reopened) && ALERT_SEVERITIES.has(item.severity));
+  if (!serious.length) return;
+  const [workspace] = await sql`select alert_email from workspaces where id = ${scan.workspaceId}`;
+  if (!workspace?.alert_email) return;
+  const lines = serious.map((item) => `- ${SEVERITY_LABEL[item.severity as keyof typeof SEVERITY_LABEL] ?? item.severity}: ${item.title}${item.reopened ? " (came back)" : ""}`); // severity is checked by the database
+  await sendEmail({
+    to: workspace.alert_email,
+    subject: `ScanLantern found ${serious.length} serious problem${serious.length === 1 ? "" : "s"} on ${scan.host}`,
+    text: [`Our latest scan of ${scan.host} found:`, "", ...lines, "", `See how to fix them: ${appUrl(`/app/findings?target=${scan.targetId}`)}`].join("\n"),
+  });
+}
+
+async function finish(scanId: string, status: "done" | "failed", error: string | null): Promise<void> {
+  await sql`update scans set status = ${status}, error = ${error}, finished_at = now() where id = ${scanId}`;
+}
+
+async function runScan(scan: ClaimedScan): Promise<void> {
+  log(`scan ${scan.id} start ${scan.host}`);
+  if (scan.needsRecheck) {
+    const method = await checkOwnership(scan.workspaceId, scan.host, scan.verifyToken);
+    if (!method) {
+      await sql`update targets set verify_lapsed = true where id = ${scan.targetId}`;
+      await finish(scan.id, "failed", "We couldn't find your ownership proof anymore, so we stopped scanning. Add it back and check again.");
+      return;
+    }
+    await sql`update targets set verify_checked_at = now(), verify_method = ${method} where id = ${scan.targetId}`;
+  }
+  const ips = await resolvePublic(scan.host).catch(() => [] as readonly string[]);
+  if (!ips.length) {
+    await finish(scan.id, "failed", "This host doesn't point to a public address we're allowed to scan.");
+    return;
+  }
+  const { steps, findings } = await runSteps(scan, ips[0]);
+  const saved = await saveFindings(scan, findings);
+  const fixed = await autoFix(scan, steps);
+  await alert(scan, saved);
+  const allFailed = steps.every((step) => step.status === "failed" || step.status === "skipped");
+  await finish(scan.id, allFailed ? "failed" : "done", allFailed ? "None of the checks could finish. The host may be down." : null);
+  log(`scan ${scan.id} done: ${findings.length} seen, ${fixed} fixed`);
+}
+
+// ---------- Loop ----------
+
+async function tick(): Promise<boolean> {
+  if (await paused()) return false;
+  const scan = await claim();
+  if (!scan) return false;
+  await runScan(scan).catch(async (error: unknown) => {
+    log(`scan ${scan.id} crashed: ${error instanceof Error ? error.stack : String(error)}`);
+    await finish(scan.id, "failed", "Something went wrong on our side. We've logged it.");
+  });
+  return true;
+}
+
+/** Each lane takes one scan at a time. It reschedules itself with a timer so no promise chain builds up. */
+async function lane(name: number): Promise<void> {
+  const worked = await tick().catch((error: unknown) => {
+    log(`lane ${name} error: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  });
+  setTimeout(() => void lane(name), worked ? 0 : IDLE_POLL_MS);
+}
+
+async function housekeeping(): Promise<void> {
+  await Promise.all([queueScheduled(), failStale()]).catch((error: unknown) => log(`housekeeping error: ${error instanceof Error ? error.message : String(error)}`));
+  setTimeout(() => void housekeeping(), IDLE_POLL_MS);
+}
+
+log(`worker starting with ${CONCURRENCY} lanes`);
+void housekeeping();
+Array.from({ length: CONCURRENCY }, (_, index) => void lane(index));

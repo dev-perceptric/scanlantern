@@ -1,0 +1,49 @@
+export const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+
+export const STATUSES = ["open", "accepted", "false_positive", "fixed"] as const;
+export type FindingStatus = (typeof STATUSES)[number];
+
+export interface Fix {
+  readonly steps: readonly string[];
+  readonly by?: Readonly<Record<string, readonly string[]>>;
+}
+
+/** A problem found by a check, before it is saved. */
+export interface FindingInput {
+  readonly fingerprint: string;
+  readonly scanner: Scanner;
+  readonly severity: Severity;
+  readonly title: string;
+  readonly summary: string;
+  readonly fix: Fix;
+  readonly evidence: string;
+  readonly refs: readonly string[];
+}
+
+/** Higher is worse. Derived from SEVERITIES order so the two can't drift apart. */
+export const SEVERITY_RANK: Readonly<Record<Severity, number>> = Object.fromEntries(
+  SEVERITIES.map((severity, index) => [severity, SEVERITIES.length - 1 - index]),
+) as Record<Severity, number>; // fromEntries loses the key type; every Severity is mapped above
+
+export const SEVERITY_LABEL: Readonly<Record<Severity, string>> = {
+  critical: "Critical", high: "High", medium: "Medium", low: "Low", info: "Info",
+};
+
+export const STATUS_LABEL: Readonly<Record<FindingStatus, string>> = {
+  open: "Open", accepted: "Accepted", false_positive: "False positive", fixed: "Fixed",
+};
+
+export const SCANNERS = ["email", "headers", "ports", "ssl", "nuclei"] as const;
+export type Scanner = (typeof SCANNERS)[number];
+
+export const SCANNER_LABEL: Readonly<Record<Scanner, string>> = {
+  email: "Email security",
+  headers: "Website settings",
+  ports: "Port scan",
+  ssl: "SSL/TLS scan",
+  nuclei: "Known-flaw scan",
+};
+
+export const isSeverity = (value: string): value is Severity => (SEVERITIES as readonly string[]).includes(value);
+export const isStatus = (value: string): value is FindingStatus => (STATUSES as readonly string[]).includes(value);
