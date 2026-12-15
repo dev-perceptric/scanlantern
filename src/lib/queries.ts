@@ -84,6 +84,12 @@ function toTarget(row: Row): TargetRow {
   };
 }
 
+/** The stored fix, with steps always an array even if the JSON is missing or partial. */
+function toFix(value: unknown): Fix {
+  const fix = (value ?? {}) as Partial<Fix>; // jsonb written by the worker from the Fix type
+  return { ...fix, steps: Array.isArray(fix.steps) ? fix.steps.map(String) : [] };
+}
+
 function toFinding(row: Row): FindingRow {
   const severity = String(row.severity);
   const status = String(row.status);
@@ -96,7 +102,7 @@ function toFinding(row: Row): FindingRow {
     severity: isSeverity(severity) ? severity : "info",
     title: String(row.title),
     summary: String(row.summary),
-    fix: (row.fix ?? { steps: [] }) as Fix, // written by the worker from the Fix type
+    fix: toFix(row.fix),
     evidence: String(row.evidence),
     refs: Array.isArray(row.refs) ? row.refs.map(String) : [],
     status: isStatus(status) ? status : "open",

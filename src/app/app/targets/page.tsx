@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { PageTitle } from "@/components/app/PageTitle";
-import { ButtonLink, Empty, GradeBadge, timeAgo } from "@/components/ui";
+import { ButtonLink, Empty, GradeBadge, panelClass, timeAgo } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
 import { planFor, SCHEDULE_LABEL } from "@/lib/plans";
 import { listTargets } from "@/lib/queries";
@@ -19,33 +19,33 @@ export default async function TargetsPage(): Promise<ReactNode> {
         {targets.length} of {plan.maxTargets} used on the {plan.name} plan.
       </PageTitle>
       {targets.length ? (
-        <div className="overflow-x-auto rounded-lg bg-white">
-          <table className="w-full min-w-[560px] text-left text-sm">
-            <thead className="border-b border-line text-slate">
+        <div className={`overflow-x-auto ${panelClass}`}>
+          <table className="sl-table min-w-[560px]">
+            <thead>
               <tr>
-                <th className="px-4 py-3 font-semibold">Grade</th>
-                <th className="px-4 py-3 font-semibold">Host</th>
-                <th className="px-4 py-3 font-semibold">Open problems</th>
-                <th className="px-4 py-3 font-semibold">Schedule</th>
-                <th className="px-4 py-3 font-semibold">Last scan</th>
+                <th>Grade</th>
+                <th>Host</th>
+                <th>Open problems</th>
+                <th>Schedule</th>
+                <th>Last scan</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
+            <tbody>
               {targets.map((target) => (
-                <tr key={target.id} className="hover:bg-paper">
-                  <td className="px-4 py-3">
+                <tr key={target.id}>
+                  <td>
                     <GradeBadge grade={target.grade} />
                   </td>
-                  <td className="px-4 py-3">
-                    <Link href={`/app/targets/${target.id}`} className="font-semibold hover:underline">
+                  <td className="sl-cell-host">
+                    <Link href={`/app/targets/${target.id}`} className="text-fg-1">
                       {target.host}
                     </Link>
-                    {target.verifiedAt ? null : <span className="ml-2 rounded bg-lamp-soft px-2 py-0.5 text-xs">Needs proof</span>}
-                    {target.verifyLapsed ? <span className="ml-2 rounded bg-red-100 px-2 py-0.5 text-xs text-red-800">Proof missing</span> : null}
+                    {target.verifiedAt ? null : <span className="sl-chip sl-chip--lamp ml-3">Needs proof</span>}
+                    {target.verifyLapsed ? <span className="sl-chip sl-chip--critical ml-3">Proof missing</span> : null}
                   </td>
-                  <td className="px-4 py-3">{target.openSeverities.length}</td>
-                  <td className="px-4 py-3">{SCHEDULE_LABEL[target.schedule]}</td>
-                  <td className="px-4 py-3 text-slate">{timeAgo(target.lastScanAt)}</td>
+                  <td className="tabular-nums">{target.openSeverities.length}</td>
+                  <td>{SCHEDULE_LABEL[target.schedule]}</td>
+                  <td className="text-fg-4">{timeAgo(target.lastScanAt)}</td>
                 </tr>
               ))}
             </tbody>

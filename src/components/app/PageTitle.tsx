@@ -3,10 +3,10 @@ import { Notice } from "../ui";
 
 export function PageTitle({ title, children, action }: { readonly title: string; readonly children?: ReactNode; readonly action?: ReactNode }): ReactNode {
   return (
-    <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
-        {children ? <div className="mt-1 text-slate">{children}</div> : null}
+        <h1 className="title-2 break-words text-fg-1">{title}</h1>
+        {children ? <div className="mt-3 text-fg-3">{children}</div> : null}
       </div>
       {action}
     </div>

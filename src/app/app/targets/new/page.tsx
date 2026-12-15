@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
-import { Field, buttonClass, inputClass } from "@/components/ui";
+import { Field, buttonClass, inputClass, panelClass } from "@/components/ui";
 import { addTarget } from "../../actions";
 
 export const metadata: Metadata = { title: "Add a target" };
@@ -13,15 +13,15 @@ export default async function NewTargetPage({ searchParams }: { readonly searchP
     <>
       <PageTitle title="Add a target">A domain, subdomain or server name you own.</PageTitle>
       <Flash error={param(query.error)} />
-      <form action={addTarget} className="max-w-xl space-y-6 rounded-lg bg-white p-6">
+      <form action={addTarget} className={`max-w-xl space-y-6 p-6 sm:p-8 ${panelClass}`}>
         <Field label="Domain or host name" hint="For example yourcompany.com or app.yourcompany.com. If you verify the main domain, its subdomains are covered too.">
-          <input name="host" defaultValue={param(query.host) ?? ""} required autoComplete="off" spellCheck={false} placeholder="yourcompany.com" className={`${inputClass} font-mono`} />
+          <input name="host" defaultValue={param(query.host) ?? ""} required autoComplete="off" spellCheck={false} placeholder="yourcompany.com" className={`${inputClass} font-mono [font-variation-settings:normal]`} />
         </Field>
-        <label className="flex gap-3 rounded-md border border-line bg-paper p-4 text-sm">
-          <input type="checkbox" name="consent" value="yes" required className="mt-1 h-4 w-4 accent-night" />
+        <label className="flex gap-3 rounded-md bg-bg-6 p-4 text-sm text-fg-3">
+          <input type="checkbox" name="consent" value="yes" required className="mt-1 size-4 shrink-0" />
           <span>
             I own this target or I have written permission from its owner to test it. I agree to the{" "}
-            <Link href="/legal/acceptable-use" className="underline" target="_blank">
+            <Link href="/legal/acceptable-use" className="sl-link" target="_blank">
               acceptable use policy
             </Link>
             .

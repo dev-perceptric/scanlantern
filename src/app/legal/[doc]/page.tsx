@@ -60,10 +60,10 @@ export default async function LegalPage({ params }: { readonly params: Promise<{
   if (!page) notFound();
   return (
     <PlainPage title={page.title}>
-      <p className="text-sm text-slate">Last updated {UPDATED}</p>
+      <p className="sl-label">Last updated {UPDATED}</p>
       {page.body.map(([heading, text]) => (
         <section key={heading}>
-          <h2 className="pt-2 text-xl font-bold">{heading}</h2>
+          <h2 className="title-3 pt-4">{heading}</h2>
           <p className="mt-1">{text}</p>
         </section>
       ))}

@@ -15,16 +15,16 @@ export default async function TwoFactorPage({ searchParams }: { readonly searchP
   const query = await searchParams;
   return (
     <AuthShell title="Enter your code" error={param(query.error)}>
-      <form action={checkTwoFactor} className="space-y-4">
+      <form action={checkTwoFactor} className="space-y-5">
         <Field label="6-digit code from your authenticator app">
-          <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required autoFocus className={`${inputClass} font-mono text-lg tracking-widest`} />
+          <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required autoFocus className={`${inputClass} font-mono text-lg tracking-widest [font-variation-settings:normal]`} />
         </Field>
-        <button type="submit" className={`${buttonClass("primary")} w-full py-3`}>
+        <button type="submit" className={`${buttonClass("primary")} w-full`}>
           Check code
         </button>
       </form>
       <form action={logOut} className="mt-4">
-        <button type="submit" className="text-sm text-slate underline">
+        <button type="submit" className="sl-link text-sm">
           Use a different account
         </button>
       </form>

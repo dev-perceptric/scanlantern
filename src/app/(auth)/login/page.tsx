@@ -16,20 +16,20 @@ export default async function LogInPage({ searchParams }: { readonly searchParam
       footer={
         <>
           New here?{" "}
-          <Link href="/signup" className="font-semibold text-white underline">
+          <Link href="/signup" className="sl-link font-semibold">
             Make a free account
           </Link>
         </>
       }
     >
-      <form action={logIn} className="space-y-4">
+      <form action={logIn} className="space-y-5">
         <Field label="Email">
           <input name="email" type="email" autoComplete="email" required className={inputClass} />
         </Field>
         <Field label="Password">
           <input name="password" type="password" autoComplete="current-password" required className={inputClass} />
         </Field>
-        <button type="submit" className={`${buttonClass("primary")} w-full py-3`}>
+        <button type="submit" className={`${buttonClass("primary")} w-full`}>
           Log in
         </button>
       </form>

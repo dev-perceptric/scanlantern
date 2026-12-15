@@ -2,19 +2,21 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
-import { Empty, SeverityBadge, StatusBadge, timeAgo } from "@/components/ui";
+import { Empty, SeverityBadge, StatusBadge, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
 import { SEVERITIES, SEVERITY_LABEL, STATUSES, STATUS_LABEL, isSeverity, isStatus } from "@/lib/findings";
 import { listFindings, listTargets, looksLikeId } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Findings" };
 
-function FilterLink({ query, name, value, label }: { readonly query: Record<string, string>; readonly name: string; readonly value: string; readonly label: string }): ReactNode {
+const FILTER = "sl-label rounded-sm px-3 py-2 shadow-[inset_0_0_0_1px_var(--bg-5)] transition-colors duration-[var(--dur-out)] hover:text-fg-1 hover:duration-0";
+
+function FilterLink({ query, name, value, label, plain = false }: { readonly query: Record<string, string>; readonly name: string; readonly value: string; readonly label: string; readonly plain?: boolean }): ReactNode {
   const active = (query[name] ?? "") === value;
   const next = new URLSearchParams({ ...query, [name]: value });
   if (!value) next.delete(name);
   return (
-    <Link href={`/app/findings?${next.toString()}`} className={`rounded-full px-3 py-1 text-sm ${active ? "bg-night text-white" : "bg-white text-ink hover:bg-line"}`}>
+    <Link href={`/app/findings?${next.toString()}`} aria-current={active ? "true" : undefined} className={`${FILTER} ${active ? "bg-bg-5 text-fg-1" : ""} ${plain ? "normal-case" : ""}`}>
       {label}
     </Link>
   );
@@ -38,7 +40,7 @@ export default async function FindingsPage({ searchParams }: { readonly searchPa
   return (
     <>
       <PageTitle title="Findings">Every problem we found, worst first.</PageTitle>
-      <div className="mb-6 space-y-3">
+      <div className="mb-8 space-y-3">
         <div className="flex flex-wrap gap-2">
           {STATUSES.map((value) => (
             <FilterLink key={value} query={query} name="status" value={value} label={STATUS_LABEL[value]} />
@@ -55,24 +57,24 @@ export default async function FindingsPage({ searchParams }: { readonly searchPa
           <div className="flex flex-wrap gap-2">
             <FilterLink query={query} name="target" value="" label="All targets" />
             {targets.map((item) => (
-              <FilterLink key={item.id} query={query} name="target" value={item.id} label={item.host} />
+              <FilterLink key={item.id} query={query} name="target" value={item.id} label={item.host} plain />
             ))}
           </div>
         ) : null}
       </div>
       {findings.length ? (
-        <ul className="divide-y divide-line rounded-lg bg-white">
+        <ul className={rowsClass}>
           {findings.map((finding) => (
             <li key={finding.id}>
-              <Link href={`/app/findings/${finding.id}`} className="flex flex-col gap-1 px-4 py-3 hover:bg-paper sm:flex-row sm:items-center sm:gap-3">
+              <Link href={`/app/findings/${finding.id}`} className={`flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4 ${rowLinkClass}`}>
                 <SeverityBadge severity={finding.severity} />
-                <span className="flex-1 font-semibold">
+                <span className="flex-1 font-semibold text-fg-1">
                   {finding.title}
-                  {finding.reopened ? <span className="ml-2 text-xs font-normal text-sev-high">Came back</span> : null}
+                  {finding.reopened ? <span className="sl-chip sl-chip--high ml-3 align-middle">Came back</span> : null}
                 </span>
-                <span className="text-sm text-slate">{finding.host}</span>
+                <span className="font-mono text-sm text-fg-4">{finding.host}</span>
                 <StatusBadge status={finding.status} />
-                <span className="w-28 text-sm text-slate sm:text-right">{timeAgo(finding.lastSeenAt)}</span>
+                <span className="w-28 text-sm text-fg-4 sm:text-right">{timeAgo(finding.lastSeenAt)}</span>
               </Link>
             </li>
           ))}

@@ -4,20 +4,20 @@ import { Logo, Notice } from "@/components/ui";
 
 export function AuthShell({ title, error, children, footer }: { readonly title: string; readonly error?: string; readonly children: ReactNode; readonly footer?: ReactNode }): ReactNode {
   return (
-    <div className="beam flex min-h-screen flex-col items-center px-5 py-10">
+    <div className="sl-grid-bg flex min-h-screen flex-col items-center px-5 py-12">
       <Link href="/" aria-label="ScanLantern home">
-        <Logo dark />
+        <Logo />
       </Link>
-      <main className="mt-10 w-full max-w-md rounded-xl bg-white p-8 shadow-2xl">
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+      <main className="sl-card mt-10 w-full max-w-md">
+        <h1 className="title-2 text-fg-1">{title}</h1>
         {error ? (
-          <div className="mt-4">
+          <div className="mt-6">
             <Notice kind="error">{error}</Notice>
           </div>
         ) : null}
-        <div className="mt-6">{children}</div>
+        <div className="mt-8">{children}</div>
       </main>
-      {footer ? <div className="mt-6 text-sm text-white/80">{footer}</div> : null}
+      {footer ? <div className="mt-6 text-sm text-fg-3">{footer}</div> : null}
     </div>
   );
 }

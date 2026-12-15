@@ -17,13 +17,13 @@ export default async function SignUpPage({ searchParams }: { readonly searchPara
       footer={
         <>
           Have an account?{" "}
-          <Link href="/login" className="font-semibold text-white underline">
+          <Link href="/login" className="sl-link font-semibold">
             Log in
           </Link>
         </>
       }
     >
-      <form action={signUp} className="space-y-4">
+      <form action={signUp} className="space-y-5">
         <input type="hidden" name="domain" value={domain} />
         <Field label="Work email">
           <input name="email" type="email" autoComplete="email" required className={inputClass} />
@@ -34,16 +34,16 @@ export default async function SignUpPage({ searchParams }: { readonly searchPara
         <Field label="Company or team name">
           <input name="company" autoComplete="organization" required className={inputClass} />
         </Field>
-        <button type="submit" className={`${buttonClass("primary")} w-full py-3`}>
+        <button type="submit" className={`${buttonClass("primary")} w-full`}>
           Make account
         </button>
-        <p className="text-xs text-slate">
+        <p className="text-xs text-fg-4">
           By signing up you agree to our{" "}
-          <Link href="/legal/terms" className="underline">
+          <Link href="/legal/terms" className="sl-link">
             terms
           </Link>{" "}
           and{" "}
-          <Link href="/legal/acceptable-use" className="underline">
+          <Link href="/legal/acceptable-use" className="sl-link">
             acceptable use policy
           </Link>
           .

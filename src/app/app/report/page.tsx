@@ -19,43 +19,43 @@ export default async function ReportPage({ searchParams }: { readonly searchPara
   const grade = gradeFor(findings.map((finding) => finding.severity));
   const today = new Date().toLocaleDateString("en-US", { dateStyle: "long" });
   return (
-    <article className="mx-auto max-w-3xl bg-white p-8 print:p-0">
+    <article data-theme="light" className="mx-auto max-w-3xl rounded-lg bg-ground p-8 text-fg-3 contour sm:p-12 print:rounded-none print:bg-white print:p-0 print:shadow-none">
       <div className="no-print mb-6 flex justify-end">
         <PrintButton />
       </div>
       <PageTitle title="Security report">
         {workspace.name}. Made on {today} by ScanLantern.
       </PageTitle>
-      <section className="flex items-center gap-5 border-y border-line py-6">
+      <section className="flex items-center gap-6 border-y border-bg-4 py-6">
         <GradeBadge grade={grade} size="lg" />
         <div>
-          <p className="text-xl font-bold">{GRADE_TEXT[grade]}</p>
-          <p className="text-slate">
+          <p className="title-3 text-fg-1">{GRADE_TEXT[grade]}</p>
+          <p className="mt-2 text-fg-3">
             {findings.length} open problem{findings.length === 1 ? "" : "s"} on {targets.length} target{targets.length === 1 ? "" : "s"}.
           </p>
         </div>
       </section>
       <section className="mt-8">
-        <h2 className="text-lg font-bold">Targets</h2>
-        <table className="mt-2 w-full text-left text-sm">
-          <thead className="border-b border-line text-slate">
+        <h2 className="sl-label">Targets</h2>
+        <table className="sl-table mt-3">
+          <thead>
             <tr>
-              <th className="py-2 font-semibold">Host</th>
-              <th className="py-2 font-semibold">Grade</th>
+              <th className="pl-0!">Host</th>
+              <th>Grade</th>
               {SEVERITIES.map((severity) => (
-                <th key={severity} className="py-2 font-semibold">
+                <th key={severity}>
                   {SEVERITY_LABEL[severity]}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-line">
+          <tbody>
             {targets.map((item) => (
               <tr key={item.id}>
-                <td className="py-2 font-semibold">{item.host}</td>
-                <td className="py-2">{item.grade}</td>
+                <td className="sl-cell-host pl-0! text-fg-1!">{item.host}</td>
+                <td className="font-bold text-fg-1">{item.grade}</td>
                 {SEVERITIES.map((severity) => (
-                  <td key={severity} className="py-2">
+                  <td key={severity} className="tabular-nums">
                     {item.openSeverities.filter((value) => value === severity).length}
                   </td>
                 ))}
@@ -65,16 +65,16 @@ export default async function ReportPage({ searchParams }: { readonly searchPara
         </table>
       </section>
       <section className="mt-10">
-        <h2 className="text-lg font-bold">Open problems and fixes</h2>
+        <h2 className="sl-label">Open problems and fixes</h2>
         {findings.map((finding) => (
-          <div key={finding.id} className="mt-6 break-inside-avoid border-t border-line pt-4">
-            <div className="flex items-start gap-2">
+          <div key={finding.id} className="mt-6 break-inside-avoid border-t border-bg-4 pt-5">
+            <div className="flex items-start gap-3">
               <SeverityBadge severity={finding.severity} />
-              <h3 className="font-bold">{finding.title}</h3>
+              <h3 className="font-bold text-fg-1">{finding.title}</h3>
             </div>
-            <p className="mt-1 text-sm text-slate">{finding.host}</p>
-            <p className="mt-2">{finding.summary}</p>
-            <ol className="mt-2 list-decimal pl-6 text-sm">
+            <p className="mt-2 font-mono text-sm text-fg-4">{finding.host}</p>
+            <p className="mt-2 text-fg-2">{finding.summary}</p>
+            <ol className="mt-2 list-decimal pl-6 text-sm text-fg-3">
               {finding.fix.steps.map((step) => (
                 <li key={step}>{step}</li>
               ))}
@@ -82,7 +82,7 @@ export default async function ReportPage({ searchParams }: { readonly searchPara
           </div>
         ))}
       </section>
-      <p className="mt-12 text-xs text-slate">
+      <p className="mt-12 text-xs text-fg-4">
         This report shows what automated scans found from the internet. It is not a penetration test or a PCI ASV scan, and it may not find every problem.
       </p>
     </article>

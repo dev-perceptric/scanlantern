@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Flash, PageTitle, param, type IdParams, type SearchParams } from "@/components/app/PageTitle";
 import { ScanStatus } from "@/components/app/ScanStatus";
 import { SeverityCounts } from "@/components/app/SeverityCounts";
-import { GradeBadge, SeverityBadge, buttonClass, inputClass, timeAgo } from "@/components/ui";
+import { GradeBadge, SectionTitle, SeverityBadge, buttonClass, inputClass, panelClass, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { GRADE_TEXT } from "@/lib/grade";
 import { SCHEDULES, SCHEDULE_LABEL, planFor } from "@/lib/plans";
@@ -21,33 +21,33 @@ const OK_TEXT: Readonly<Record<string, string>> = {
 };
 
 function Code({ children }: { readonly children: ReactNode }): ReactNode {
-  return <code className="block select-all break-all rounded bg-night px-3 py-2 font-mono text-sm text-lamp-soft">{children}</code>;
+  return <code className="sl-code block select-all break-all rounded-md bg-bg-6 px-4 py-3">{children}</code>;
 }
 
 function VerifyBox({ target }: { readonly target: TargetRow }): ReactNode {
   return (
-    <section className="rounded-lg border-2 border-lamp bg-white p-6">
-      <h2 className="text-xl font-bold">Prove you own {target.host}</h2>
-      <p className="mt-1 text-slate">Do one of these. We'll only scan it after this check passes.</p>
-      <div className="mt-6 grid gap-8 lg:grid-cols-2">
+    <section className="sl-card sl-card--featured">
+      <h2 className="title-3 text-fg-1">Prove you own {target.host}</h2>
+      <p className="mt-2 text-fg-3">Do one of these. We'll only scan it after this check passes.</p>
+      <div className="mt-8 grid gap-10 lg:grid-cols-2">
         <div>
-          <h3 className="font-bold">Option 1: add a DNS record</h3>
-          <p className="mt-1 text-sm text-slate">Add a TXT record in your DNS settings (Namecheap, Cloudflare, GoDaddy, and so on).</p>
-          <p className="mt-3 text-sm font-semibold">Name or host</p>
+          <h3 className="sl-label text-lamp-ink">Option 1: add a DNS record</h3>
+          <p className="mt-3 text-sm text-fg-3">Add a TXT record in your DNS settings (Namecheap, Cloudflare, GoDaddy, and so on).</p>
+          <p className="sl-label mb-2 mt-5">Name or host</p>
           <Code>{dnsRecordName(target.host)}</Code>
-          <p className="mt-3 text-sm font-semibold">Value</p>
+          <p className="sl-label mb-2 mt-5">Value</p>
           <Code>{proofValue(target.verifyToken)}</Code>
-          <p className="mt-2 text-xs text-slate">Some DNS sites add your domain on their own. If so, type only the part before your domain in the name box.</p>
+          <p className="mt-3 text-xs text-fg-4">Some DNS sites add your domain on their own. If so, type only the part before your domain in the name box.</p>
         </div>
         <div>
-          <h3 className="font-bold">Option 2: upload a file</h3>
-          <p className="mt-1 text-sm text-slate">Put a text file on the website at this address:</p>
+          <h3 className="sl-label text-lamp-ink">Option 2: upload a file</h3>
+          <p className="mb-2 mt-3 text-sm text-fg-3">Put a text file on the website at this address:</p>
           <Code>{`https://${target.host}${VERIFY_FILE_PATH}`}</Code>
-          <p className="mt-3 text-sm font-semibold">File contents</p>
+          <p className="sl-label mb-2 mt-5">File contents</p>
           <Code>{proofValue(target.verifyToken)}</Code>
         </div>
       </div>
-      <form action={verifyTarget} className="mt-6">
+      <form action={verifyTarget} className="mt-8">
         <input type="hidden" name="targetId" value={target.id} />
         <button type="submit" className={buttonClass("primary")}>
           Check now
@@ -98,9 +98,9 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
         Verified by {target.verifyMethod === "parent" ? "main domain" : target.verifyMethod} {timeAgo(target.verifiedAt)}. Last scan {timeAgo(target.lastScanAt)}.
       </PageTitle>
       {flash}
-      <section className="flex items-center gap-5 rounded-lg bg-white p-6">
+      <section className="flex items-center gap-6">
         <GradeBadge grade={target.grade} size="lg" />
-        <p className="text-xl font-bold">{GRADE_TEXT[target.grade]}</p>
+        <p className="title-3 text-fg-1">{GRADE_TEXT[target.grade]}</p>
       </section>
       <section className="mt-6">
         <SeverityCounts severities={target.openSeverities} />
@@ -108,30 +108,30 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[2fr_1fr]">
         <section>
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-lg font-bold">Open problems</h2>
-            <Link href={`/app/report?target=${target.id}`} className="text-sm underline">
+          <div className="flex items-baseline justify-between">
+            <SectionTitle>Open problems</SectionTitle>
+            <Link href={`/app/report?target=${target.id}`} className="sl-link mb-3 text-sm">
               Printable report
             </Link>
           </div>
           {findings.length ? (
-            <ul className="divide-y divide-line rounded-lg bg-white">
+            <ul className={rowsClass}>
               {findings.map((finding) => (
                 <li key={finding.id}>
-                  <Link href={`/app/findings/${finding.id}`} className="flex items-start gap-3 px-4 py-3 hover:bg-paper">
+                  <Link href={`/app/findings/${finding.id}`} className={`flex items-start gap-4 px-4 py-3.5 ${rowLinkClass}`}>
                     <SeverityBadge severity={finding.severity} />
-                    <span className="flex-1">{finding.title}</span>
+                    <span className="flex-1 font-semibold text-fg-1">{finding.title}</span>
                   </Link>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="rounded-lg bg-white px-4 py-6 text-slate">No open problems. Nice work.</p>
+            <p className={`px-4 py-6 text-fg-3 ${panelClass}`}>No open problems. Nice work.</p>
           )}
         </section>
         <aside className="space-y-8">
           <section>
-            <h2 className="mb-3 text-lg font-bold">Schedule</h2>
+            <SectionTitle>Schedule</SectionTitle>
             <form action={setSchedule} className="flex gap-2">
               <input type="hidden" name="targetId" value={target.id} />
               <select name="schedule" defaultValue={target.schedule} disabled={!editable} className={inputClass} aria-label="Scan schedule">
@@ -143,20 +143,20 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
                 ))}
               </select>
               {editable ? (
-                <button type="submit" className={buttonClass("ghost")}>
+                <button type="submit" className={buttonClass("shade")}>
                   Save
                 </button>
               ) : null}
             </form>
-            {target.nextRunAt ? <p className="mt-2 text-sm text-slate">Next scan {timeAgo(target.nextRunAt)}.</p> : null}
+            {target.nextRunAt ? <p className="mt-3 text-sm text-fg-4">Next scan {timeAgo(target.nextRunAt)}.</p> : null}
           </section>
           <section>
-            <h2 className="mb-3 text-lg font-bold">Scans</h2>
-            <ul className="divide-y divide-line rounded-lg bg-white text-sm">
+            <SectionTitle>Scans</SectionTitle>
+            <ul className={`text-sm ${rowsClass}`}>
               {scans.map((scan) => (
                 <li key={scan.id}>
-                  <Link href={`/app/scans/${scan.id}`} className="flex items-center justify-between px-4 py-2 hover:bg-paper">
-                    <span>{timeAgo(scan.createdAt)}</span>
+                  <Link href={`/app/scans/${scan.id}`} className={`flex items-center justify-between px-4 py-3 ${rowLinkClass}`}>
+                    <span className="text-fg-2">{timeAgo(scan.createdAt)}</span>
                     <ScanStatus status={scan.status} />
                   </Link>
                 </li>

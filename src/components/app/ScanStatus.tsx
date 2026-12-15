@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
 
 const STYLE: Readonly<Record<string, { readonly label: string; readonly className: string }>> = {
-  queued: { label: "Waiting", className: "bg-line text-slate" },
-  running: { label: "Running", className: "bg-lamp text-night" },
-  done: { label: "Done", className: "bg-emerald-100 text-emerald-800" },
-  failed: { label: "Failed", className: "bg-red-100 text-red-800" },
-  canceled: { label: "Canceled", className: "bg-line text-slate" },
+  queued: { label: "Waiting", className: "sl-chip" },
+  running: { label: "Running", className: "sl-chip sl-chip--lamp" },
+  done: { label: "Done", className: "sl-chip sl-chip--ok" },
+  failed: { label: "Failed", className: "sl-chip sl-chip--critical" },
+  canceled: { label: "Canceled", className: "sl-chip" },
 };
 
 export function ScanStatus({ status }: { readonly status: string }): ReactNode {
-  const style = STYLE[status] ?? { label: status, className: "bg-line text-slate" };
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${style.className}`}>{style.label}</span>;
+  const style = STYLE[status] ?? { label: status, className: "sl-chip" };
+  return <span className={style.className}>{style.label}</span>;
 }

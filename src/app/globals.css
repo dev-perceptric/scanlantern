@@ -1,38 +1,49 @@
 @import "tailwindcss";
+@import "../../brand/scanlantern.css" layer(components);
 
-@theme {
-  --color-night: #1a1f3a;
-  --color-night-deep: #121630;
-  --color-lamp: #ffc857;
-  --color-lamp-soft: #ffe3a3;
-  --color-paper: #f7f8fb;
-  --color-ink: #1a1f3a;
-  --color-slate: #5b6382;
-  --color-line: #dfe2ec;
-  --color-sev-critical: #c62828;
-  --color-sev-high: #e8590c;
-  --color-sev-medium: #b88700;
-  --color-sev-low: #3d6fd8;
-  --color-sev-info: #8a90a6;
-  --font-sans: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+/* Brand tokens as Tailwind utilities (bg-bg-7, text-fg-3, text-critical ...).
+   "inline" keeps the var() so the light theme can override them. */
+@theme inline {
+  --color-ground: var(--ground);
+  --color-deep: var(--ground-deep);
+  --color-bg-1: var(--bg-1);
+  --color-bg-2: var(--bg-2);
+  --color-bg-3: var(--bg-3);
+  --color-bg-4: var(--bg-4);
+  --color-bg-5: var(--bg-5);
+  --color-bg-6: var(--bg-6);
+  --color-bg-7: var(--bg-7);
+  --color-fg-1: var(--fg-1);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-fg-4: var(--fg-4);
+  --color-fg-5: var(--fg-5);
+  --color-fg-6: var(--fg-6);
+  --color-lamp: var(--lamp);
+  --color-lamp-ink: var(--lamp-ink);
+  --color-on-signal: var(--on-signal);
+  --color-critical: var(--critical);
+  --color-high: var(--high);
+  --color-medium: var(--medium);
+  --color-low: var(--low);
+  --color-info: var(--info);
+  --color-ok: var(--ok);
 }
 
-html { color: var(--color-ink); background: var(--color-paper); }
-body { font-feature-settings: "ss01"; }
+/* Tailwind radius names mapped onto the brand radii: sm = radius-s, md = radius-m, lg = radius-l, xl = radius-xl. */
+@theme {
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+}
 
-:focus-visible { outline: 3px solid var(--color-lamp); outline-offset: 2px; border-radius: 4px; }
-
-.beam {
-  background:
-    radial-gradient(60rem 36rem at 78% 30%, rgb(255 200 87 / 0.28), transparent 60%),
-    radial-gradient(30rem 20rem at 78% 30%, rgb(255 200 87 / 0.35), transparent 70%),
-    var(--color-night);
+@utility contour {
+  box-shadow: var(--contour);
 }
 
 .prose-fix li + li { margin-top: 0.35rem; }
 
 @media print {
   .no-print { display: none !important; }
-  body { background: white; }
 }

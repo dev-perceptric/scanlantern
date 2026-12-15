@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
-import { Field, buttonClass, inputClass } from "@/components/ui";
+import { Field, SectionTitle, buttonClass, inputClass, panelClass } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { planFor } from "@/lib/plans";
@@ -24,7 +24,7 @@ async function TwoFactor({ userId, email, setup }: { readonly userId: string; re
   if (row.totp_enabled) {
     return (
       <form action={disableTwoFactor} className="space-y-3">
-        <p>Two-step login is on.</p>
+        <p className="text-fg-2">Two-step login is on.</p>
         <button type="submit" className={buttonClass("danger")}>
           Turn off two-step login
         </button>
@@ -35,13 +35,13 @@ async function TwoFactor({ userId, email, setup }: { readonly userId: string; re
     const { qr, secret } = await twoFactorQr(email, row.totp_secret);
     return (
       <div className="space-y-4">
-        <p>Scan this code with an authenticator app like Google Authenticator, 1Password, or Authy. Then type the 6-digit code it shows.</p>
-        <Image src={qr} alt="QR code for your authenticator app" width={QR_SIZE} height={QR_SIZE} unoptimized />
-        <p className="text-sm text-slate">
-          Can't scan it? Type this key instead: <code className="select-all break-all font-mono">{secret}</code>
+        <p className="text-fg-2">Scan this code with an authenticator app like Google Authenticator, 1Password, or Authy. Then type the 6-digit code it shows.</p>
+        <Image src={qr} alt="QR code for your authenticator app" width={QR_SIZE} height={QR_SIZE} unoptimized className="rounded-md bg-white p-2" />
+        <p className="text-sm text-fg-4">
+          Can't scan it? Type this key instead: <code className="sl-code select-all break-all">{secret}</code>
         </p>
         <form action={confirmTwoFactor} className="flex max-w-xs gap-2">
-          <input name="code" inputMode="numeric" autoComplete="one-time-code" required placeholder="123456" aria-label="6-digit code" className={`${inputClass} font-mono`} />
+          <input name="code" inputMode="numeric" autoComplete="one-time-code" required placeholder="123456" aria-label="6-digit code" className={`${inputClass} font-mono [font-variation-settings:normal]`} />
           <button type="submit" className={buttonClass("primary")}>
             Turn on
           </button>
@@ -51,8 +51,8 @@ async function TwoFactor({ userId, email, setup }: { readonly userId: string; re
   }
   return (
     <form action={startTwoFactor} className="space-y-3">
-      <p>Protect your account with a code from your phone when you log in.</p>
-      <button type="submit" className={buttonClass("primary")}>
+      <p className="text-fg-2">Protect your account with a code from your phone when you log in.</p>
+      <button type="submit" className={buttonClass("shade")}>
         Set up two-step login
       </button>
     </form>
@@ -68,9 +68,9 @@ export default async function SettingsPage({ searchParams }: { readonly searchPa
       <PageTitle title="Settings" />
       <Flash error={param(query.error)} ok={OK_TEXT[param(query.ok) ?? ""]} />
       <div className="grid max-w-2xl gap-8">
-        <section className="rounded-lg bg-white p-6">
-          <h2 className="text-lg font-bold">Workspace</h2>
-          <form action={saveSettings} className="mt-4 space-y-4">
+        <section className={`p-6 sm:p-8 ${panelClass}`}>
+          <SectionTitle>Workspace</SectionTitle>
+          <form action={saveSettings} className="mt-2 space-y-5">
             <Field label="Name">
               <input name="name" defaultValue={workspace.name} required className={inputClass} />
             </Field>
@@ -82,16 +82,16 @@ export default async function SettingsPage({ searchParams }: { readonly searchPa
             </button>
           </form>
         </section>
-        <section className="rounded-lg bg-white p-6">
-          <h2 className="text-lg font-bold">Plan</h2>
-          <p className="mt-2">
+        <section className={`p-6 sm:p-8 ${panelClass}`}>
+          <SectionTitle>Plan</SectionTitle>
+          <p className="text-fg-2">
             You're on the {plan.name} plan: up to {plan.maxTargets} target{plan.maxTargets === 1 ? "" : "s"}.
           </p>
-          <p className="mt-1 text-sm text-slate">Paid plans are coming soon. Email hello@scanlantern.com to upgrade now.</p>
+          <p className="mt-2 text-sm text-fg-4">Paid plans are coming soon. Email hello@scanlantern.com to upgrade now.</p>
         </section>
-        <section className="rounded-lg bg-white p-6">
-          <h2 className="text-lg font-bold">Two-step login</h2>
-          <div className="mt-4">
+        <section className={`p-6 sm:p-8 ${panelClass}`}>
+          <SectionTitle>Two-step login</SectionTitle>
+          <div className="mt-2">
             <TwoFactor userId={user.id} email={user.email} setup={param(query.setup) === "2fa"} />
           </div>
         </section>

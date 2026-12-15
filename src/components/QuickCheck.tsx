@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { QuickCheckResult } from "@/app/api/quick-check/route";
-import { GradeBadge, SeverityBadge, buttonClass } from "./ui";
+import { GradeBadge, Notice, SeverityBadge, buttonClass, panelClass } from "./ui";
 import { isSeverity } from "@/lib/findings";
 import { GRADE_TEXT } from "@/lib/grade";
 
@@ -38,7 +38,7 @@ export function QuickCheck(): ReactNode {
 
   return (
     <div>
-      <form onSubmit={run} className="flex flex-col gap-2 sm:flex-row">
+      <form onSubmit={run} className="sl-scanbar">
         <label htmlFor="qc-domain" className="sr-only">
           Your domain
         </label>
@@ -50,15 +50,18 @@ export function QuickCheck(): ReactNode {
           autoComplete="off"
           spellCheck={false}
           required
-          className="min-w-0 flex-1 rounded-md border border-white/20 bg-white/10 px-4 py-3 text-base text-white placeholder:text-white/50 focus:border-lamp focus:outline-none"
         />
-        <button type="submit" disabled={state.kind === "running"} className={`${buttonClass("lamp")} px-6 py-3 text-base`}>
+        <button type="submit" disabled={state.kind === "running"} className={buttonClass("primary")}>
           {state.kind === "running" ? "Checking…" : "Run free check"}
         </button>
       </form>
-      <p className="mt-2 text-sm text-white/60">Checks SSL, email spoofing protection, and website security settings. Takes about 10 seconds.</p>
+      <p className="sl-help mt-3">Checks SSL, email spoofing protection, and website security settings. Takes about 10 seconds.</p>
       <div aria-live="polite">
-        {state.kind === "error" ? <p className="mt-4 rounded-md bg-red-500/15 px-4 py-3 text-sm text-red-100">{state.message}</p> : null}
+        {state.kind === "error" ? (
+          <div className="mt-4">
+            <Notice kind="error">{state.message}</Notice>
+          </div>
+        ) : null}
         {state.kind === "done" ? <Result result={state.result} /> : null}
       </div>
     </div>
@@ -68,32 +71,32 @@ export function QuickCheck(): ReactNode {
 function Result({ result }: { readonly result: QuickCheckResult }): ReactNode {
   const hidden = result.findings.length - SHOWN;
   return (
-    <div className="mt-6 rounded-lg bg-white p-5 text-ink shadow-xl">
-      <div className="flex items-center gap-4">
+    <div className={`mt-6 p-6 ${panelClass}`}>
+      <div className="flex items-center gap-5">
         <GradeBadge grade={result.grade} size="lg" />
         <div>
-          <p className="text-lg font-bold">{result.host}</p>
-          <p className="text-sm text-slate">{GRADE_TEXT[result.grade]}</p>
+          <p className="sl-code text-fg-1">{result.host}</p>
+          <p className="title-3 mt-2 text-fg-1">{GRADE_TEXT[result.grade]}</p>
           {result.tls.ok && result.tls.daysLeft !== undefined ? (
-            <p className="text-sm text-slate">SSL certificate expires in {result.tls.daysLeft} days.</p>
+            <p className="mt-1 text-sm text-fg-4">SSL certificate expires in {result.tls.daysLeft} days.</p>
           ) : null}
         </div>
       </div>
       {result.findings.length ? (
-        <ul className="mt-4 divide-y divide-line border-t border-line">
+        <ul className="mt-6 divide-y divide-bg-6 border-t border-bg-6">
           {result.findings.slice(0, SHOWN).map((finding) => (
-            <li key={finding.title} className="py-3">
-              <div className="flex items-start gap-2">
+            <li key={finding.title} className="py-4">
+              <div className="flex items-start gap-3">
                 {isSeverity(finding.severity) ? <SeverityBadge severity={finding.severity} /> : null}
-                <p className="font-semibold">{finding.title}</p>
+                <p className="font-semibold text-fg-1">{finding.title}</p>
               </div>
-              <p className="mt-1 text-sm text-slate">{finding.summary}</p>
+              <p className="mt-1 text-sm text-fg-3">{finding.summary}</p>
             </li>
           ))}
         </ul>
       ) : null}
-      <div className="mt-4 flex flex-col gap-3 rounded-md bg-paper p-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm">
+      <div className="mt-4 flex flex-col gap-4 rounded-md bg-bg-6 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-fg-3">
           {hidden > 0 ? `${hidden} more problems found. ` : ""}
           This quick check only looks at the surface. A full scan also checks open ports, known flaws, and exposed files.
         </p>

@@ -9,14 +9,6 @@ export function gradeFor(openSeverities: readonly Severity[]): Grade {
   return GRADES[worst];
 }
 
-export const GRADE_STYLE: Readonly<Record<Grade, string>> = {
-  A: "bg-emerald-500 text-white",
-  B: "bg-lime-500 text-white",
-  C: "bg-amber-400 text-slate-900",
-  D: "bg-orange-500 text-white",
-  F: "bg-red-600 text-white",
-};
-
 export const GRADE_TEXT: Readonly<Record<Grade, string>> = {
   A: "No open problems found.",
   B: "Only minor problems left.",
