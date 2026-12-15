@@ -1,13 +1,19 @@
-// Runs the outside tools (subfinder, naabu, testssl.sh, nuclei) and turns their output into findings or names.
+// Runs the outside tools (subfinder, naabu, nmap, testssl.sh, nuclei) and turns their output into findings or names.
 import { spawn } from "node:child_process";
+import { createSocket } from "node:dgram";
+import { isIPv6 } from "node:net";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { nucleiFix, portEntry, sslEntry } from "../src/lib/fixes";
+import { nucleiFix, portEntry, sslEntry, udpEntry } from "../src/lib/fixes";
+import type { PortDepth } from "../src/lib/plans";
+import { describeService, isOpenResolver, parseGrepable, probeBytes, UDP_PORTS, type Service } from "../src/lib/ports";
 import { isSeverity, type FindingInput } from "../src/lib/findings";
 import type { FoundName } from "../src/lib/subdomains";
 
-const PORT_TIMEOUT_MS = 600_000;
+const PORT_TIMEOUT_MS = 900_000;
+const NMAP_TIMEOUT_MS = 600_000;
+const DNS_PORT = 53;
 const SSL_TIMEOUT_MS = 900_000;
 const NUCLEI_TIMEOUT_MS = 1_800_000;
 const SUBFINDER_TIMEOUT_MS = 300_000;
@@ -77,22 +83,109 @@ export async function findSubdomains(domain: string): Promise<readonly FoundName
 
 // ---------- Ports ----------
 
-export async function scanPorts(ip: string): Promise<readonly FindingInput[]> {
-  const { stdout, stderr, code } = await run("naabu", ["-host", ip, "-top-ports", "1000", "-scan-type", "c", "-json", "-silent", "-rate", "300", "-retries", "1", "-disable-update-check"], PORT_TIMEOUT_MS);
+const NAABU_ARGS: Readonly<Record<PortDepth, readonly string[]>> = {
+  top: ["-top-ports", "1000", "-rate", "300", "-c", "50"],
+  full: ["-p", "-", "-rate", "1000", "-c", "500"],
+};
+const MAX_OPEN_PORTS = 200;
+const UDP_WAIT_MS = 2500;
+const UDP_TRIES = 2;
+
+/** Finds open TCP ports with naabu, asks Nmap what runs on them, and on full scans checks common UDP services too. */
+export async function scanPorts(ip: string, depth: PortDepth): Promise<readonly FindingInput[]> {
+  const ports = await openTcpPorts(ip, depth);
+  if (ports.length > MAX_OPEN_PORTS) return [everyPortOpen(ip, ports.length)];
+  const [services, udp] = await Promise.all([serviceNames(ip, ports), depth === "full" ? scanUdp(ip) : Promise.resolve([])]);
+  return [...ports.map((port) => tcpFinding(ip, port, services.get(port))), ...udp];
+}
+
+async function openTcpPorts(ip: string, depth: PortDepth): Promise<readonly number[]> {
+  const args = ["-host", ip, ...NAABU_ARGS[depth], "-scan-type", "c", "-json", "-silent", "-retries", "1", "-disable-update-check"];
+  const { stdout, stderr, code } = await run("naabu", args, PORT_TIMEOUT_MS);
   if (code !== 0 && !stdout) throw new Error(`port scan failed: ${stderr.slice(0, MAX_EVIDENCE)}`);
-  const ports = [...new Set(jsonLines(stdout).map((row) => Number(row.port)).filter((port) => Number.isInteger(port) && port > 0))].sort((a, b) => a - b);
-  return ports.map((port) => {
-    const entry = portEntry(port);
-    return {
-      fingerprint: `ports:${port}`,
+  return [...new Set(jsonLines(stdout).map((row) => Number(row.port)).filter((port) => Number.isInteger(port) && port > 0))].sort((a, b) => a - b);
+}
+
+/** Nmap service and version detection on ports already known to be open. Returns an empty map if Nmap fails. */
+async function serviceNames(ip: string, ports: readonly number[]): Promise<ReadonlyMap<number, Service>> {
+  if (!ports.length) return new Map();
+  const args = ["-sT", "-sV", "-Pn", "-n", "--version-intensity", "5", "--host-timeout", "8m", "-p", ports.join(","), "-oG", "-", ip];
+  const result = await run("nmap", args, NMAP_TIMEOUT_MS).catch(() => undefined);
+  return result ? parseGrepable(result.stdout) : new Map();
+}
+
+function tcpFinding(ip: string, port: number, service: Service | undefined): FindingInput {
+  const entry = portEntry(port, service?.name ?? "");
+  const what = describeService(service);
+  return {
+    fingerprint: `ports:${port}`,
+    scanner: "ports",
+    severity: entry.severity,
+    title: entry.title,
+    summary: entry.summary,
+    fix: entry.fix,
+    evidence: [`${ip}:${port}/tcp answered a connection from the internet.`, what].filter(Boolean).join(" "),
+    refs: entry.refs ?? [],
+  };
+}
+
+/** Some firewalls answer on every port to confuse scanners. One finding says so instead of thousands. */
+function everyPortOpen(ip: string, count: number): FindingInput {
+  return {
+    fingerprint: "ports:all-open",
+    scanner: "ports",
+    severity: "info",
+    title: "This server answers on almost every port",
+    summary: "A firewall or proxy in front of the server accepts every connection, so the scan can't tell which services are real.",
+    fix: { steps: ["Nothing to do if you set this up on purpose.", "If you didn't, check your firewall or hosting provider's DDoS protection settings."] },
+    evidence: `${count} TCP ports on ${ip} accepted a connection.`,
+    refs: [],
+  };
+}
+
+/** Sends a real request to each common UDP service. Only services that reply are reported. */
+async function scanUdp(ip: string): Promise<readonly FindingInput[]> {
+  const replies = await Promise.all(UDP_PORTS.map(async (port) => ({ port, reply: await askUdp(ip, port, UDP_TRIES) })));
+  return replies.flatMap(({ port, reply }) => {
+    if (!reply) return [];
+    const openResolver = port === DNS_PORT && isOpenResolver(reply);
+    const entry = udpEntry(port, openResolver);
+    return [{
+      fingerprint: openResolver ? "ports:udp:53:open-resolver" : `ports:udp:${port}`,
       scanner: "ports",
       severity: entry.severity,
       title: entry.title,
       summary: entry.summary,
       fix: entry.fix,
-      evidence: `${ip}:${port}/tcp answered a connection from the internet.`,
+      evidence: `${ip}:${port}/udp sent back ${reply.length} bytes when asked from the internet.`,
       refs: entry.refs ?? [],
+    }];
+  });
+}
+
+/** Sends one probe and waits for a reply, trying again once. Resolves undefined when nothing answers. */
+async function askUdp(ip: string, port: number, tries: number): Promise<Buffer | undefined> {
+  const reply = await udpOnce(ip, port);
+  return reply ?? (tries > 1 ? askUdp(ip, port, tries - 1) : undefined);
+}
+
+function udpOnce(ip: string, port: number): Promise<Buffer | undefined> {
+  return new Promise((resolve) => {
+    const socket = createSocket(isIPv6(ip) ? "udp6" : "udp4");
+    const state = { open: true };
+    const done = (reply: Buffer | undefined): void => {
+      if (!state.open) return;
+      state.open = false;
+      clearTimeout(timer);
+      socket.close();
+      resolve(reply);
     };
+    const timer = setTimeout(() => done(undefined), UDP_WAIT_MS);
+    socket.on("message", (message) => done(message));
+    socket.on("error", () => done(undefined));
+    socket.connect(port, ip, () => {
+      if (state.open) socket.send(probeBytes(port), (error) => error && done(undefined));
+    });
   });
 }
 

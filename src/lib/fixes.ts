@@ -12,15 +12,16 @@ const FIREWALL_STEPS = [
   "Click Rescan this to confirm the port is closed.",
 ];
 const FIREWALL_BY: Record<string, string[]> = {
-  "Ubuntu (ufw)": ["sudo ufw deny PORT/tcp", "Or allow only your IP: sudo ufw allow from YOUR.IP.ADDRESS to any port PORT proto tcp", "sudo ufw status"],
+  "Ubuntu (ufw)": ["sudo ufw deny PORT/PROTO", "Or allow only your IP: sudo ufw allow from YOUR.IP.ADDRESS to any port PORT proto PROTO", "sudo ufw status"],
   "AWS": ["Open EC2 → Security Groups → your server's group.", "Edit inbound rules and remove the rule for port PORT, or limit its source to your own IP."],
   "Docker": ["In docker-compose.yml, change \"PORT:PORT\" to \"127.0.0.1:PORT:PORT\" so the port is only open on the server itself.", "Run docker compose up -d."],
 };
 
-function firewallFix(port: number): Fix {
-  const by = Object.fromEntries(
-    Object.entries(FIREWALL_BY).map(([setup, steps]) => [setup, steps.map((step) => step.replaceAll("PORT", String(port)))]),
-  );
+export type Protocol = "tcp" | "udp";
+
+function firewallFix(port: number, protocol: Protocol = "tcp"): Fix {
+  const fill = (step: string): string => step.replaceAll("PORT", String(port)).replaceAll("PROTO", protocol);
+  const by = Object.fromEntries(Object.entries(FIREWALL_BY).map(([setup, steps]) => [setup, steps.map(fill)]));
   return { steps: FIREWALL_STEPS, by };
 }
 
@@ -53,10 +54,18 @@ const COMMON_PORTS: Readonly<Record<string, string>> = {
   "8080": "HTTP alternate", "8443": "HTTPS alternate",
 };
 
+/** Nmap service names for the risky services above, so a database moved to an odd port is still flagged. */
+const RISKY_SERVICES: Readonly<Record<string, string>> = {
+  ftp: "21", telnet: "23", msrpc: "135", "netbios-ssn": "139", "microsoft-ds": "445", "ms-sql-s": "1433", "oracle-tns": "1521",
+  docker: "2375", etcd: "2379", mysql: "3306", "ms-wbt-server": "3389", postgresql: "5432", vnc: "5900", redis: "6379",
+  memcached: "11211", mongodb: "27017", mongod: "27017",
+};
+
 const SSH_PORT = 22;
 
-export function portEntry(port: number): Entry {
-  const risky = RISKY_PORTS[String(port)];
+/** Text for an open TCP port. The service name from Nmap, when known, catches risky services on unusual ports. */
+export function portEntry(port: number, service = ""): Entry {
+  const risky = RISKY_PORTS[String(port)] ?? RISKY_PORTS[RISKY_SERVICES[service] ?? ""];
   if (risky) {
     return {
       severity: risky.severity,
@@ -65,10 +74,10 @@ export function portEntry(port: number): Entry {
       fix: firewallFix(port),
     };
   }
-  if (port === SSH_PORT) {
+  if (port === SSH_PORT || service === "ssh") {
     return {
       severity: "low",
-      title: "SSH is open to the internet (port 22)",
+      title: `SSH is open to the internet (port ${port})`,
       summary: "SSH is normal for managing servers, but bots try to guess passwords all day. It's safe if password logins are turned off.",
       fix: {
         steps: [
@@ -81,13 +90,64 @@ export function portEntry(port: number): Entry {
     };
   }
   const name = COMMON_PORTS[String(port)];
+  const label = name ?? service;
   return {
     severity: "info",
-    title: name ? `Port ${port} is open (${name})` : `Port ${port} is open`,
+    title: label ? `Port ${port} is open (${label})` : `Port ${port} is open`,
     summary: name
       ? "This is a normal service. It's listed so you know everything that's reachable from the internet."
       : "Something on this server answers on this port. If you don't know what it is, find out and close it if it's not needed.",
     fix: name ? { steps: ["Nothing to do if you expect this service to be public."] } : firewallFix(port),
+  };
+}
+
+/** UDP services the scan sends a real request to. Only services that answer are reported. */
+export const UDP_SERVICES: Readonly<Record<string, { readonly name: string; readonly severity: Severity; readonly why: string }>> = {
+  "19": { name: "Chargen", severity: "high", why: "Chargen is an old test service that attackers use to flood other sites with traffic. Nothing needs it today." },
+  "53": { name: "DNS", severity: "info", why: "This server answers DNS questions. That's normal if it's your DNS server." },
+  "69": { name: "TFTP", severity: "medium", why: "TFTP has no passwords at all. Anyone who can reach it can read files, and sometimes write them." },
+  "111": { name: "RPC portmapper", severity: "medium", why: "The portmapper tells anyone which internal services run on the server, and can be used to flood other sites." },
+  "123": { name: "NTP (time)", severity: "low", why: "Public time servers are fine, but most servers don't need to answer time requests from the whole internet." },
+  "137": { name: "NetBIOS name service", severity: "medium", why: "NetBIOS leaks the computer's name, domain and users. It's a Windows network service that shouldn't face the internet." },
+  "161": { name: "SNMP with the default 'public' password", severity: "high", why: "SNMP answered with the default community name 'public'. Anyone can read details about this device, and sometimes change its settings." },
+  "389": { name: "CLDAP (Active Directory)", severity: "high", why: "Open CLDAP leaks directory details and is one of the biggest sources of traffic floods against other sites." },
+  "623": { name: "IPMI (server management)", severity: "high", why: "IPMI gives low-level control of the server hardware. It has known flaws that leak password hashes." },
+  "1194": { name: "OpenVPN", severity: "info", why: "This is a VPN. That's normal if you run one." },
+  "1434": { name: "SQL Server Browser", severity: "medium", why: "This tells anyone which SQL Server databases run on the machine and on which ports." },
+  "1900": { name: "SSDP (UPnP)", severity: "medium", why: "SSDP is for home and office networks. Open to the internet, it leaks device details and is used to flood other sites." },
+  "5353": { name: "mDNS", severity: "medium", why: "mDNS is meant for the local network. Open to the internet, it leaks device names and services." },
+  "11211": { name: "Memcached (UDP)", severity: "critical", why: "Memcached over UDP can leak cached data and was used for the largest traffic floods ever recorded." },
+};
+
+const OPEN_RESOLVER: Entry = {
+  severity: "high",
+  title: "Your DNS server answers questions for anyone (open resolver)",
+  summary: "Anyone on the internet can use this server to look up any name. Attackers use open resolvers to flood other sites with traffic, and your server gets blamed.",
+  fix: {
+    steps: [
+      "Turn off recursion for outside users, or limit it to your own networks.",
+      "If the server only needs to answer for your own domains, turn recursion off completely.",
+      "Click Rescan this to confirm.",
+    ],
+    by: {
+      BIND: ["In named.conf options add: recursion no; or allow-recursion { your-networks; };", "sudo systemctl reload named"],
+      Unbound: ["In unbound.conf set access-control: 0.0.0.0/0 refuse and allow only your own networks.", "sudo systemctl restart unbound"],
+      "Windows DNS": ["DNS Manager → server Properties → Advanced → tick Disable recursion."],
+    },
+  },
+};
+
+/** Text for a UDP service that answered. openResolver is set when a DNS server answered a lookup for a name it doesn't own. */
+export function udpEntry(port: number, openResolver = false): Entry {
+  if (openResolver) return OPEN_RESOLVER;
+  const known = UDP_SERVICES[String(port)];
+  const name = known?.name ?? "Unknown service";
+  const normal = known?.severity === "info";
+  return {
+    severity: known?.severity ?? "low",
+    title: normal ? `UDP port ${port} is open (${name})` : `${name} is open to the whole internet (UDP port ${port})`,
+    summary: known?.why ?? "Something on this server answers on this UDP port.",
+    fix: normal ? { steps: ["Nothing to do if you expect this service to be public."] } : firewallFix(port, "udp"),
   };
 }
 

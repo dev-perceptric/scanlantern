@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { QuickCheck } from "@/components/QuickCheck";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { buttonClass } from "@/components/ui";
-import { PLANS, PLAN_IDS, SCHEDULE_LABEL, fastestSchedule, type PlanId } from "@/lib/plans";
+import { PLANS, PLAN_IDS, PORT_DEPTH_LABEL, SCHEDULE_LABEL, fastestSchedule, type PlanId } from "@/lib/plans";
 
 const FORGOTTEN = [
   { host: "www.acme-dental.com", lit: false },
@@ -153,6 +153,10 @@ function PlanCard({ id }: { readonly id: PlanId }): ReactNode {
         <div className="flex justify-between gap-4 border-t border-bg-6 pt-2">
           <dt className="text-fg-4">Fastest scans</dt>
           <dd className="text-fg-1">{fastest ? SCHEDULE_LABEL[fastest] : "Manual"}</dd>
+        </div>
+        <div className="flex justify-between gap-4 border-t border-bg-6 pt-2">
+          <dt className="text-fg-4">Port scan</dt>
+          <dd className="text-right text-fg-1">{PORT_DEPTH_LABEL[plan.ports]}</dd>
         </div>
       </dl>
     </div>

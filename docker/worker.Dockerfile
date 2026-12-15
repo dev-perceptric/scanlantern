@@ -1,4 +1,4 @@
-# ScanLantern scan worker: Node plus subfinder, naabu, testssl.sh and nuclei at pinned versions
+# ScanLantern scan worker: Node plus subfinder, naabu, nmap, testssl.sh and nuclei at pinned versions
 FROM node:22-bookworm-slim
 
 ARG NAABU_VERSION=2.8.0
@@ -7,7 +7,7 @@ ARG SUBFINDER_VERSION=2.17.0
 ARG TESTSSL_VERSION=v3.2.5
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl unzip git bash dnsutils procps bsdextrautils openssl libpcap0.8 iptables util-linux \
+      ca-certificates curl unzip git bash dnsutils procps bsdextrautils openssl libpcap0.8 iptables util-linux nmap \
     && rm -rf /var/lib/apt/lists/*
 
 RUN curl -fsSL -o /tmp/naabu.zip "https://github.com/projectdiscovery/naabu/releases/download/v${NAABU_VERSION}/naabu_${NAABU_VERSION}_linux_amd64.zip" \
@@ -18,7 +18,7 @@ RUN curl -fsSL -o /tmp/naabu.zip "https://github.com/projectdiscovery/naabu/rele
     && unzip -o /tmp/subfinder.zip subfinder -d /usr/local/bin && rm /tmp/subfinder.zip \
     && git clone --depth 1 --branch "${TESTSSL_VERSION}" https://github.com/testssl/testssl.sh.git /opt/testssl \
     && ln -s /opt/testssl/testssl.sh /usr/local/bin/testssl.sh \
-    && naabu -version && nuclei -version && subfinder -version
+    && naabu -version && nuclei -version && subfinder -version && nmap --version
 
 RUN useradd --create-home --uid 10002 scanner
 USER scanner

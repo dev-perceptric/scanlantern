@@ -5,7 +5,7 @@ import { checkHeaders } from "../src/lib/checks/headers";
 import { appUrl, sendEmail } from "../src/lib/email";
 import { SEVERITY_LABEL, type FindingInput, type Scanner } from "../src/lib/findings";
 import { resolvePublic, rootDomain } from "../src/lib/net";
-import { isSchedule } from "../src/lib/plans";
+import { PORT_DEPTH_LABEL, isSchedule, planFor, type PortDepth } from "../src/lib/plans";
 import { stepsFor, type ScanStep, type StepName } from "../src/lib/scans";
 import { nextRun } from "../src/lib/schedule";
 import { cleanNames, keepBest, lookUp, pickForLookup, wildcardAddresses, type Subdomain } from "../src/lib/subdomains";
@@ -15,6 +15,7 @@ import { findSubdomains, scanNuclei, scanPorts, scanSsl } from "./tools";
 const IDLE_POLL_MS = 5000;
 const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY ?? "2");
 const STALE_MINUTES = 15;
+const HEARTBEAT_MS = 60_000;
 const RECHECK_DAYS = 30;
 const ALERT_SEVERITIES: ReadonlySet<string> = new Set(["critical", "high"]);
 const MAX_ALERT_NAMES = 20;
@@ -28,6 +29,8 @@ interface ClaimedScan {
   readonly needsRecheck: boolean;
   /** Scans picked for this run, or null for all. */
   readonly checks: readonly string[] | null;
+  /** How many ports this workspace's plan scans. */
+  readonly ports: PortDepth;
 }
 
 const log = (message: string): void => console.log(`${new Date().toISOString()} ${message}`);
@@ -75,19 +78,27 @@ async function claim(): Promise<ClaimedScan | undefined> {
     returning id, workspace_id, target_id, checks`;
   if (!row) return undefined;
   const [target] = await sql`
-    select host, verify_token, verify_checked_at < now() - ${RECHECK_DAYS} * interval '1 day' as needs_recheck
-    from targets where id = ${row.target_id}`;
-  return { id: row.id, workspaceId: row.workspace_id, targetId: row.target_id, host: target.host, verifyToken: target.verify_token, needsRecheck: Boolean(target.needs_recheck), checks: Array.isArray(row.checks) ? row.checks.map(String) : null };
+    select t.host, t.verify_token, t.verify_checked_at < now() - ${RECHECK_DAYS} * interval '1 day' as needs_recheck, w.plan
+    from targets t join workspaces w on w.id = t.workspace_id where t.id = ${row.target_id}`;
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    targetId: row.target_id,
+    host: target.host,
+    verifyToken: target.verify_token,
+    needsRecheck: Boolean(target.needs_recheck),
+    checks: Array.isArray(row.checks) ? row.checks.map(String) : null,
+    ports: planFor(String(target.plan)).ports,
+  };
 }
 
 // ---------- One scan ----------
 
 type Check = (host: string, ip: string) => Promise<readonly FindingInput[] | "skip">;
 
-const CHECKS: Readonly<Record<Scanner, Check>> = {
+const CHECKS: Readonly<Record<Exclude<Scanner, "ports">, Check>> = {
   email: async (host) => (rootDomain(host) === host ? (await checkEmail(host)).findings : "skip"),
   headers: async (host) => (await checkHeaders(host)).findings,
-  ports: async (_host, ip) => scanPorts(ip),
   ssl: async (host, ip) => scanSsl(host, ip),
   nuclei: async (host) => scanNuclei(host),
 };
@@ -163,7 +174,10 @@ const STEPS: Readonly<Record<StepName, Step>> = {
   subdomains: discoverSubdomains,
   email: fromCheck(CHECKS.email),
   headers: fromCheck(CHECKS.headers),
-  ports: fromCheck(CHECKS.ports),
+  ports: async (scan, ip) => {
+    const findings = await scanPorts(ip, scan.ports);
+    return { found: findings.length, findings, note: PORT_DEPTH_LABEL[scan.ports] };
+  },
   ssl: fromCheck(CHECKS.ssl),
   nuclei: fromCheck(CHECKS.nuclei),
 };
@@ -181,6 +195,15 @@ async function saveSteps(scanId: string, steps: readonly ScanStep[]): Promise<vo
   await sql`update scans set steps = ${sql.json(steps as unknown as Parameters<typeof sql.json>[0])}, heartbeat_at = now() where id = ${scanId}`; // ScanStep is plain JSON data
 }
 
+/** Keeps a long step from looking stuck. A failed update is fine: the next one will try again. */
+async function touch(scanId: string): Promise<void> {
+  try {
+    await sql`update scans set heartbeat_at = now() where id = ${scanId}`;
+  } catch {
+    // the database is briefly unreachable; the next beat retries
+  }
+}
+
 async function runSteps(scan: ClaimedScan, ip: string): Promise<{ readonly steps: readonly ScanStep[]; readonly findings: readonly FindingInput[] }> {
   const names = stepsFor(scan.checks);
   const initial: readonly ScanStep[] = names.map((scanner) => ({ scanner, status: "pending" }));
@@ -188,6 +211,7 @@ async function runSteps(scan: ClaimedScan, ip: string): Promise<{ readonly steps
     const state = await previous;
     const withStep = (step: ScanStep): readonly ScanStep[] => state.steps.map((item, i) => (i === index ? step : item));
     await saveSteps(scan.id, withStep({ scanner, status: "running" }));
+    const beat = setInterval(() => void touch(scan.id), HEARTBEAT_MS);
     try {
       const result = await STEPS[scanner](scan, ip);
       const step: ScanStep =
@@ -200,6 +224,8 @@ async function runSteps(scan: ClaimedScan, ip: string): Promise<{ readonly steps
       const steps = withStep({ scanner, status: "failed" });
       await saveSteps(scan.id, steps);
       return { steps, findings: state.findings };
+    } finally {
+      clearInterval(beat);
     }
   }, Promise.resolve({ steps: initial, findings: [] }));
 }

@@ -7,11 +7,15 @@ export const REPEATING: readonly Schedule[] = ["daily", "weekly", "monthly", "qu
 export const PLAN_IDS = ["free", "starter", "pro", "msp"] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
 
+/** How many ports a scan checks: the 1,000 most used TCP ports, or every TCP port plus common UDP services. */
+export type PortDepth = "top" | "full";
+
 export interface Plan {
   readonly name: string;
   readonly priceMonthly: number;
   readonly maxTargets: number;
   readonly schedules: readonly Schedule[];
+  readonly ports: PortDepth;
 }
 
 const FREE_TARGETS = 1;
@@ -23,13 +27,18 @@ const PRO_PRICE = 129;
 const MSP_PRICE = 299;
 
 export const PLANS: Readonly<Record<PlanId, Plan>> = {
-  free: { name: "Free", priceMonthly: 0, maxTargets: FREE_TARGETS, schedules: ["off", "once", "monthly", "quarterly"] },
-  starter: { name: "Starter", priceMonthly: STARTER_PRICE, maxTargets: STARTER_TARGETS, schedules: ["off", "once", "weekly", "monthly", "quarterly"] },
-  pro: { name: "Pro", priceMonthly: PRO_PRICE, maxTargets: PRO_TARGETS, schedules: SCHEDULES },
-  msp: { name: "MSP", priceMonthly: MSP_PRICE, maxTargets: MSP_TARGETS, schedules: SCHEDULES },
+  free: { name: "Free", priceMonthly: 0, maxTargets: FREE_TARGETS, schedules: ["off", "once", "monthly", "quarterly"], ports: "top" },
+  starter: { name: "Starter", priceMonthly: STARTER_PRICE, maxTargets: STARTER_TARGETS, schedules: ["off", "once", "weekly", "monthly", "quarterly"], ports: "full" },
+  pro: { name: "Pro", priceMonthly: PRO_PRICE, maxTargets: PRO_TARGETS, schedules: SCHEDULES, ports: "full" },
+  msp: { name: "MSP", priceMonthly: MSP_PRICE, maxTargets: MSP_TARGETS, schedules: SCHEDULES, ports: "full" },
 };
 
 export const planFor = (id: string): Plan => PLANS[(PLAN_IDS as readonly string[]).includes(id) ? (id as PlanId) : "free"]; // guarded by the includes check
+
+export const PORT_DEPTH_LABEL: Readonly<Record<PortDepth, string>> = {
+  top: "Top 1,000 TCP",
+  full: "All 65,535 TCP + UDP",
+};
 
 export const SCHEDULE_LABEL: Readonly<Record<Schedule, string>> = {
   off: "Off", once: "Once", daily: "Every day", weekly: "Every week", monthly: "Every month", quarterly: "Every 3 months",
