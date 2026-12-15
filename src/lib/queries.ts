@@ -1,5 +1,7 @@
 import { isApiKind, type ApiSetup } from "./api";
+import { decrypt, encrypt } from "./crypto";
 import { sql } from "./db";
+import { isLoginMethod, type LoginHeader, type LoginSetup, type LoginSummary } from "./login";
 import { isSeverity, isStatus, type FindingStatus, type Fix, type Severity } from "./findings";
 import { gradeFor, type Grade } from "./grade";
 import { isSchedule, type Schedule } from "./plans";
@@ -169,6 +171,61 @@ export async function getTargetApi(targetId: string): Promise<ApiSetup | undefin
     definitionFile: row.definition_file ? String(row.definition_file) : null,
     baseUrl: String(row.base_url),
   };
+}
+
+interface LoginSecret {
+  readonly headers: readonly LoginHeader[];
+  readonly password: string;
+}
+
+function summaryOf(row: Row): LoginSummary | undefined {
+  const method = String(row.method);
+  if (!isLoginMethod(method)) return undefined;
+  return {
+    method,
+    headerNames: Array.isArray(row.header_names) ? row.header_names.map(String) : [],
+    loginUrl: row.login_url ? String(row.login_url) : null,
+    userField: String(row.user_field ?? ""),
+    passField: String(row.pass_field ?? ""),
+    username: String(row.username ?? ""),
+    loggedInText: String(row.logged_in_text ?? ""),
+  };
+}
+
+/** How scans log in to a target, without any secret. For the target page. */
+export async function getLoginSummary(targetId: string): Promise<LoginSummary | undefined> {
+  const [row] = await sql`select method, header_names, login_url, user_field, pass_field, username, logged_in_text from target_logins where target_id = ${targetId}`;
+  return row ? summaryOf(row) : undefined;
+}
+
+/** How scans log in to a target, with its secrets decrypted. Only for the worker and the save action. */
+export async function getTargetLogin(targetId: string): Promise<LoginSetup | undefined> {
+  const [row] = await sql`select * from target_logins where target_id = ${targetId}`;
+  const summary = row ? summaryOf(row) : undefined;
+  if (!row || !summary) return undefined;
+  const secret = JSON.parse(decrypt(String(row.secret))) as LoginSecret; // written by saveLogin from this same shape
+  return {
+    method: summary.method,
+    loginUrl: summary.loginUrl,
+    userField: summary.userField,
+    passField: summary.passField,
+    username: summary.username,
+    loggedInText: summary.loggedInText,
+    headers: secret.headers,
+    password: secret.password,
+  };
+}
+
+/** Saves a checked login. Header values and the password are stored encrypted. */
+export async function saveLogin(targetId: string, login: LoginSetup, userId: string): Promise<void> {
+  const secret: LoginSecret = { headers: login.headers, password: login.password };
+  await sql`
+    insert into target_logins (target_id, method, header_names, login_url, user_field, pass_field, username, logged_in_text, secret, updated_by)
+    values (${targetId}, ${login.method}, ${login.headers.map((header) => header.name)}::text[], ${login.loginUrl}, ${login.userField}, ${login.passField},
+            ${login.username}, ${login.loggedInText}, ${encrypt(JSON.stringify(secret))}, ${userId})
+    on conflict (target_id) do update set method = excluded.method, header_names = excluded.header_names, login_url = excluded.login_url,
+      user_field = excluded.user_field, pass_field = excluded.pass_field, username = excluded.username, logged_in_text = excluded.logged_in_text,
+      secret = excluded.secret, updated_by = excluded.updated_by, updated_at = now()`;
 }
 
 export interface FindingFilter {

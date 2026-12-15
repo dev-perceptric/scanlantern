@@ -6,7 +6,8 @@ import { checkHeaders } from "../src/lib/checks/headers";
 import { appUrl, sendEmail } from "../src/lib/email";
 import { SEVERITY_LABEL, type FindingInput, type Scanner } from "../src/lib/findings";
 import { resolvePublic, rootDomain } from "../src/lib/net";
-import { getTargetApi } from "../src/lib/queries";
+import { LOGIN_METHOD_LABEL, type LoginSetup } from "../src/lib/login";
+import { getTargetApi, getTargetLogin } from "../src/lib/queries";
 import { PORT_DEPTH_LABEL, isSchedule, planFor, type PortDepth } from "../src/lib/plans";
 import { stepsFor, type ScanStep, type StepName } from "../src/lib/scans";
 import { nextRun } from "../src/lib/schedule";
@@ -35,6 +36,8 @@ interface ClaimedScan {
   readonly ports: PortDepth;
   /** True when the plan includes attack scans and someone agreed to them for this target. */
   readonly attackOk: boolean;
+  /** True when the plan lets scans log in. */
+  readonly loginOk: boolean;
 }
 
 const log = (message: string): void => console.log(`${new Date().toISOString()} ${message}`);
@@ -94,6 +97,7 @@ async function claim(): Promise<ClaimedScan | undefined> {
     checks: Array.isArray(row.checks) ? row.checks.map(String) : null,
     ports: planFor(String(target.plan)).ports,
     attackOk: planFor(String(target.plan)).attack && Boolean(target.attack_ok_at),
+    loginOk: planFor(String(target.plan)).login,
   };
 }
 
@@ -101,11 +105,9 @@ async function claim(): Promise<ClaimedScan | undefined> {
 
 type Check = (host: string, ip: string) => Promise<readonly FindingInput[] | "skip">;
 
-const CHECKS: Readonly<Record<Exclude<Scanner, "ports" | "api">, Check>> = {
+const CHECKS: Readonly<Record<Exclude<Scanner, "ports" | "api" | "zap" | "attack">, Check>> = {
   email: async (host) => (rootDomain(host) === host ? (await checkEmail(host)).findings : "skip"),
   headers: async (host) => (await checkHeaders(host)).findings,
-  zap: async (host) => scanZap(host),
-  attack: async (host) => scanZap(host, "attack"),
   ssl: async (host, ip) => scanSsl(host, ip),
   nuclei: async (host) => scanNuclei(host),
 };
@@ -177,23 +179,37 @@ const discoverSubdomains: Step = async (scan) => {
   return { found: names.length, findings: [], note: `${live} live, ${fresh.length} new${capped}` };
 };
 
+/** The target's login, when the plan allows logged-in scans and one is set up. */
+async function loginFor(scan: ClaimedScan): Promise<LoginSetup | undefined> {
+  return scan.loginOk ? getTargetLogin(scan.targetId) : undefined;
+}
+
+const withLogin = (note: string, login: LoginSetup | undefined): string => [note, login ? `logged in with ${LOGIN_METHOD_LABEL[login.method].toLowerCase()}` : ""].filter(Boolean).join(", ");
+
+async function zapStep(scan: ClaimedScan, mode: "zap" | "attack"): Promise<StepResult | "skip"> {
+  const login = await loginFor(scan);
+  const result = await scanZap(scan.host, mode, login);
+  return result === "skip" ? "skip" : { found: result.length, findings: result, note: withLogin("", login) || undefined };
+}
+
 const STEPS: Readonly<Record<StepName, Step>> = {
   subdomains: discoverSubdomains,
   email: fromCheck(CHECKS.email),
   headers: fromCheck(CHECKS.headers),
-  zap: fromCheck(CHECKS.zap),
+  zap: async (scan) => zapStep(scan, "zap"),
   ports: async (scan, ip) => {
     const findings = await scanPorts(ip, scan.ports);
     return { found: findings.length, findings, note: PORT_DEPTH_LABEL[scan.ports] };
   },
   ssl: fromCheck(CHECKS.ssl),
   nuclei: fromCheck(CHECKS.nuclei),
-  attack: async (scan, ip) => (scan.attackOk ? fromCheck(CHECKS.attack)(scan, ip) : "skip"),
+  attack: async (scan) => (scan.attackOk ? zapStep(scan, "attack") : "skip"),
   api: async (scan) => {
     const api = scan.attackOk ? await getTargetApi(scan.targetId) : undefined;
     if (!api) return "skip";
-    const result = await scanApi(scan.host, api);
-    return result === "skip" ? "skip" : { found: result.length, findings: result, note: API_KIND_LABEL[api.kind] };
+    const login = await loginFor(scan);
+    const result = await scanApi(scan.host, api, login);
+    return result === "skip" ? "skip" : { found: result.length, findings: result, note: withLogin(API_KIND_LABEL[api.kind], login) };
   },
 };
 

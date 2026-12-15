@@ -11,7 +11,8 @@ import { codeMatches } from "@/lib/totp";
 import { isStatus } from "@/lib/findings";
 import { HostError, normalizeHost, resolvePublic } from "@/lib/net";
 import { SCHEDULE_LABEL, isSchedule, planFor } from "@/lib/plans";
-import { looksLikeId } from "@/lib/queries";
+import { checkLogin } from "@/lib/login";
+import { getTargetLogin, looksLikeId, saveLogin } from "@/lib/queries";
 import { isStepName, queueScan, storedChecks, wantsAttack, type StepName } from "@/lib/scans";
 import { checkRule, type ScheduleRule } from "@/lib/schedule";
 import { checkOwnership, viaParent } from "@/lib/verify";
@@ -282,6 +283,41 @@ export async function removeApi(form: FormData): Promise<void> {
   await sql`delete from target_apis where target_id = ${target.id}`;
   await audit(workspaceId, userId, "target.api.remove", { host: target.host });
   redirect(`/app/targets/${target.id}?ok=api-removed#api`);
+}
+
+const formText = (form: FormData, name: string): string => String(form.get(name) ?? "");
+
+/** Saves how scans log in. Blank secret fields keep the saved ones, so the page never shows them. */
+export async function setLogin(form: FormData): Promise<void> {
+  const { userId, workspaceId, plan } = await editableWorkspace("/app/targets");
+  const target = await ownTarget(workspaceId, formText(form, "targetId"));
+  const path = `/app/targets/${target.id}`;
+  if (!planFor(plan).login) fail(path, "Login scans come with paid plans. Upgrade to use them.");
+  const input = {
+    method: formText(form, "method"),
+    headersText: formText(form, "headers"),
+    loginUrl: formText(form, "loginUrl"),
+    userField: formText(form, "userField"),
+    passField: formText(form, "passField"),
+    username: formText(form, "username"),
+    password: formText(form, "password"),
+    loggedInText: formText(form, "loggedInText"),
+  };
+  const checked = checkLogin(input, target.host, await getTargetLogin(target.id));
+  if (!checked.ok) return fail(path, checked.error);
+  await saveLogin(target.id, checked.login, userId);
+  const { method, loginUrl, username } = checked.login;
+  await audit(workspaceId, userId, "target.login", { host: target.host, method, loginUrl, username, headers: checked.login.headers.map((header) => header.name) });
+  revalidatePath(path);
+  redirect(`${path}?ok=login#login`);
+}
+
+export async function removeLogin(form: FormData): Promise<void> {
+  const { userId, workspaceId } = await editableWorkspace("/app/targets");
+  const target = await ownTarget(workspaceId, formText(form, "targetId"));
+  await sql`delete from target_logins where target_id = ${target.id}`;
+  await audit(workspaceId, userId, "target.login.remove", { host: target.host });
+  redirect(`/app/targets/${target.id}?ok=login-removed#login`);
 }
 
 export async function deleteTarget(form: FormData): Promise<void> {

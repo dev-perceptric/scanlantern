@@ -11,6 +11,7 @@ import { describeService, isOpenResolver, parseGrepable, probeBytes, UDP_PORTS, 
 import { isSeverity, type FindingInput } from "../src/lib/findings";
 import type { ApiKind, ApiSetup } from "../src/lib/api";
 import { safeGet } from "../src/lib/checks/http";
+import { loginSecrets, redact, type LoginSetup } from "../src/lib/login";
 import type { FoundName } from "../src/lib/subdomains";
 import { zapFindings, zapPlan, type ZapApi, type ZapMode, type ZapReport } from "../src/lib/zap";
 
@@ -203,6 +204,8 @@ const ZAP_TIMEOUT_MS: Readonly<Record<ZapMode, number>> = { zap: ZAP_CRAWL_TIMEO
 const ATTACK_MINUTES_OVERRIDE = Number(process.env.ZAP_ATTACK_MINUTES) || undefined;
 const DEFINITION_FILE: Readonly<Record<ApiKind, string>> = { openapi: "api-definition.json", graphql: "schema.graphql" };
 const SITE_CHECK_MS = 15_000;
+/** The plan file can hold login secrets, so only the scanner user may read it. */
+const OWNER_ONLY = 0o600;
 
 /** The address the crawl starts from: HTTPS when it answers, then HTTP. Undefined when there's no website. */
 async function websiteUrl(host: string): Promise<string | undefined> {
@@ -229,15 +232,21 @@ async function readIfThere(file: string): Promise<string> {
 }
 
 /** Crawls the website with ZAP, then runs its passive rules (normal page requests only) or, in attack mode, its attack rules. */
-export async function scanZap(host: string, mode: ZapMode = "zap"): Promise<readonly FindingInput[] | "skip"> {
+export async function scanZap(host: string, mode: ZapMode = "zap", login?: LoginSetup): Promise<readonly FindingInput[] | "skip"> {
   const start = await websiteUrl(host);
-  return start ? runZap(start, mode) : "skip";
+  return start ? runZap(start, mode, undefined, login) : "skip";
 }
 
 /** Imports the target's API definition into ZAP, calls every endpoint, then attacks each one. */
-export async function scanApi(host: string, api: ApiSetup): Promise<readonly FindingInput[] | "skip"> {
+export async function scanApi(host: string, api: ApiSetup, login?: LoginSetup): Promise<readonly FindingInput[] | "skip"> {
   if (new URL(api.baseUrl).hostname !== host) return "skip";
-  return runZap(api.baseUrl, "api", api);
+  return runZap(api.baseUrl, "api", api, login);
+}
+
+/** Scrubs login secrets from a finding, in case a page echoed a token or password back. */
+function scrub(finding: FindingInput, secrets: readonly string[]): FindingInput {
+  if (!secrets.length) return finding;
+  return { ...finding, title: redact(finding.title, secrets), summary: redact(finding.summary, secrets), evidence: redact(finding.evidence, secrets) };
 }
 
 /** Writes an uploaded definition next to the plan so ZAP can read it. */
@@ -249,16 +258,18 @@ async function zapApi(dir: string, api: ApiSetup | undefined): Promise<ZapApi | 
 }
 
 /** Runs ZAP from a start address. Callers check the address first; the worker's firewall blocks private networks too. */
-export async function runZap(start: string, mode: ZapMode, api?: ApiSetup): Promise<readonly FindingInput[]> {
+export async function runZap(start: string, mode: ZapMode, api?: ApiSetup, login?: LoginSetup): Promise<readonly FindingInput[]> {
   const dir = await mkdtemp(join(tmpdir(), "zap-"));
+  const secrets = loginSecrets(login);
   try {
     const plan = join(dir, "plan.yaml");
-    await writeFile(plan, zapPlan(start, dir, USER_AGENT, { mode, attackMinutes: ATTACK_MINUTES_OVERRIDE, api: await zapApi(dir, api) }));
+    await writeFile(plan, zapPlan(start, dir, USER_AGENT, { mode, attackMinutes: ATTACK_MINUTES_OVERRIDE, api: await zapApi(dir, api), login }), { mode: OWNER_ONLY });
     const args = [ZAP_HEAP, "-Djava.awt.headless=true", "-jar", ZAP_JAR, "-cmd", "-silent", "-dir", join(dir, "home"), "-autorun", plan, "-config", `connection.defaultUserAgent=${USER_AGENT}`];
     const { stdout, stderr } = await run("java", args, ZAP_TIMEOUT_MS[mode]);
     const raw = await readIfThere(join(dir, "zap.json"));
-    if (!raw) throw new Error(`ZAP wrote no report: ${(stderr || stdout).slice(-MAX_EVIDENCE)}`);
-    return zapFindings(JSON.parse(raw) as ZapReport, mode); // ZAP's traditional-json report; every field is read as optional
+    if (!raw) throw new Error(redact(`ZAP wrote no report: ${(stderr || stdout).slice(-MAX_EVIDENCE)}`, secrets));
+    const findings = zapFindings(JSON.parse(raw) as ZapReport, mode); // ZAP's traditional-json report; every field is read as optional
+    return findings.map((finding) => scrub(finding, secrets));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

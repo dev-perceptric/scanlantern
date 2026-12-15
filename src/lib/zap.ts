@@ -1,5 +1,6 @@
 // Turns an OWASP ZAP "traditional-json" report into findings, with plain-English text for the common alerts.
 import type { ApiKind } from "./api";
+import type { LoginSetup } from "./login";
 import type { FindingInput, Fix, Severity } from "./findings";
 
 interface ZapInstance {
@@ -315,12 +316,55 @@ export interface ZapOptions {
   readonly attackMinutes?: number;
   /** Needed for API scans. */
   readonly api?: ZapApi;
+  /** How to log in, when the target has a login set up. */
+  readonly login?: LoginSetup;
 }
 
-function activeScan(minutes: number): Record<string, unknown> {
+const SCAN_USER = "scan-user";
+// Keeps a logged-in crawl from logging itself out. Matches: "/logout", "/sign-out", "/users/log_out". Rejects: "/login", "/blog/outdoors".
+// https://regex101.com/r/c8LhVd/1
+const LOGOUT_PATHS = ".*/(log|sign)[-_]?out.*";
+
+/** Java's \Q...\E quotes the text, so ZAP matches it as plain text. */
+const literal = (text: string): string => `\\Q${text.replaceAll("\\E", "\\E\\\\E\\Q")}\\E`;
+
+/** Adds the target's headers to every request to its host. */
+function replacerJob(login: LoginSetup, hostPattern: string): Record<string, unknown> {
+  return {
+    type: "replacer",
+    parameters: { deleteAllRules: true },
+    rules: login.headers.map((header) => ({
+      description: `scan login ${header.name}`,
+      url: hostPattern,
+      matchType: "req_header",
+      matchString: header.name,
+      matchRegex: false,
+      replacementString: header.value,
+      tokenProcessing: false,
+    })),
+  };
+}
+
+/** The context's login settings for a login form, or nothing. */
+function formLogin(login: LoginSetup | undefined): Record<string, unknown> {
+  if (login?.method !== "form" || !login.loginUrl) return {};
+  return {
+    excludePaths: [LOGOUT_PATHS],
+    authentication: {
+      method: "form",
+      parameters: { loginPageUrl: login.loginUrl, loginRequestUrl: login.loginUrl, loginRequestBody: `${login.userField}={%username%}&${login.passField}={%password%}` },
+      verification: { method: "response", loggedInRegex: literal(login.loggedInText) },
+    },
+    sessionManagement: { method: "cookie" },
+    users: [{ name: SCAN_USER, credentials: { username: login.username, password: login.password } }],
+  };
+}
+
+function activeScan(minutes: number, user: Record<string, string>): Record<string, unknown> {
   return {
     type: "activeScan",
     parameters: {
+      ...user,
       context: "site",
       maxRuleDurationInMins: ATTACK_RULE_MINUTES,
       maxScanDurationInMins: minutes,
@@ -346,12 +390,17 @@ const passiveWait = { type: "passiveScan-wait", parameters: { maxDuration: PASSI
 const passiveOn = { type: "passiveScan-config", parameters: { maxAlertsPerRule: MAX_ALERTS_PER_RULE, scanOnlyInScope: true } };
 
 /** The jobs after the context is set up, for each kind of run. */
-function jobsFor(origin: string, userAgent: string, options: ZapOptions): readonly Record<string, unknown>[] {
-  const spider = { type: "spider", parameters: { context: "site", url: `${origin}/`, maxDuration: SPIDER_MINUTES, maxDepth: MAX_DEPTH, userAgent } };
+function jobsFor(origin: string, userAgent: string, options: ZapOptions, hostPattern: string): readonly Record<string, unknown>[] {
+  const { login, mode } = options;
+  const user: Record<string, string> = login?.method === "form" ? { user: SCAN_USER } : {};
+  // The passive crawl only follows links and GET forms. Only the attack scan submits POST forms.
+  const spiderParams = { ...user, context: "site", url: `${origin}/`, maxDuration: SPIDER_MINUTES, maxDepth: MAX_DEPTH, userAgent, postForm: mode === "attack" };
+  const spider = { type: "spider", parameters: spiderParams };
   const minutes = options.attackMinutes ?? ATTACK_MINUTES;
-  if (options.mode === "attack") return [{ type: "passiveScan-config", parameters: { disableAllRules: true, scanOnlyInScope: true } }, spider, activeScan(minutes)];
-  if (options.mode === "api" && options.api) return [passiveOn, importJob(options.api), passiveWait, activeScan(minutes)];
-  return [passiveOn, spider, passiveWait];
+  const headers = login?.method === "headers" && login.headers.length ? [replacerJob(login, hostPattern)] : [];
+  if (mode === "attack") return [{ type: "passiveScan-config", parameters: { disableAllRules: true, scanOnlyInScope: true } }, ...headers, spider, activeScan(minutes, user)];
+  if (mode === "api" && options.api) return [passiveOn, ...headers, importJob(options.api), passiveWait, activeScan(minutes, user)];
+  return [passiveOn, ...headers, spider, passiveWait];
 }
 
 /**
@@ -361,11 +410,12 @@ function jobsFor(origin: string, userAgent: string, options: ZapOptions): readon
 export function zapPlan(startUrl: string, reportDir: string, userAgent: string, options: ZapOptions = {}): string {
   const { origin, hostname } = new URL(startUrl);
   const host = hostname.replaceAll(".", "\\.");
+  const hostPattern = `^https?://${host}(:\\d+)?(/.*)?$`;
   return JSON.stringify({
     env: {
-      contexts: [{ name: "site", urls: [startUrl], includePaths: [`^https?://${host}(:\\d+)?(/.*)?$`] }],
+      contexts: [{ name: "site", urls: [startUrl], includePaths: [hostPattern], ...formLogin(options.login) }],
       parameters: { failOnError: false, failOnWarning: false, progressToStdout: false },
     },
-    jobs: [...jobsFor(origin, userAgent, options), { type: "report", parameters: { template: "traditional-json", reportDir, reportFile: "zap", reportTitle: "ScanLantern" } }],
+    jobs: [...jobsFor(origin, userAgent, options, hostPattern), { type: "report", parameters: { template: "traditional-json", reportDir, reportFile: "zap", reportTitle: "ScanLantern" } }],
   });
 }

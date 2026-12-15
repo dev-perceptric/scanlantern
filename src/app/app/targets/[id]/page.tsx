@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Flash, PageTitle, param, type IdParams, type SearchParams } from "@/components/app/PageTitle";
 import { ApiSetupForm } from "@/components/app/ApiSetupForm";
+import { LoginSetupForm } from "@/components/app/LoginSetupForm";
 import { ScanStatus } from "@/components/app/ScanStatus";
 import { SeverityCounts } from "@/components/app/SeverityCounts";
 import { ScanChecklist } from "@/components/app/ScanPicker";
@@ -14,7 +15,7 @@ import { canEdit, requireWorkspace } from "@/lib/auth";
 import { GRADE_TEXT } from "@/lib/grade";
 import { rootDomain } from "@/lib/net";
 import { planFor } from "@/lib/plans";
-import { getTarget, getTargetApi, listFindings, listScans, listSubdomains, looksLikeId, type TargetRow } from "@/lib/queries";
+import { getLoginSummary, getTarget, getTargetApi, listFindings, listScans, listSubdomains, looksLikeId, type TargetRow } from "@/lib/queries";
 import { VERIFY_FILE_PATH, dnsRecordName, proofValue } from "@/lib/verify";
 import { deleteTarget, scanNow, setSchedule, verifyTarget } from "../../actions";
 
@@ -25,6 +26,8 @@ const OK_TEXT: Readonly<Record<string, string>> = {
   schedule: "Schedule saved.",
   api: "API saved. Pick the API scan on New scan or in the schedule to run it.",
   "api-removed": "API removed.",
+  login: "Login saved. The website crawl, attack and API scans will use it.",
+  "login-removed": "Login removed.",
   added: "Target added. Its main domain is verified, so its first scan is starting.",
 };
 
@@ -74,11 +77,12 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
   if (!target) notFound();
   const editable = canEdit(workspace);
   const isMain = rootDomain(target.host) === target.host;
-  const [findings, scans, subdomains, api] = await Promise.all([
+  const [findings, scans, subdomains, api, login] = await Promise.all([
     listFindings(workspace.id, { targetId: id, status: "open" }),
     listScans(workspace.id, id),
     isMain ? listSubdomains(workspace.id, id) : Promise.resolve([]),
     getTargetApi(id),
+    getLoginSummary(id),
   ]);
   const plan = planFor(workspace.plan);
   const schedule = { schedule: target.schedule, start: target.scheduleStart, timeZone: target.scheduleTz ?? workspace.timeZone };
@@ -167,6 +171,7 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
             </div>
           </section>
           <ApiSetupForm targetId={target.id} host={target.host} api={api} editable={editable} allowed={plan.attack} />
+          <LoginSetupForm targetId={target.id} host={target.host} login={login} editable={editable} allowed={plan.login} />
           <section>
             <SectionTitle>Scans</SectionTitle>
             <ul className={`text-sm ${rowsClass}`}>
