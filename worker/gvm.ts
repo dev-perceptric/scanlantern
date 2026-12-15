@@ -127,14 +127,20 @@ async function cleanUp(made: Made): Promise<void> {
   }).catch(() => undefined);
 }
 
+/** Why OpenVAS can't scan right now, or undefined when it can. */
+export async function openvasNotReady(): Promise<string | undefined> {
+  if (!process.env.GVM_PASSWORD || !(await socketThere())) return "The OpenVAS scanner isn't running yet";
+  const ready = await withGmp(async (send) => configReady(await send(getConfig())));
+  return ready ? undefined : "OpenVAS is still loading its tests. Try again in an hour";
+}
+
 /**
  * Runs OpenVAS's Full and fast scan on one address.
  * `ports` is a GMP port range like "T:22,443", or undefined for every IANA-assigned TCP port.
  */
 export async function scanOpenvas(scanId: string, ip: string, ports: string | undefined): Promise<readonly FindingInput[] | OpenvasSkip> {
-  if (!process.env.GVM_PASSWORD || !(await socketThere())) return { skip: "The OpenVAS scanner isn't running yet" };
-  const ready = await withGmp(async (send) => configReady(await send(getConfig())));
-  if (!ready) return { skip: "OpenVAS is still loading its tests. Try again in an hour" };
+  const notReady = await openvasNotReady();
+  if (notReady) return { skip: notReady };
   const name = `${GVM_PREFIX}${scanId}`;
   const made: { -readonly [key in keyof Made]: Made[key] } = {};
   try {
