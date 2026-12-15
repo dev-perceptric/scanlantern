@@ -30,7 +30,7 @@ const REPORT: ZapReport = {
           desc: "<p>1 proxy server(s) were detected &amp; fingerprinted.</p>",
           solution: "<p>Disable the TRACE method.</p><p>Configure the proxy to hide its details.</p>",
           count: "1",
-          instances: [{ uri: "https://example.com/" }],
+          instances: [{ uri: "https://example.com/" }, { uri: "https://example.com/" }],
         },
         { pluginid: "10202", alertRef: "10202", alert: "Absence of Anti-CSRF Tokens", riskcode: "2", confidence: "0", count: "1" },
       ],
@@ -55,6 +55,7 @@ test("ZAP alerts become plain findings, without repeats, notes or false positive
   assert.equal(proxy.severity, "medium");
   assert.equal(proxy.title, "Proxy Disclosure");
   assert.equal(proxy.summary, "1 proxy server(s) were detected & fingerprinted.");
+  assert.equal(proxy.evidence, "Seen in 1 place.\nhttps://example.com/");
   assert.deepEqual(proxy.fix.steps, ["Disable the TRACE method.", "Configure the proxy to hide its details."]);
   assert.deepEqual(zapFindings({}), []);
 });

@@ -107,6 +107,11 @@ const PLAIN: Readonly<Record<string, Plain>> = {
     summary: "Error pages show details about your code and setup that help attackers plan their next step.",
     steps: ["Turn off debug mode in production.", "Show a plain error page to visitors and log the details on the server."],
   },
+  "10044": {
+    title: "A redirect page also sends page content",
+    summary: "A page that sends visitors elsewhere still includes a full page body. That body can hold data meant only for logged-in users.",
+    steps: ["Make redirect responses send no page body, or only a short link.", "In most frameworks, stop rendering the page after you send the redirect."],
+  },
   "2": {
     title: "Pages reveal internal IP addresses",
     summary: "Your pages contain private network addresses, which tells attackers how your network is laid out.",
@@ -161,11 +166,12 @@ function paragraphs(html: string): readonly string[] {
 const fingerprintOf = (alert: ZapAlert): string => `zap:${alert.alertRef || alert.pluginid || alert.name || "unknown"}`;
 
 function evidence(instances: readonly ZapInstance[], total: number): string {
-  const examples = instances.slice(0, MAX_EXAMPLES).map((item) => {
+  const lines = instances.map((item) => {
     const where = item.param ? ` (${item.param})` : "";
     const found = item.evidence ? `: ${item.evidence}` : "";
     return `${item.uri ?? ""}${where}${found}`;
   });
+  const examples = [...new Set(lines)].slice(0, MAX_EXAMPLES);
   const pages = total === 1 ? "1 place" : `${total} places`;
   return [`Seen in ${pages}.`, ...examples].join("\n").slice(0, MAX_EVIDENCE);
 }
