@@ -9,9 +9,10 @@ import { nucleiFix, portEntry, sslEntry, udpEntry } from "../src/lib/fixes";
 import type { PortDepth } from "../src/lib/plans";
 import { describeService, isOpenResolver, parseGrepable, probeBytes, UDP_PORTS, type Service } from "../src/lib/ports";
 import { isSeverity, type FindingInput } from "../src/lib/findings";
+import type { ApiKind, ApiSetup } from "../src/lib/api";
 import { safeGet } from "../src/lib/checks/http";
 import type { FoundName } from "../src/lib/subdomains";
-import { zapFindings, zapPlan, type ZapMode, type ZapReport } from "../src/lib/zap";
+import { zapFindings, zapPlan, type ZapApi, type ZapMode, type ZapReport } from "../src/lib/zap";
 
 const PORT_TIMEOUT_MS = 900_000;
 const NMAP_TIMEOUT_MS = 600_000;
@@ -191,13 +192,16 @@ function udpOnce(ip: string, port: number): Promise<Buffer | undefined> {
   });
 }
 
-// ---------- OWASP ZAP (passive) ----------
+// ---------- OWASP ZAP (crawl, attack and API scans) ----------
 
 const ZAP_JAR = process.env.ZAP_JAR ?? "/opt/zap/zap.jar";
 const ZAP_HEAP = process.env.ZAP_HEAP ?? "-Xmx1g";
 const ZAP_CRAWL_TIMEOUT_MS = 900_000;
 const ZAP_ATTACK_TIMEOUT_MS = 2_700_000;
-const ZAP_TIMEOUT_MS: Readonly<Record<ZapMode, number>> = { zap: ZAP_CRAWL_TIMEOUT_MS, attack: ZAP_ATTACK_TIMEOUT_MS };
+const ZAP_TIMEOUT_MS: Readonly<Record<ZapMode, number>> = { zap: ZAP_CRAWL_TIMEOUT_MS, attack: ZAP_ATTACK_TIMEOUT_MS, api: ZAP_ATTACK_TIMEOUT_MS };
+/** Lets a test run shorten the attack rules. Unset in production, which uses the 20-minute default. */
+const ATTACK_MINUTES_OVERRIDE = Number(process.env.ZAP_ATTACK_MINUTES) || undefined;
+const DEFINITION_FILE: Readonly<Record<ApiKind, string>> = { openapi: "api-definition.json", graphql: "schema.graphql" };
 const SITE_CHECK_MS = 15_000;
 
 /** The address the crawl starts from: HTTPS when it answers, then HTTP. Undefined when there's no website. */
@@ -230,12 +234,26 @@ export async function scanZap(host: string, mode: ZapMode = "zap"): Promise<read
   return start ? runZap(start, mode) : "skip";
 }
 
+/** Imports the target's API definition into ZAP, calls every endpoint, then attacks each one. */
+export async function scanApi(host: string, api: ApiSetup): Promise<readonly FindingInput[] | "skip"> {
+  if (new URL(api.baseUrl).hostname !== host) return "skip";
+  return runZap(api.baseUrl, "api", api);
+}
+
+/** Writes an uploaded definition next to the plan so ZAP can read it. */
+async function zapApi(dir: string, api: ApiSetup | undefined): Promise<ZapApi | undefined> {
+  if (!api) return undefined;
+  const definitionPath = api.definitionFile ? join(dir, DEFINITION_FILE[api.kind]) : null;
+  if (definitionPath) await writeFile(definitionPath, api.definitionFile ?? "");
+  return { kind: api.kind, definitionUrl: api.definitionUrl, definitionPath, baseUrl: api.baseUrl };
+}
+
 /** Runs ZAP from a start address. Callers check the address first; the worker's firewall blocks private networks too. */
-export async function runZap(start: string, mode: ZapMode): Promise<readonly FindingInput[]> {
+export async function runZap(start: string, mode: ZapMode, api?: ApiSetup): Promise<readonly FindingInput[]> {
   const dir = await mkdtemp(join(tmpdir(), "zap-"));
   try {
     const plan = join(dir, "plan.yaml");
-    await writeFile(plan, zapPlan(start, dir, USER_AGENT, mode));
+    await writeFile(plan, zapPlan(start, dir, USER_AGENT, { mode, attackMinutes: ATTACK_MINUTES_OVERRIDE, api: await zapApi(dir, api) }));
     const args = [ZAP_HEAP, "-Djava.awt.headless=true", "-jar", ZAP_JAR, "-cmd", "-silent", "-dir", join(dir, "home"), "-autorun", plan, "-config", `connection.defaultUserAgent=${USER_AGENT}`];
     const { stdout, stderr } = await run("java", args, ZAP_TIMEOUT_MS[mode]);
     const raw = await readIfThere(join(dir, "zap.json"));

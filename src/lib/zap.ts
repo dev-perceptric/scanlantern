@@ -1,4 +1,5 @@
 // Turns an OWASP ZAP "traditional-json" report into findings, with plain-English text for the common alerts.
+import type { ApiKind } from "./api";
 import type { FindingInput, Fix, Severity } from "./findings";
 
 interface ZapInstance {
@@ -243,8 +244,8 @@ function paragraphs(html: string): readonly string[] {
   return html.split(PARAGRAPH_END).map(plainText).filter(Boolean);
 }
 
-/** Which run made the report: the passive crawl or the attack scan. It names the scanner and starts every fingerprint. */
-export type ZapMode = "zap" | "attack";
+/** Which run made the report: the passive crawl, the attack scan or the API scan. It names the scanner and starts every fingerprint. */
+export type ZapMode = "zap" | "attack" | "api";
 
 const fingerprintOf = (alert: ZapAlert, mode: ZapMode): string => `${mode}:${alert.alertRef || alert.pluginid || alert.name || "unknown"}`;
 
@@ -300,42 +301,71 @@ const ATTACK_MINUTES = 20;
 const ATTACK_RULE_MINUTES = 3;
 const ATTACK_THREADS = 2;
 
-/** The attack run turns passive rules off, so its report only holds what the attacks found. */
-function middleJobs(mode: ZapMode): readonly Record<string, unknown>[] {
-  if (mode === "zap") return [{ type: "passiveScan-wait", parameters: { maxDuration: PASSIVE_MINUTES } }];
-  return [
-    {
-      type: "activeScan",
-      parameters: {
-        context: "site",
-        maxRuleDurationInMins: ATTACK_RULE_MINUTES,
-        maxScanDurationInMins: ATTACK_MINUTES,
-        threadPerHost: ATTACK_THREADS,
-        handleAntiCSRFTokens: true,
-        injectPluginIdInHeader: true,
-      },
+/** An API to import, with any uploaded definition already written to disk. */
+export interface ZapApi {
+  readonly kind: ApiKind;
+  readonly definitionUrl: string | null;
+  readonly definitionPath: string | null;
+  readonly baseUrl: string;
+}
+
+export interface ZapOptions {
+  readonly mode?: ZapMode;
+  /** Caps the attack rules. Defaults to 20 minutes. */
+  readonly attackMinutes?: number;
+  /** Needed for API scans. */
+  readonly api?: ZapApi;
+}
+
+function activeScan(minutes: number): Record<string, unknown> {
+  return {
+    type: "activeScan",
+    parameters: {
+      context: "site",
+      maxRuleDurationInMins: ATTACK_RULE_MINUTES,
+      maxScanDurationInMins: minutes,
+      threadPerHost: ATTACK_THREADS,
+      handleAntiCSRFTokens: true,
+      injectPluginIdInHeader: true,
     },
-  ];
+  };
+}
+
+/** The job that teaches ZAP the API's endpoints. Every request goes to the base address on the target's host. */
+function importJob(api: ZapApi): Record<string, unknown> {
+  if (api.kind === "graphql") {
+    const file = api.definitionPath ? { schemaFile: api.definitionPath } : {};
+    const link = api.definitionUrl && !api.definitionPath ? { schemaUrl: api.definitionUrl } : {};
+    return { type: "graphql", parameters: { endpoint: api.baseUrl, ...file, ...link } };
+  }
+  const source = api.definitionPath ? { apiFile: api.definitionPath } : { apiUrl: api.definitionUrl };
+  return { type: "openapi", parameters: { ...source, targetUrl: api.baseUrl, context: "site" } };
+}
+
+const passiveWait = { type: "passiveScan-wait", parameters: { maxDuration: PASSIVE_MINUTES } };
+const passiveOn = { type: "passiveScan-config", parameters: { maxAlertsPerRule: MAX_ALERTS_PER_RULE, scanOnlyInScope: true } };
+
+/** The jobs after the context is set up, for each kind of run. */
+function jobsFor(origin: string, userAgent: string, options: ZapOptions): readonly Record<string, unknown>[] {
+  const spider = { type: "spider", parameters: { context: "site", url: `${origin}/`, maxDuration: SPIDER_MINUTES, maxDepth: MAX_DEPTH, userAgent } };
+  const minutes = options.attackMinutes ?? ATTACK_MINUTES;
+  if (options.mode === "attack") return [{ type: "passiveScan-config", parameters: { disableAllRules: true, scanOnlyInScope: true } }, spider, activeScan(minutes)];
+  if (options.mode === "api" && options.api) return [passiveOn, importJob(options.api), passiveWait, activeScan(minutes)];
+  return [passiveOn, spider, passiveWait];
 }
 
 /**
- * The ZAP automation plan: crawl only this site, then either wait for the passive rules or run the attack rules,
- * then write a JSON report. JSON is valid YAML.
+ * The ZAP automation plan. The crawl stays on this site; the attack run turns passive rules off so its report only holds
+ * what the attacks found; the API run imports the definition instead of crawling. JSON is valid YAML.
  */
-export function zapPlan(startUrl: string, reportDir: string, userAgent: string, mode: ZapMode = "zap"): string {
+export function zapPlan(startUrl: string, reportDir: string, userAgent: string, options: ZapOptions = {}): string {
   const { origin, hostname } = new URL(startUrl);
   const host = hostname.replaceAll(".", "\\.");
-  const passive = mode === "zap" ? { maxAlertsPerRule: MAX_ALERTS_PER_RULE, scanOnlyInScope: true } : { disableAllRules: true, scanOnlyInScope: true };
   return JSON.stringify({
     env: {
       contexts: [{ name: "site", urls: [startUrl], includePaths: [`^https?://${host}(:\\d+)?(/.*)?$`] }],
       parameters: { failOnError: false, failOnWarning: false, progressToStdout: false },
     },
-    jobs: [
-      { type: "passiveScan-config", parameters: passive },
-      { type: "spider", parameters: { context: "site", url: `${origin}/`, maxDuration: SPIDER_MINUTES, maxDepth: MAX_DEPTH, userAgent } },
-      ...middleJobs(mode),
-      { type: "report", parameters: { template: "traditional-json", reportDir, reportFile: "zap", reportTitle: "ScanLantern" } },
-    ],
+    jobs: [...jobsFor(origin, userAgent, options), { type: "report", parameters: { template: "traditional-json", reportDir, reportFile: "zap", reportTitle: "ScanLantern" } }],
   });
 }

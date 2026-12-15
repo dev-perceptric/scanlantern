@@ -1,16 +1,18 @@
 // The scan worker: takes scans from the queue, runs each check, saves findings, and sends alerts.
+import { API_KIND_LABEL } from "../src/lib/api";
 import { sql } from "../src/lib/db";
 import { checkEmail } from "../src/lib/checks/email";
 import { checkHeaders } from "../src/lib/checks/headers";
 import { appUrl, sendEmail } from "../src/lib/email";
 import { SEVERITY_LABEL, type FindingInput, type Scanner } from "../src/lib/findings";
 import { resolvePublic, rootDomain } from "../src/lib/net";
+import { getTargetApi } from "../src/lib/queries";
 import { PORT_DEPTH_LABEL, isSchedule, planFor, type PortDepth } from "../src/lib/plans";
 import { stepsFor, type ScanStep, type StepName } from "../src/lib/scans";
 import { nextRun } from "../src/lib/schedule";
 import { cleanNames, keepBest, lookUp, pickForLookup, wildcardAddresses, type Subdomain } from "../src/lib/subdomains";
 import { checkOwnership } from "../src/lib/verify";
-import { findSubdomains, scanNuclei, scanPorts, scanSsl, scanZap } from "./tools";
+import { findSubdomains, scanApi, scanNuclei, scanPorts, scanSsl, scanZap } from "./tools";
 
 const IDLE_POLL_MS = 5000;
 const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY ?? "2");
@@ -31,7 +33,7 @@ interface ClaimedScan {
   readonly checks: readonly string[] | null;
   /** How many ports this workspace's plan scans. */
   readonly ports: PortDepth;
-  /** True when the plan includes the attack scan and someone agreed to it for this target. */
+  /** True when the plan includes attack scans and someone agreed to them for this target. */
   readonly attackOk: boolean;
 }
 
@@ -99,7 +101,7 @@ async function claim(): Promise<ClaimedScan | undefined> {
 
 type Check = (host: string, ip: string) => Promise<readonly FindingInput[] | "skip">;
 
-const CHECKS: Readonly<Record<Exclude<Scanner, "ports">, Check>> = {
+const CHECKS: Readonly<Record<Exclude<Scanner, "ports" | "api">, Check>> = {
   email: async (host) => (rootDomain(host) === host ? (await checkEmail(host)).findings : "skip"),
   headers: async (host) => (await checkHeaders(host)).findings,
   zap: async (host) => scanZap(host),
@@ -187,6 +189,12 @@ const STEPS: Readonly<Record<StepName, Step>> = {
   ssl: fromCheck(CHECKS.ssl),
   nuclei: fromCheck(CHECKS.nuclei),
   attack: async (scan, ip) => (scan.attackOk ? fromCheck(CHECKS.attack)(scan, ip) : "skip"),
+  api: async (scan) => {
+    const api = scan.attackOk ? await getTargetApi(scan.targetId) : undefined;
+    if (!api) return "skip";
+    const result = await scanApi(scan.host, api);
+    return result === "skip" ? "skip" : { found: result.length, findings: result, note: API_KIND_LABEL[api.kind] };
+  },
 };
 
 const SKIP_NOTE: Readonly<Record<StepName, string>> = {
@@ -195,6 +203,7 @@ const SKIP_NOTE: Readonly<Record<StepName, string>> = {
   headers: "",
   zap: "No website answered",
   attack: "Needs a paid plan and your OK, or no website answered",
+  api: "Needs a paid plan, your OK and an API set up on this target",
   ports: "",
   ssl: "",
   nuclei: "",

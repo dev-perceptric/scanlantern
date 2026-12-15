@@ -16,7 +16,7 @@ export interface Plan {
   readonly maxTargets: number;
   readonly schedules: readonly Schedule[];
   readonly ports: PortDepth;
-  /** Whether the opt-in ZAP attack scan is included. */
+  /** Whether the opt-in scans that send attacks (website attack scan, API scan) are included. */
   readonly attack: boolean;
 }
 

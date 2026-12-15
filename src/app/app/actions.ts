@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import * as OTPAuth from "otpauth";
 import { sql } from "@/lib/db";
 import { audit, canEdit, clientIp, rateLimit, requireUser, requireWorkspace } from "@/lib/auth";
+import { MAX_API_FILE_BYTES, checkApiSetup } from "@/lib/api";
 import { encrypt, randomToken } from "@/lib/crypto";
 import { codeMatches } from "@/lib/totp";
 import { isStatus } from "@/lib/findings";
@@ -154,12 +155,13 @@ function readSchedule(form: FormData, planId: string, path: string): ScheduleCho
   return { rule: { schedule, start, timeZone }, next: checked.next };
 }
 
-/** The scans checked on a form. Null means the default scans. The attack scan needs a paid plan and a ticked consent box. */
+/** The scans checked on a form. Null means the default scans. Attack and API scans need a paid plan and a ticked consent box. */
 function readChecks(form: FormData, path: string, planId: string): readonly StepName[] | null {
   const picked = form.getAll("checks").map(String).filter(isStepName);
   if (!picked.length) fail(path, "Pick at least one scan.");
-  if (picked.includes("attack") && !planFor(planId).attack) fail(path, "The attack scan comes with paid plans. Upgrade to use it.");
-  if (picked.includes("attack") && form.get("attackOk") !== "yes") fail(path, "Tick the box to confirm you own these sites and accept attack traffic.");
+  const attacks = wantsAttack(picked);
+  if (attacks && !planFor(planId).attack) fail(path, "Attack and API scans come with paid plans. Upgrade to use them.");
+  if (attacks && form.get("attackOk") !== "yes") fail(path, "Tick the box to confirm you own these sites and accept attack traffic.");
   return storedChecks(picked);
 }
 
@@ -239,6 +241,47 @@ export async function startScans(form: FormData): Promise<void> {
   const scanIds = await Promise.all(ids.map((id) => queueScan(workspaceId, id, userId, "manual", checks)));
   await audit(workspaceId, userId, "scan.start", { hosts, trigger: "manual", checks });
   redirect(scanIds.length === 1 ? `/app/scans/${scanIds[0]}` : `/app/scans?${new URLSearchParams({ ok: "started", count: String(scanIds.length) }).toString()}`);
+}
+
+/** Reads an uploaded definition. Bigger files are refused before they're read. */
+async function uploadedText(form: FormData, path: string): Promise<string> {
+  const file = form.get("definitionFile");
+  if (!(file instanceof File) || file.size === 0) return "";
+  if (file.size > MAX_API_FILE_BYTES) fail(path, "The file is too big. The limit is 2 MB.");
+  return file.text();
+}
+
+/** Saves the API the API scan imports. Every request it makes goes to an address on this target's host. */
+export async function setApi(form: FormData): Promise<void> {
+  const { userId, workspaceId } = await editableWorkspace("/app/targets");
+  const target = await ownTarget(workspaceId, String(form.get("targetId")));
+  const path = `/app/targets/${target.id}`;
+  const uploaded = await uploadedText(form, path);
+  const [existing] = await sql`select definition_file from target_apis where target_id = ${target.id}`;
+  const kept = form.get("keepFile") === "yes" && existing?.definition_file ? String(existing.definition_file) : "";
+  const fileText = uploaded || kept;
+  const checked = checkApiSetup(
+    { kind: String(form.get("kind") ?? ""), definitionUrl: String(form.get("definitionUrl") ?? ""), fileText, baseUrl: String(form.get("baseUrl") ?? "") },
+    target.host,
+  );
+  if (!checked.ok) return fail(path, checked.error);
+  const { kind, definitionUrl, definitionFile, baseUrl } = checked.setup;
+  await sql`
+    insert into target_apis (target_id, kind, definition_url, definition_file, base_url, updated_by)
+    values (${target.id}, ${kind}, ${definitionUrl}, ${definitionFile}, ${baseUrl}, ${userId})
+    on conflict (target_id) do update set kind = excluded.kind, definition_url = excluded.definition_url, definition_file = excluded.definition_file,
+      base_url = excluded.base_url, updated_by = excluded.updated_by, updated_at = now()`;
+  await audit(workspaceId, userId, "target.api", { host: target.host, kind, definitionUrl, uploaded: Boolean(definitionFile), baseUrl });
+  revalidatePath(path);
+  redirect(`${path}?ok=api#api`);
+}
+
+export async function removeApi(form: FormData): Promise<void> {
+  const { userId, workspaceId } = await editableWorkspace("/app/targets");
+  const target = await ownTarget(workspaceId, String(form.get("targetId")));
+  await sql`delete from target_apis where target_id = ${target.id}`;
+  await audit(workspaceId, userId, "target.api.remove", { host: target.host });
+  redirect(`/app/targets/${target.id}?ok=api-removed#api`);
 }
 
 export async function deleteTarget(form: FormData): Promise<void> {

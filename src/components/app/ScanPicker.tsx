@@ -2,16 +2,16 @@ import type { ReactNode } from "react";
 import { OPT_IN_STEPS, SCAN_INFO, STEP_LABEL, STEP_NAMES, stepsFor, type StepName } from "@/lib/scans";
 
 /** A scan the plan doesn't include can't be picked. */
-const locked = (name: StepName, attackAllowed: boolean): boolean => name === "attack" && !attackAllowed;
+const locked = (name: StepName, attackAllowed: boolean): boolean => OPT_IN_STEPS.includes(name) && !attackAllowed;
 
-/** The box that lets the attack scan run. The server refuses attack scans without it. */
+/** The box that lets attack and API scans run. The server refuses them without it. */
 export function AttackConsent({ required }: { readonly required: boolean }): ReactNode {
   return (
     <label className="flex items-start gap-3 text-sm text-fg-2">
       <input type="checkbox" name="attackOk" value="yes" required={required} className="mt-0.5 size-4 shrink-0" />
       <span>
-        For the attack scan: I own these sites or have written permission to test them, and I accept that the scan sends attack requests, may submit forms and may
-        create junk data.
+        For attack and API scans: I own these sites and APIs or have written permission to test them, and I accept that these scans send attack requests, may
+        submit forms and may create, change or delete data.
       </span>
     </label>
   );

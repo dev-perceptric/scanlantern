@@ -10,7 +10,7 @@ import { canEdit, requireWorkspace } from "@/lib/auth";
 import { fastestSchedule, isSchedule, planFor, type Plan, type Schedule } from "@/lib/plans";
 import { listTargets, looksLikeId, type TargetRow } from "@/lib/queries";
 import { DEFAULT_TIME_ZONE, checkRule, describeSchedule, formatRun, type ScheduleRule } from "@/lib/schedule";
-import { SCAN_INFO, STEP_LABEL, isStepName, stepsFor, type StepName } from "@/lib/scans";
+import { SCAN_INFO, STEP_LABEL, isStepName, stepsFor, wantsAttack, type StepName } from "@/lib/scans";
 import { startScans } from "../../actions";
 
 export const metadata: Metadata = { title: "New scan" };
@@ -124,6 +124,7 @@ function TargetRows({ targets, picked }: { readonly targets: readonly TargetRow[
                 <td className="sl-cell-host">
                   <span className="text-fg-1">{target.host}</span>
                   {ready ? null : <span className="sl-chip sl-chip--lamp ml-3">Needs proof</span>}
+                  {target.hasApi ? <span className="sl-chip ml-3">API</span> : null}
                 </td>
                 <td className="text-fg-4">{target.lastScanAt ? target.lastScanAt.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "Never"}</td>
               </tr>
@@ -222,13 +223,19 @@ function ReviewStep({ picks, targets, firstRun }: { readonly picks: Picks; reado
           )}
         </ReviewRow>
       </dl>
-      {steps.includes("attack") ? (
+      {wantsAttack(steps) ? (
         <section className={`space-y-4 border-l-2 border-high p-6 sm:p-8 ${panelClass}`}>
-          <SectionTitle>Before the attack scan runs</SectionTitle>
+          <SectionTitle>Before these scans run</SectionTitle>
           <p className="text-sm text-fg-3">
-            It sends real attack requests to every form and link it finds. Run it on a staging copy if you can. On a live site, expect test entries in forms,
-            emails from contact forms and alerts from your firewall.
+            Attack and API scans send real attack requests to every form, link and endpoint they find. Run them on a staging copy if you can. On a live site,
+            expect test entries in forms and databases, emails from contact forms and alerts from your firewall.
           </p>
+          {steps.includes("api") && targets.some((target) => !target.hasApi) ? (
+            <p className="text-sm text-fg-3">
+              The API scan skips {targets.filter((target) => !target.hasApi).map((target) => target.host).join(", ")}: no API is set up there yet. Set it up on the
+              target&apos;s page.
+            </p>
+          ) : null}
           <AttackConsent required />
         </section>
       ) : null}
@@ -248,7 +255,7 @@ function ReviewStep({ picks, targets, firstRun }: { readonly picks: Picks; reado
 function resolveStep(asked: string, picks: Picks, chosen: readonly TargetRow[], plan: Plan): { readonly step: WizardStep; readonly error?: string; readonly firstRun: Date | null } {
   if (asked !== "targets" && asked !== "review") return { step: "scans", firstRun: null };
   if (!picks.checks.length) return { step: "scans", error: "Pick at least one scan.", firstRun: null };
-  if (picks.checks.includes("attack") && !plan.attack) return { step: "scans", error: "The attack scan comes with paid plans.", firstRun: null };
+  if (wantsAttack(picks.checks) && !plan.attack) return { step: "scans", error: "Attack and API scans come with paid plans.", firstRun: null };
   if (asked === "targets") return { step: "targets", firstRun: null };
   if (!chosen.length) return { step: "targets", error: "Pick at least one verified target.", firstRun: null };
   if (picks.when === "now") return { step: "review", firstRun: null };
@@ -265,7 +272,7 @@ export default async function NewScanPage({ searchParams }: { readonly searchPar
   const chosen = targets.filter((target) => picks.targetIds.includes(target.id) && target.verifiedAt && !target.verifyLapsed);
   const { step, error, firstRun } = resolveStep(param(query.step) ?? "", picks, chosen, plan);
   const intro: Readonly<Record<WizardStep, string>> = {
-    scans: "Pick what to check. Every scan except the attack scan is safe to run on live sites.",
+    scans: "Pick what to check. Every scan except the attack and API scans is safe to run on live sites.",
     targets: "Pick the targets to scan, then start now or set a schedule.",
     review: "Check everything, then start.",
   };

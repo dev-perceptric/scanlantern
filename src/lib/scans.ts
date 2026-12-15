@@ -37,10 +37,15 @@ export const SCAN_INFO: Readonly<Record<StepName, ScanInfo>> = {
     text: "Crawls your site, then tries real attacks on every form and link it finds: SQL injection, cross-site scripting, path traversal, command injection and more. It may submit forms and fill your logs. Only run it on sites you own.",
     time: "10 to 30 minutes",
   },
+  api: {
+    tags: ["APIs", "OWASP", "Paid plans"],
+    text: "Reads your OpenAPI (Swagger) definition or GraphQL schema, calls every endpoint, then attacks each one. It may create, change or delete data, so point it at a test copy if you can. Set up the API on the target's page first.",
+    time: "10 to 30 minutes",
+  },
 };
 
-/** Scans that only run when picked by name. They never join "all scans". */
-export const OPT_IN_STEPS: readonly StepName[] = ["attack"];
+/** Scans that send attacks. They only run when picked by name, on a paid plan, with the owner's OK. They never join "all scans". */
+export const OPT_IN_STEPS: readonly StepName[] = ["attack", "api"];
 
 /** Every scan that "all scans" means, in run order. */
 export const DEFAULT_STEPS: readonly StepName[] = STEP_NAMES.filter((name) => !OPT_IN_STEPS.includes(name));
@@ -59,14 +64,15 @@ const isDefault = (steps: readonly StepName[]): boolean => steps.length === DEFA
 /** Stores a pick: null when it's exactly the default scans, so new default scans join old schedules on their own. */
 export const storedChecks = (picked: readonly StepName[]): readonly StepName[] | null => (isDefault(STEP_NAMES.filter((name) => picked.includes(name))) ? null : picked);
 
-export const wantsAttack = (checks: readonly string[] | null): boolean => stepsFor(checks).includes("attack");
+/** True when the pick holds a scan that sends attacks, so it needs a paid plan and the owner's OK. */
+export const wantsAttack = (checks: readonly string[] | null): boolean => stepsFor(checks).some((name) => OPT_IN_STEPS.includes(name));
 
 /** "All scans", or the picked names when there are two or fewer, or a count. */
 export function describeChecks(checks: readonly string[] | null): string {
   const steps = stepsFor(checks);
   if (isDefault(steps)) return "All scans";
-  const withAttack = steps.filter((name) => name !== "attack");
-  if (wantsAttack(checks) && isDefault(withAttack)) return "All scans and the attack scan";
+  const extras = steps.filter((name) => OPT_IN_STEPS.includes(name));
+  if (extras.length && isDefault(steps.filter((name) => !extras.includes(name)))) return `All scans, plus ${extras.map((name) => STEP_LABEL[name]).join(" and ")}`;
   const PLAIN_LIST = 2;
   return steps.length <= PLAIN_LIST ? steps.map((name) => STEP_LABEL[name]).join(" and ") : `${steps.length} of ${STEP_NAMES.length} scans`;
 }

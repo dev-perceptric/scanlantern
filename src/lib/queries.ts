@@ -1,3 +1,4 @@
+import { isApiKind, type ApiSetup } from "./api";
 import { sql } from "./db";
 import { isSeverity, isStatus, type FindingStatus, type Fix, type Severity } from "./findings";
 import { gradeFor, type Grade } from "./grade";
@@ -21,6 +22,8 @@ export interface TargetRow {
   readonly lastScanAt: Date | null;
   readonly openSeverities: readonly Severity[];
   readonly grade: Grade;
+  /** True when an API is set up for the API scan. */
+  readonly hasApi: boolean;
 }
 
 export interface FindingRow {
@@ -90,6 +93,7 @@ function toTarget(row: Row): TargetRow {
     lastScanAt: asDate(row.last_scan_at),
     openSeverities,
     grade: gradeFor(openSeverities),
+    hasApi: Boolean(row.has_api),
   };
 }
 
@@ -141,7 +145,8 @@ function toScan(row: Row): ScanRow {
 const TARGET_COLUMNS = sql`
   t.*,
   (select max(s.finished_at) from scans s where s.target_id = t.id and s.status = 'done') as last_scan_at,
-  coalesce((select array_agg(f.severity) from findings f where f.target_id = t.id and f.status = 'open'), '{}') as open_severities`;
+  coalesce((select array_agg(f.severity) from findings f where f.target_id = t.id and f.status = 'open'), '{}') as open_severities,
+  exists (select 1 from target_apis a where a.target_id = t.id) as has_api`;
 
 export async function listTargets(workspaceId: string): Promise<readonly TargetRow[]> {
   const rows = await sql`select ${TARGET_COLUMNS} from targets t where t.workspace_id = ${workspaceId} order by t.host`;
@@ -151,6 +156,19 @@ export async function listTargets(workspaceId: string): Promise<readonly TargetR
 export async function getTarget(workspaceId: string, id: string): Promise<TargetRow | undefined> {
   const [row] = await sql`select ${TARGET_COLUMNS} from targets t where t.workspace_id = ${workspaceId} and t.id = ${id}`;
   return row ? toTarget(row) : undefined;
+}
+
+/** The API set up on a target, or undefined. */
+export async function getTargetApi(targetId: string): Promise<ApiSetup | undefined> {
+  const [row] = await sql`select kind, definition_url, definition_file, base_url from target_apis where target_id = ${targetId}`;
+  const kind = String(row?.kind ?? "");
+  if (!row || !isApiKind(kind)) return undefined;
+  return {
+    kind,
+    definitionUrl: row.definition_url ? String(row.definition_url) : null,
+    definitionFile: row.definition_file ? String(row.definition_file) : null,
+    baseUrl: String(row.base_url),
+  };
 }
 
 export interface FindingFilter {

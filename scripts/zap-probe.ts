@@ -1,6 +1,8 @@
 // Runs a ZAP scan and prints what it found. For testing the worker image by hand:
 //   npx tsx scripts/zap-probe.ts scanlantern.com            passive crawl of a public site
 //   npx tsx scripts/zap-probe.ts http://juice:3000/ attack  attack a practice app in a lab network
+//   npx tsx scripts/zap-probe.ts http://httpbin/ api openapi http://httpbin/spec.json   API scan in a lab network
+import { isApiKind } from "../src/lib/api";
 import { normalizeHost } from "../src/lib/net";
 import type { FindingInput } from "../src/lib/findings";
 import { runZap, scanZap } from "../worker/tools";
@@ -8,10 +10,12 @@ import { runZap, scanZap } from "../worker/tools";
 const ARGS_START = 2; // skip "node" and the script path
 const MS_PER_SECOND = 1000;
 const MAX_LINE = 200;
-const [input = "", modeArg = "zap"] = process.argv.slice(ARGS_START);
-const mode = modeArg === "attack" ? "attack" : "zap";
+const [input = "", modeArg = "zap", kind = "openapi", definitionUrl = ""] = process.argv.slice(ARGS_START);
+const MODES = { zap: "zap", attack: "attack", api: "api" } as const;
+const mode = modeArg === "attack" || modeArg === "api" ? MODES[modeArg] : MODES.zap;
 
 async function scan(): Promise<readonly FindingInput[] | "skip"> {
+  if (mode === "api" && isApiKind(kind)) return runZap(input, mode, { kind, definitionUrl: definitionUrl || null, definitionFile: null, baseUrl: input });
   if (input.startsWith("http")) return runZap(input, mode);
   return scanZap(normalizeHost(input), mode);
 }
