@@ -3,18 +3,20 @@ import { sql } from "../src/lib/db";
 import { checkEmail } from "../src/lib/checks/email";
 import { checkHeaders } from "../src/lib/checks/headers";
 import { appUrl, sendEmail } from "../src/lib/email";
-import { SCANNERS, SEVERITY_LABEL, type FindingInput, type Scanner } from "../src/lib/findings";
+import { SEVERITY_LABEL, type FindingInput, type Scanner } from "../src/lib/findings";
 import { resolvePublic, rootDomain } from "../src/lib/net";
 import { SCHEDULE_INTERVAL, isSchedule } from "../src/lib/plans";
-import type { ScanStep } from "../src/lib/scans";
+import { STEP_NAMES, type ScanStep, type StepName } from "../src/lib/scans";
+import { cleanNames, keepBest, lookUp, pickForLookup, wildcardAddresses, type Subdomain } from "../src/lib/subdomains";
 import { checkOwnership } from "../src/lib/verify";
-import { scanNuclei, scanPorts, scanSsl } from "./tools";
+import { findSubdomains, scanNuclei, scanPorts, scanSsl } from "./tools";
 
 const IDLE_POLL_MS = 5000;
 const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY ?? "2");
 const STALE_MINUTES = 15;
 const RECHECK_DAYS = 30;
 const ALERT_SEVERITIES: ReadonlySet<string> = new Set(["critical", "high"]);
+const MAX_ALERT_NAMES = 20;
 
 interface ClaimedScan {
   readonly id: string;
@@ -85,22 +87,108 @@ const CHECKS: Readonly<Record<Scanner, Check>> = {
   nuclei: async (host) => scanNuclei(host),
 };
 
+interface StepResult {
+  readonly found: number;
+  readonly findings: readonly FindingInput[];
+  readonly note?: string;
+}
+
+type Step = (scan: ClaimedScan, ip: string) => Promise<StepResult | "skip">;
+
+const fromCheck = (check: Check): Step => async (scan, ip) => {
+  const result = await check(scan.host, ip);
+  return result === "skip" ? "skip" : { found: result.length, findings: result };
+};
+
+/** Saves every name, keeping when each was first seen. Returns the names this scan saw for the first time. */
+async function saveSubdomains(scan: ClaimedScan, found: readonly Subdomain[]): Promise<readonly Subdomain[]> {
+  const saved = await Promise.all(
+    found.map(async (item) => {
+      const [row] = await sql`
+        insert into subdomains (workspace_id, target_id, host, addresses, cname, sources, first_seen_scan_id, last_seen_scan_id)
+        values (${scan.workspaceId}, ${scan.targetId}, ${item.host}, ${[...item.addresses]}::text[], ${item.cname}, ${[...item.sources]}::text[], ${scan.id}, ${scan.id})
+        on conflict (target_id, host) do update set
+          addresses = excluded.addresses, cname = excluded.cname, sources = excluded.sources,
+          last_seen_scan_id = excluded.last_seen_scan_id, last_seen_at = now()
+        returning (xmax = 0) as is_new`;
+      return { item, isNew: Boolean(row.is_new) };
+    }),
+  );
+  return saved.filter((entry) => entry.isNew).map((entry) => entry.item);
+}
+
+/** Emails new live subdomains. The first search finds everything at once, so it sends nothing. */
+async function alertSubdomains(scan: ClaimedScan, fresh: readonly Subdomain[], firstSearch: boolean): Promise<void> {
+  const live = fresh.filter((item) => item.addresses.length);
+  if (firstSearch || !live.length) return;
+  const [workspace] = await sql`select alert_email from workspaces where id = ${scan.workspaceId}`;
+  if (!workspace?.alert_email) return;
+  const lines = live.slice(0, MAX_ALERT_NAMES).map((item) => `- ${item.host} (${item.addresses[0]})`);
+  const more = live.length > MAX_ALERT_NAMES ? [`- and ${live.length - MAX_ALERT_NAMES} more`] : [];
+  await sendEmail({
+    to: workspace.alert_email,
+    subject: `${live.length} new subdomain${live.length === 1 ? "" : "s"} found under ${scan.host}`,
+    text: [
+      `These names under ${scan.host} showed up for the first time and point to a live address:`,
+      "",
+      ...lines,
+      ...more,
+      "",
+      "If you don't know one of them, find out who set it up. Add the ones you own as targets to scan them.",
+      appUrl(`/app/targets/${scan.targetId}#subdomains`),
+    ].join("\n"),
+  });
+}
+
+/** Finds subdomains of a main domain from public sources. Subdomain targets are skipped: their main domain covers them. */
+const discoverSubdomains: Step = async (scan) => {
+  if (rootDomain(scan.host) !== scan.host) return "skip";
+  const [{ count }] = await sql`select count(*)::int as count from subdomains where target_id = ${scan.targetId}`;
+  const names = cleanNames(await findSubdomains(scan.host), scan.host);
+  const [looked, wildcard] = await Promise.all([lookUp(pickForLookup(names)), wildcardAddresses(scan.host)]);
+  const found = keepBest(looked, wildcard);
+  const fresh = await saveSubdomains(scan, found);
+  await alertSubdomains(scan, fresh, count === 0);
+  const live = found.filter((item) => item.addresses.length).length;
+  const capped = names.length > found.length ? `, list capped at ${found.length}` : "";
+  return { found: names.length, findings: [], note: `${live} live, ${fresh.length} new${capped}` };
+};
+
+const STEPS: Readonly<Record<StepName, Step>> = {
+  subdomains: discoverSubdomains,
+  email: fromCheck(CHECKS.email),
+  headers: fromCheck(CHECKS.headers),
+  ports: fromCheck(CHECKS.ports),
+  ssl: fromCheck(CHECKS.ssl),
+  nuclei: fromCheck(CHECKS.nuclei),
+};
+
+const SKIP_NOTE: Readonly<Record<StepName, string>> = {
+  subdomains: "Runs on the main domain only",
+  email: "Runs on the main domain only",
+  headers: "",
+  ports: "",
+  ssl: "",
+  nuclei: "",
+};
+
 async function saveSteps(scanId: string, steps: readonly ScanStep[]): Promise<void> {
   await sql`update scans set steps = ${sql.json(steps as unknown as Parameters<typeof sql.json>[0])}, heartbeat_at = now() where id = ${scanId}`; // ScanStep is plain JSON data
 }
 
 async function runSteps(scan: ClaimedScan, ip: string): Promise<{ readonly steps: readonly ScanStep[]; readonly findings: readonly FindingInput[] }> {
-  const initial: readonly ScanStep[] = SCANNERS.map((scanner) => ({ scanner, status: "pending" }));
-  return SCANNERS.reduce<Promise<{ readonly steps: readonly ScanStep[]; readonly findings: readonly FindingInput[] }>>(async (previous, scanner, index) => {
+  const initial: readonly ScanStep[] = STEP_NAMES.map((scanner) => ({ scanner, status: "pending" }));
+  return STEP_NAMES.reduce<Promise<{ readonly steps: readonly ScanStep[]; readonly findings: readonly FindingInput[] }>>(async (previous, scanner, index) => {
     const state = await previous;
     const withStep = (step: ScanStep): readonly ScanStep[] => state.steps.map((item, i) => (i === index ? step : item));
     await saveSteps(scan.id, withStep({ scanner, status: "running" }));
     try {
-      const result = await CHECKS[scanner](scan.host, ip);
-      const step: ScanStep = result === "skip" ? { scanner, status: "skipped", note: "Runs on the main domain only" } : { scanner, status: "done", found: result.length };
+      const result = await STEPS[scanner](scan, ip);
+      const step: ScanStep =
+        result === "skip" ? { scanner, status: "skipped", note: SKIP_NOTE[scanner] || undefined } : { scanner, status: "done", found: result.found, note: result.note };
       const steps = withStep(step);
       await saveSteps(scan.id, steps);
-      return { steps, findings: result === "skip" ? state.findings : [...state.findings, ...result] };
+      return { steps, findings: result === "skip" ? state.findings : [...state.findings, ...result.findings] };
     } catch (error) {
       log(`scan ${scan.id} ${scanner} failed: ${error instanceof Error ? error.message : String(error)}`);
       const steps = withStep({ scanner, status: "failed" });
@@ -191,7 +279,8 @@ async function runScan(scan: ClaimedScan): Promise<void> {
   const saved = await saveFindings(scan, findings);
   const fixed = await autoFix(scan, steps);
   await alert(scan, saved);
-  const allFailed = steps.every((step) => step.status === "failed" || step.status === "skipped");
+  // The subdomain search doesn't touch the host, so it can't tell us the host was reachable.
+  const allFailed = steps.filter((step) => step.scanner !== "subdomains").every((step) => step.status === "failed" || step.status === "skipped");
   await finish(scan.id, allFailed ? "failed" : "done", allFailed ? "None of the checks could finish. The host may be down." : null);
   log(`scan ${scan.id} done: ${findings.length} seen, ${fixed} fixed`);
 }

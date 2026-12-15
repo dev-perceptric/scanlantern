@@ -6,7 +6,7 @@ import { SeverityCounts } from "@/components/app/SeverityCounts";
 import { ButtonLink, Empty, GradeBadge, SectionTitle, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
 import { GRADE_TEXT, gradeFor } from "@/lib/grade";
-import { listScans, listTargets } from "@/lib/queries";
+import { listScans, listTargets, recentSubdomains } from "@/lib/queries";
 import { ScanStatus } from "@/components/app/ScanStatus";
 
 export const metadata: Metadata = { title: "Overview" };
@@ -15,7 +15,7 @@ const RECENT_SCANS = 6;
 
 export default async function Overview(): Promise<ReactNode> {
   const { workspace } = await requireWorkspace();
-  const [targets, scans] = await Promise.all([listTargets(workspace.id), listScans(workspace.id, undefined, RECENT_SCANS)]);
+  const [targets, scans, subdomains] = await Promise.all([listTargets(workspace.id), listScans(workspace.id, undefined, RECENT_SCANS), recentSubdomains(workspace.id)]);
   if (!targets.length) {
     return (
       <>
@@ -80,6 +80,30 @@ export default async function Overview(): Promise<ReactNode> {
           )}
         </section>
       </div>
+      {subdomains.live ? (
+        <section className="mt-10">
+          <div className="flex items-baseline justify-between">
+            <SectionTitle>Subdomains found</SectionTitle>
+            <p className="mb-3 text-sm text-fg-4">{subdomains.live} live</p>
+          </div>
+          <ul className={`grid sm:grid-cols-2 ${rowsClass} divide-y-0`}>
+            {subdomains.rows.map((item) => (
+              <li key={item.id} className="shadow-[0_1px_0_var(--bg-6)]">
+                <Link href={`/app/targets/${item.targetId}#subdomains`} className={`flex items-center gap-3 px-4 py-3 ${rowLinkClass}`}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-mono text-sm text-fg-1">{item.host}</span>
+                    <span className="block truncate text-xs text-fg-4">
+                      Under {item.rootHost}
+                      {item.watchedTargetId ? ", watched" : ""}
+                    </span>
+                  </span>
+                  {item.isNew ? <span className="sl-chip sl-chip--lamp">New</span> : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </>
   );
 }

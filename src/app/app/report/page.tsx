@@ -6,7 +6,8 @@ import { GradeBadge, SeverityBadge } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
 import { SEVERITIES, SEVERITY_LABEL } from "@/lib/findings";
 import { GRADE_TEXT, gradeFor } from "@/lib/grade";
-import { listFindings, listTargets, looksLikeId } from "@/lib/queries";
+import { rootDomain } from "@/lib/net";
+import { listFindings, listSubdomains, listTargets, looksLikeId } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Security report" };
 
@@ -16,6 +17,8 @@ export default async function ReportPage({ searchParams }: { readonly searchPara
   const targetId = looksLikeId(target) ? target : undefined;
   const [allTargets, findings] = await Promise.all([listTargets(workspace.id), listFindings(workspace.id, { status: "open", targetId })]);
   const targets = allTargets.filter((item) => item.verifiedAt && (!targetId || item.id === targetId));
+  const mains = targets.filter((item) => rootDomain(item.host) === item.host);
+  const subdomains = (await Promise.all(mains.map((item) => listSubdomains(workspace.id, item.id)))).flat().filter((item) => item.addresses.length);
   const grade = gradeFor(findings.map((finding) => finding.severity));
   const today = new Date().toLocaleDateString("en-US", { dateStyle: "long" });
   return (
@@ -64,6 +67,30 @@ export default async function ReportPage({ searchParams }: { readonly searchPara
           </tbody>
         </table>
       </section>
+      {subdomains.length ? (
+        <section className="mt-10 break-inside-avoid">
+          <h2 className="sl-label">Subdomains found</h2>
+          <p className="mt-2 text-sm text-fg-3">Live names under your main domains, from public certificate logs and DNS data. Watched names are scanned as targets.</p>
+          <table className="sl-table mt-3">
+            <thead>
+              <tr>
+                <th className="pl-0!">Name</th>
+                <th>Address</th>
+                <th>Watched</th>
+              </tr>
+            </thead>
+            <tbody>
+              {subdomains.map((item) => (
+                <tr key={item.id}>
+                  <td className="sl-cell-host pl-0! text-fg-1!">{item.host}</td>
+                  <td className="font-mono text-xs">{item.addresses[0]}</td>
+                  <td>{item.watchedTargetId ? "Yes" : "No"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
       <section className="mt-10">
         <h2 className="sl-label">Open problems and fixes</h2>
         {findings.map((finding) => (

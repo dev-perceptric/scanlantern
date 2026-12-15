@@ -51,6 +51,10 @@ const HOST_CHARS = /^[a-z0-9.-]+$/;
 const validLabel = (label: string): boolean =>
   Boolean(label) && label.length <= MAX_LABEL_LENGTH && !label.startsWith("-") && !label.endsWith("-");
 
+/** True for a lowercase host name made of valid labels, like "app.example.com". */
+export const isHostName = (host: string): boolean =>
+  host.length <= MAX_HOST_LENGTH && HOST_CHARS.test(host) && host.split(".").every(validLabel);
+
 /** Turns user input like "https://Example.com/path" into "example.com", or throws HostError. */
 export function normalizeHost(input: string): string {
   const raw = input.trim().toLowerCase();
@@ -63,8 +67,7 @@ export function normalizeHost(input: string): string {
   }
   const host = hostname.endsWith(".") ? hostname.slice(0, -1) : hostname;
   if (isIP(host) || host.startsWith("[")) throw new HostError("IP addresses aren't supported yet. Enter a domain name.");
-  if (host.length > MAX_HOST_LENGTH || !HOST_CHARS.test(host) || !host.split(".").every(validLabel))
-    throw new HostError("That doesn't look like a valid domain name.");
+  if (!isHostName(host)) throw new HostError("That doesn't look like a valid domain name.");
   const parsed = parse(host);
   if (!parsed.domain || !parsed.isIcann) throw new HostError("That domain doesn't have a public ending like .com or .io.");
   return host;

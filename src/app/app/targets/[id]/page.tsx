@@ -5,11 +5,13 @@ import type { ReactNode } from "react";
 import { Flash, PageTitle, param, type IdParams, type SearchParams } from "@/components/app/PageTitle";
 import { ScanStatus } from "@/components/app/ScanStatus";
 import { SeverityCounts } from "@/components/app/SeverityCounts";
+import { SubdomainList } from "@/components/app/SubdomainList";
 import { GradeBadge, SectionTitle, SeverityBadge, buttonClass, inputClass, panelClass, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { GRADE_TEXT } from "@/lib/grade";
+import { rootDomain } from "@/lib/net";
 import { SCHEDULES, SCHEDULE_LABEL, planFor } from "@/lib/plans";
-import { getTarget, listFindings, listScans, looksLikeId, type TargetRow } from "@/lib/queries";
+import { getTarget, listFindings, listScans, listSubdomains, looksLikeId, type TargetRow } from "@/lib/queries";
 import { VERIFY_FILE_PATH, dnsRecordName, proofValue } from "@/lib/verify";
 import { deleteTarget, scanNow, setSchedule, verifyTarget } from "../../actions";
 
@@ -18,6 +20,7 @@ export const metadata: Metadata = { title: "Target" };
 const OK_TEXT: Readonly<Record<string, string>> = {
   verified: "Ownership confirmed. Your first scan is starting.",
   schedule: "Schedule saved.",
+  added: "Target added. Its main domain is verified, so its first scan is starting.",
 };
 
 function Code({ children }: { readonly children: ReactNode }): ReactNode {
@@ -65,7 +68,12 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
   const target = await getTarget(workspace.id, id);
   if (!target) notFound();
   const editable = canEdit(workspace);
-  const [findings, scans] = await Promise.all([listFindings(workspace.id, { targetId: id, status: "open" }), listScans(workspace.id, id)]);
+  const isMain = rootDomain(target.host) === target.host;
+  const [findings, scans, subdomains] = await Promise.all([
+    listFindings(workspace.id, { targetId: id, status: "open" }),
+    listScans(workspace.id, id),
+    isMain ? listSubdomains(workspace.id, id) : Promise.resolve([]),
+  ]);
   const plan = planFor(workspace.plan);
   const flash = <Flash error={param(query.error)} ok={OK_TEXT[param(query.ok) ?? ""]} />;
 
@@ -166,6 +174,7 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
           {editable ? <DeleteForm targetId={target.id} /> : null}
         </aside>
       </div>
+      {isMain ? <SubdomainList host={target.host} items={subdomains} editable={editable} /> : null}
     </>
   );
 }

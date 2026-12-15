@@ -1,6 +1,13 @@
 import { sql } from "./db";
+import { SCANNERS, SCANNER_LABEL } from "./findings";
 
 export type ScanTrigger = "manual" | "schedule" | "verify" | "rescan";
+
+/** Every step of a scan, in the order the worker runs them. The subdomain search finds names and makes no findings. */
+export const STEP_NAMES = ["subdomains", ...SCANNERS] as const;
+export type StepName = (typeof STEP_NAMES)[number];
+
+export const STEP_LABEL: Readonly<Record<StepName, string>> = { subdomains: "Subdomain search", ...SCANNER_LABEL };
 
 export interface ScanStep {
   readonly scanner: string;

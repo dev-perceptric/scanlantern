@@ -1,14 +1,18 @@
-// Runs the outside scanners (naabu, testssl.sh, nuclei) and turns their output into findings.
+// Runs the outside tools (subfinder, naabu, testssl.sh, nuclei) and turns their output into findings or names.
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nucleiFix, portEntry, sslEntry } from "../src/lib/fixes";
 import { isSeverity, type FindingInput } from "../src/lib/findings";
+import type { FoundName } from "../src/lib/subdomains";
 
 const PORT_TIMEOUT_MS = 600_000;
 const SSL_TIMEOUT_MS = 900_000;
 const NUCLEI_TIMEOUT_MS = 1_800_000;
+const SUBFINDER_TIMEOUT_MS = 300_000;
+const SUBFINDER_MAX_MINUTES = "3";
+const SUBFINDER_SOURCE_TIMEOUT_S = "20";
 const MAX_OUTPUT_BYTES = 20_000_000;
 const MAX_EVIDENCE = 2000;
 const USER_AGENT = "ScanLantern/1.0 (+https://scanlantern.com/scanner)";
@@ -56,6 +60,19 @@ function jsonLines(text: string): readonly Record<string, unknown>[] {
         return [];
       }
     });
+}
+
+// ---------- Subdomains (subfinder) ----------
+
+/** Asks public sources (certificate logs, passive DNS) for names under the domain. Sends nothing to the domain itself. */
+export async function findSubdomains(domain: string): Promise<readonly FoundName[]> {
+  const { stdout, stderr, code } = await run(
+    "subfinder",
+    ["-d", domain, "-silent", "-oJ", "-cs", "-max-time", SUBFINDER_MAX_MINUTES, "-timeout", SUBFINDER_SOURCE_TIMEOUT_S, "-disable-update-check"],
+    SUBFINDER_TIMEOUT_MS,
+  );
+  if (code !== 0 && !stdout) throw new Error(`subdomain search failed: ${stderr.slice(0, MAX_EVIDENCE)}`);
+  return jsonLines(stdout).map((row) => ({ host: String(row.host ?? ""), sources: asStrings(row.sources) }));
 }
 
 // ---------- Ports ----------

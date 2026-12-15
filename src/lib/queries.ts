@@ -202,6 +202,69 @@ export async function scanFindingCounts(scanId: string): Promise<{ readonly seen
   return { seen: row.seen, isNew: row.is_new };
 }
 
+export interface SubdomainRow {
+  readonly id: string;
+  readonly targetId: string;
+  readonly rootHost: string;
+  readonly host: string;
+  readonly addresses: readonly string[];
+  readonly cname: string | null;
+  readonly isNew: boolean;
+  readonly firstSeenAt: Date;
+  readonly lastSeenAt: Date;
+  /** The target for this name, if the workspace already watches it. */
+  readonly watchedTargetId: string | null;
+}
+
+const NEW_DAYS = 7;
+const DEFAULT_SUBDOMAIN_LIMIT = 6;
+
+function toSubdomain(row: Row): SubdomainRow {
+  return {
+    id: String(row.id),
+    targetId: String(row.target_id),
+    rootHost: String(row.root_host),
+    host: String(row.host),
+    addresses: Array.isArray(row.addresses) ? row.addresses.map(String) : [],
+    cname: row.cname ? String(row.cname) : null,
+    isNew: Boolean(row.is_new),
+    firstSeenAt: asDate(row.first_seen_at) ?? new Date(),
+    lastSeenAt: asDate(row.last_seen_at) ?? new Date(),
+    watchedTargetId: row.watched_id ? String(row.watched_id) : null,
+  };
+}
+
+// "New" means found in the last week by a later search. The first search finds everything at once, so its names aren't new.
+const SUBDOMAIN_SELECT = sql`
+  select s.*, r.host as root_host, w.id as watched_id,
+    s.first_seen_at > now() - ${NEW_DAYS} * interval '1 day'
+      and s.first_seen_scan_id is distinct from (
+        select x.first_seen_scan_id from subdomains x where x.target_id = s.target_id order by x.first_seen_at limit 1) as is_new
+  from subdomains s
+  join targets r on r.id = s.target_id
+  left join targets w on w.workspace_id = s.workspace_id and w.host = s.host`;
+
+/** Every name found under one main domain: live ones first, new ones first among those. */
+export async function listSubdomains(workspaceId: string, targetId: string): Promise<readonly SubdomainRow[]> {
+  const rows = await sql`
+    ${SUBDOMAIN_SELECT}
+    where s.workspace_id = ${workspaceId} and s.target_id = ${targetId}
+    order by cardinality(s.addresses) = 0, is_new desc, s.host`;
+  return rows.map(toSubdomain);
+}
+
+/** The newest live names across the workspace, and how many live names there are in all. */
+export async function recentSubdomains(workspaceId: string, limit = DEFAULT_SUBDOMAIN_LIMIT): Promise<{ readonly rows: readonly SubdomainRow[]; readonly live: number }> {
+  const [rows, [count]] = await Promise.all([
+    sql`
+      ${SUBDOMAIN_SELECT}
+      where s.workspace_id = ${workspaceId} and cardinality(s.addresses) > 0
+      order by is_new desc, s.first_seen_at desc, s.host limit ${limit}`,
+    sql`select count(*)::int as live from subdomains where workspace_id = ${workspaceId} and cardinality(addresses) > 0`,
+  ]);
+  return { rows: rows.map(toSubdomain), live: count.live };
+}
+
 const UUID_LENGTH = 36;
 const UUID_PARTS = 5;
 /** Route ids come from the URL; anything that isn't shaped like a uuid would make Postgres throw. */

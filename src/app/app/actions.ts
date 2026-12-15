@@ -51,20 +51,59 @@ export async function addTarget(form: FormData): Promise<void> {
       return fail(`${path}?${new URLSearchParams({ host: raw }).toString()}`, error instanceof HostError ? error.message : "We couldn't find that host. Check the spelling.");
     }
   })();
+  const id = await createTarget({ workspaceId, userId, plan, host, path, source: "form" });
+  redirect(`/app/targets/${id}`);
+}
+
+interface NewTarget {
+  readonly workspaceId: string;
+  readonly userId: string;
+  readonly plan: string;
+  readonly host: string;
+  /** Where to send the person if adding fails. */
+  readonly path: string;
+  readonly source: "form" | "subdomains";
+}
+
+/** Adds a target within the plan limit. If its main domain is verified, it is verified too and its first scan starts. */
+async function createTarget(input: NewTarget): Promise<string> {
+  const { workspaceId, userId, plan, host, path } = input;
+  const limit = planFor(plan).maxTargets;
   const [{ count }] = await sql`select count(*)::int as count from targets where workspace_id = ${workspaceId}`;
-  if (count >= planFor(plan).maxTargets) fail(path, `Your plan allows ${planFor(plan).maxTargets} target${planFor(plan).maxTargets === 1 ? "" : "s"}. Remove one or upgrade.`);
+  if (count >= limit) fail(path, `Your plan allows ${limit} target${limit === 1 ? "" : "s"}. Remove one or upgrade.`);
   const [target] = await sql`
     insert into targets (workspace_id, host, verify_token, consent_at, consent_ip, consent_user_id)
     values (${workspaceId}, ${host}, ${randomToken()}, now(), ${await clientIp()}, ${userId})
     on conflict (workspace_id, host) do nothing
     returning id`;
   if (!target) fail(path, "That target is already in your workspace.");
-  await audit(workspaceId, userId, "target.add", { host });
+  await audit(workspaceId, userId, "target.add", { host, source: input.source });
   if (await viaParent(workspaceId, host)) {
     await sql`update targets set verified_at = now(), verify_method = 'parent', verify_checked_at = now() where id = ${target.id}`;
     await queueScan(workspaceId, target.id, userId, "verify");
   }
-  redirect(`/app/targets/${target.id}`);
+  return String(target.id);
+}
+
+/** Turns a found subdomain into a target. Its verified main domain covers it, so it is scanned right away. */
+export async function addSubdomain(form: FormData): Promise<void> {
+  const { userId, workspaceId, plan } = await editableWorkspace("/app/targets");
+  const subdomainId = String(form.get("subdomainId"));
+  if (!looksLikeId(subdomainId)) redirect("/app/targets");
+  const [found] = await sql`select host, target_id from subdomains where id = ${subdomainId} and workspace_id = ${workspaceId}`;
+  if (!found) redirect("/app/targets");
+  const path = `/app/targets/${found.target_id}`;
+  const host = await (async (): Promise<string> => {
+    try {
+      const clean = normalizeHost(String(found.host));
+      await resolvePublic(clean);
+      return clean;
+    } catch (error) {
+      return fail(path, error instanceof HostError ? error.message : "We couldn't look up that subdomain. Try again later.");
+    }
+  })();
+  const id = await createTarget({ workspaceId, userId, plan, host, path, source: "subdomains" });
+  redirect(`/app/targets/${id}?ok=added`);
 }
 
 export async function verifyTarget(form: FormData): Promise<void> {

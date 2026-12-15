@@ -7,8 +7,8 @@ import { PageTitle, type IdParams } from "@/components/app/PageTitle";
 import { ScanStatus } from "@/components/app/ScanStatus";
 import { ButtonLink, Notice, panelClass, timeAgo } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
-import { SCANNERS, SCANNER_LABEL } from "@/lib/findings";
 import { getScan, looksLikeId, scanFindingCounts } from "@/lib/queries";
+import { STEP_LABEL, STEP_NAMES } from "@/lib/scans";
 
 export const metadata: Metadata = { title: "Scan" };
 
@@ -31,7 +31,7 @@ const STEP_STATE: Readonly<Record<string, string>> = {
 
 /** The note under a step: how many it found, then the worker's note. */
 function stepNote(step: { readonly status: string; readonly found?: number; readonly note?: string }): string {
-  const found = step.status === "done" && step.found !== undefined ? `${step.found} found` : "";
+  const found = step.status === "done" && step.found !== undefined ? `${step.found.toLocaleString("en-US")} found` : "";
   return [found, step.note ?? ""].filter(Boolean).join(". ");
 }
 
@@ -43,7 +43,8 @@ export default async function ScanPage({ params }: { readonly params: IdParams }
   if (!scan) notFound();
   const active = scan.status === "queued" || scan.status === "running";
   const counts = scan.status === "done" ? await scanFindingCounts(scan.id) : undefined;
-  const steps = SCANNERS.map((scanner) => scan.steps.find((step) => step.scanner === scanner) ?? { scanner, status: "pending" as const });
+  // The worker writes every step when it starts, so a queued scan has none yet. Older scans keep the steps they ran.
+  const steps = scan.steps.length ? scan.steps : STEP_NAMES.map((scanner) => ({ scanner, status: "pending" as const }));
   return (
     <>
       {active ? <AutoRefresh /> : null}
@@ -68,7 +69,7 @@ export default async function ScanPage({ params }: { readonly params: IdParams }
       <ol className="sl-steps">
         {steps.map((step) => (
           <li key={step.scanner} className="sl-step grid-cols-[minmax(0,11rem)_1fr_auto]" data-state={STEP_STATE[step.status] ?? "queued"}>
-            <span className="sl-step__name">{SCANNER_LABEL[step.scanner as keyof typeof SCANNER_LABEL] ?? step.scanner /* written by the worker */}</span>
+            <span className="sl-step__name">{STEP_LABEL[step.scanner as keyof typeof STEP_LABEL] ?? step.scanner /* written by the worker */}</span>
             <span className="sl-step__note">{stepNote(step)}</span>
             <span className="sl-step__state">{STEP_TEXT[step.status] ?? step.status}</span>
           </li>
