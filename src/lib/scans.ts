@@ -32,23 +32,41 @@ export const SCAN_INFO: Readonly<Record<StepName, ScanInfo>> = {
   },
   ssl: { tags: ["Websites", "Servers"], text: "Checks the certificate, old protocols and weak ciphers.", time: "1 to 3 minutes" },
   nuclei: { tags: ["CVEs", "Websites", "Servers"], text: "Tests for thousands of known flaws, exposed admin pages and risky settings. Doesn't send attacks.", time: "3 to 10 minutes" },
+  attack: {
+    tags: ["Websites", "OWASP", "Paid plans"],
+    text: "Crawls your site, then tries real attacks on every form and link it finds: SQL injection, cross-site scripting, path traversal, command injection and more. It may submit forms and fill your logs. Only run it on sites you own.",
+    time: "10 to 30 minutes",
+  },
 };
+
+/** Scans that only run when picked by name. They never join "all scans". */
+export const OPT_IN_STEPS: readonly StepName[] = ["attack"];
+
+/** Every scan that "all scans" means, in run order. */
+export const DEFAULT_STEPS: readonly StepName[] = STEP_NAMES.filter((name) => !OPT_IN_STEPS.includes(name));
 
 export const isStepName = (value: string): value is StepName => (STEP_NAMES as readonly string[]).includes(value);
 
-/** The steps a scan or schedule runs. Null or empty means all of them. */
+/** The steps a scan or schedule runs. Null or empty means all the default scans. */
 export const stepsFor = (checks: readonly string[] | null): readonly StepName[] => {
   const picked = STEP_NAMES.filter((name) => checks?.includes(name));
-  return picked.length ? picked : STEP_NAMES;
+  return picked.length ? picked : DEFAULT_STEPS;
 };
 
-/** Stores a pick: null when every scan is picked, so new scans join old schedules on their own. */
-export const storedChecks = (picked: readonly StepName[]): readonly StepName[] | null => (STEP_NAMES.every((name) => picked.includes(name)) ? null : picked);
+/** True when the steps hold every default scan and nothing else. */
+const isDefault = (steps: readonly StepName[]): boolean => steps.length === DEFAULT_STEPS.length && DEFAULT_STEPS.every((name) => steps.includes(name));
+
+/** Stores a pick: null when it's exactly the default scans, so new default scans join old schedules on their own. */
+export const storedChecks = (picked: readonly StepName[]): readonly StepName[] | null => (isDefault(STEP_NAMES.filter((name) => picked.includes(name))) ? null : picked);
+
+export const wantsAttack = (checks: readonly string[] | null): boolean => stepsFor(checks).includes("attack");
 
 /** "All scans", or the picked names when there are two or fewer, or a count. */
 export function describeChecks(checks: readonly string[] | null): string {
   const steps = stepsFor(checks);
-  if (steps.length === STEP_NAMES.length) return "All scans";
+  if (isDefault(steps)) return "All scans";
+  const withAttack = steps.filter((name) => name !== "attack");
+  if (wantsAttack(checks) && isDefault(withAttack)) return "All scans and the attack scan";
   const PLAIN_LIST = 2;
   return steps.length <= PLAIN_LIST ? steps.map((name) => STEP_LABEL[name]).join(" and ") : `${steps.length} of ${STEP_NAMES.length} scans`;
 }

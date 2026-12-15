@@ -68,7 +68,7 @@ export default async function SchedulesPage({ searchParams }: { readonly searchP
               <p className="-mt-1 mb-5 text-sm text-fg-3">Check the targets below, pick when to scan them, then save. Weekly scans repeat on the start day&apos;s weekday. Monthly scans repeat on its date.</p>
               <ScheduleFields plan={plan} values={{ schedule: firstPick(plan), start: null, timeZone: workspace.timeZone }} disabled={false} wide />
               <div className="mt-5">
-                <ScanChecklist checks={null} disabled={false} />
+                <ScanChecklist checks={null} disabled={false} attackAllowed={plan.attack} />
               </div>
               <button type="submit" className={`mt-6 ${buttonClass("primary")}`}>
                 Save for checked targets

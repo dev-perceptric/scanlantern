@@ -11,7 +11,7 @@ import { describeService, isOpenResolver, parseGrepable, probeBytes, UDP_PORTS, 
 import { isSeverity, type FindingInput } from "../src/lib/findings";
 import { safeGet } from "../src/lib/checks/http";
 import type { FoundName } from "../src/lib/subdomains";
-import { zapFindings, zapPlan, type ZapReport } from "../src/lib/zap";
+import { zapFindings, zapPlan, type ZapMode, type ZapReport } from "../src/lib/zap";
 
 const PORT_TIMEOUT_MS = 900_000;
 const NMAP_TIMEOUT_MS = 600_000;
@@ -195,7 +195,9 @@ function udpOnce(ip: string, port: number): Promise<Buffer | undefined> {
 
 const ZAP_JAR = process.env.ZAP_JAR ?? "/opt/zap/zap.jar";
 const ZAP_HEAP = process.env.ZAP_HEAP ?? "-Xmx1g";
-const ZAP_TIMEOUT_MS = 900_000;
+const ZAP_CRAWL_TIMEOUT_MS = 900_000;
+const ZAP_ATTACK_TIMEOUT_MS = 2_700_000;
+const ZAP_TIMEOUT_MS: Readonly<Record<ZapMode, number>> = { zap: ZAP_CRAWL_TIMEOUT_MS, attack: ZAP_ATTACK_TIMEOUT_MS };
 const SITE_CHECK_MS = 15_000;
 
 /** The address the crawl starts from: HTTPS when it answers, then HTTP. Undefined when there's no website. */
@@ -222,19 +224,23 @@ async function readIfThere(file: string): Promise<string> {
   }
 }
 
-/** Crawls the website with ZAP and runs its passive rules. Sends normal page requests only. */
-export async function scanZap(host: string): Promise<readonly FindingInput[] | "skip"> {
+/** Crawls the website with ZAP, then runs its passive rules (normal page requests only) or, in attack mode, its attack rules. */
+export async function scanZap(host: string, mode: ZapMode = "zap"): Promise<readonly FindingInput[] | "skip"> {
   const start = await websiteUrl(host);
-  if (!start) return "skip";
+  return start ? runZap(start, mode) : "skip";
+}
+
+/** Runs ZAP from a start address. Callers check the address first; the worker's firewall blocks private networks too. */
+export async function runZap(start: string, mode: ZapMode): Promise<readonly FindingInput[]> {
   const dir = await mkdtemp(join(tmpdir(), "zap-"));
   try {
     const plan = join(dir, "plan.yaml");
-    await writeFile(plan, zapPlan(start, dir, USER_AGENT));
+    await writeFile(plan, zapPlan(start, dir, USER_AGENT, mode));
     const args = [ZAP_HEAP, "-Djava.awt.headless=true", "-jar", ZAP_JAR, "-cmd", "-silent", "-dir", join(dir, "home"), "-autorun", plan, "-config", `connection.defaultUserAgent=${USER_AGENT}`];
-    const { stdout, stderr } = await run("java", args, ZAP_TIMEOUT_MS);
+    const { stdout, stderr } = await run("java", args, ZAP_TIMEOUT_MS[mode]);
     const raw = await readIfThere(join(dir, "zap.json"));
     if (!raw) throw new Error(`ZAP wrote no report: ${(stderr || stdout).slice(-MAX_EVIDENCE)}`);
-    return zapFindings(JSON.parse(raw) as ZapReport); // ZAP's traditional-json report; every field is read as optional
+    return zapFindings(JSON.parse(raw) as ZapReport, mode); // ZAP's traditional-json report; every field is read as optional
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

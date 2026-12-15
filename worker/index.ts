@@ -31,6 +31,8 @@ interface ClaimedScan {
   readonly checks: readonly string[] | null;
   /** How many ports this workspace's plan scans. */
   readonly ports: PortDepth;
+  /** True when the plan includes the attack scan and someone agreed to it for this target. */
+  readonly attackOk: boolean;
 }
 
 const log = (message: string): void => console.log(`${new Date().toISOString()} ${message}`);
@@ -78,7 +80,7 @@ async function claim(): Promise<ClaimedScan | undefined> {
     returning id, workspace_id, target_id, checks`;
   if (!row) return undefined;
   const [target] = await sql`
-    select t.host, t.verify_token, t.verify_checked_at < now() - ${RECHECK_DAYS} * interval '1 day' as needs_recheck, w.plan
+    select t.host, t.verify_token, t.verify_checked_at < now() - ${RECHECK_DAYS} * interval '1 day' as needs_recheck, w.plan, t.attack_ok_at
     from targets t join workspaces w on w.id = t.workspace_id where t.id = ${row.target_id}`;
   return {
     id: row.id,
@@ -89,6 +91,7 @@ async function claim(): Promise<ClaimedScan | undefined> {
     needsRecheck: Boolean(target.needs_recheck),
     checks: Array.isArray(row.checks) ? row.checks.map(String) : null,
     ports: planFor(String(target.plan)).ports,
+    attackOk: planFor(String(target.plan)).attack && Boolean(target.attack_ok_at),
   };
 }
 
@@ -100,6 +103,7 @@ const CHECKS: Readonly<Record<Exclude<Scanner, "ports">, Check>> = {
   email: async (host) => (rootDomain(host) === host ? (await checkEmail(host)).findings : "skip"),
   headers: async (host) => (await checkHeaders(host)).findings,
   zap: async (host) => scanZap(host),
+  attack: async (host) => scanZap(host, "attack"),
   ssl: async (host, ip) => scanSsl(host, ip),
   nuclei: async (host) => scanNuclei(host),
 };
@@ -182,6 +186,7 @@ const STEPS: Readonly<Record<StepName, Step>> = {
   },
   ssl: fromCheck(CHECKS.ssl),
   nuclei: fromCheck(CHECKS.nuclei),
+  attack: async (scan, ip) => (scan.attackOk ? fromCheck(CHECKS.attack)(scan, ip) : "skip"),
 };
 
 const SKIP_NOTE: Readonly<Record<StepName, string>> = {
@@ -189,6 +194,7 @@ const SKIP_NOTE: Readonly<Record<StepName, string>> = {
   email: "Runs on the main domain only",
   headers: "",
   zap: "No website answered",
+  attack: "Needs a paid plan and your OK, or no website answered",
   ports: "",
   ssl: "",
   nuclei: "",

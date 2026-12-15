@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
-import { ScanCards } from "@/components/app/ScanPicker";
+import { AttackConsent, ScanCards } from "@/components/app/ScanPicker";
 import { ScheduleFields } from "@/components/app/ScheduleFields";
 import { CheckAll } from "@/components/app/TimeZoneSelect";
 import { Empty, SectionTitle, buttonClass, panelClass } from "@/components/ui";
@@ -10,7 +10,7 @@ import { canEdit, requireWorkspace } from "@/lib/auth";
 import { fastestSchedule, isSchedule, planFor, type Plan, type Schedule } from "@/lib/plans";
 import { listTargets, looksLikeId, type TargetRow } from "@/lib/queries";
 import { DEFAULT_TIME_ZONE, checkRule, describeSchedule, formatRun, type ScheduleRule } from "@/lib/schedule";
-import { SCAN_INFO, STEP_LABEL, STEP_NAMES, isStepName, stepsFor, type StepName } from "@/lib/scans";
+import { SCAN_INFO, STEP_LABEL, isStepName, stepsFor, type StepName } from "@/lib/scans";
 import { startScans } from "../../actions";
 
 export const metadata: Metadata = { title: "New scan" };
@@ -85,12 +85,12 @@ function StepBar({ current }: { readonly current: WizardStep }): ReactNode {
   );
 }
 
-function ScansStep({ picks }: { readonly picks: Picks }): ReactNode {
+function ScansStep({ picks, plan }: { readonly picks: Picks; readonly plan: Plan }): ReactNode {
   return (
     <form action="/app/scans/new" method="get">
       <input type="hidden" name="step" value="targets" />
       <Hidden pairs={picks.targetIds.map((id) => ["targetId", id] as const)} />
-      <ScanCards checks={picks.checks.length ? picks.checks : null} />
+      <ScanCards checks={picks.checks.length ? picks.checks : null} attackAllowed={plan.attack} />
       <div className="mt-8 flex gap-3">
         <button type="submit" className={buttonClass("primary")}>
           Next: pick targets
@@ -222,6 +222,16 @@ function ReviewStep({ picks, targets, firstRun }: { readonly picks: Picks; reado
           )}
         </ReviewRow>
       </dl>
+      {steps.includes("attack") ? (
+        <section className={`space-y-4 border-l-2 border-high p-6 sm:p-8 ${panelClass}`}>
+          <SectionTitle>Before the attack scan runs</SectionTitle>
+          <p className="text-sm text-fg-3">
+            It sends real attack requests to every form and link it finds. Run it on a staging copy if you can. On a live site, expect test entries in forms,
+            emails from contact forms and alerts from your firewall.
+          </p>
+          <AttackConsent required />
+        </section>
+      ) : null}
       <div className="flex flex-wrap gap-3">
         <Link href={stepHref("targets", picks, "review")} className={buttonClass("shade")}>
           Back
@@ -235,9 +245,10 @@ function ReviewStep({ picks, targets, firstRun }: { readonly picks: Picks; reado
 }
 
 /** Works out which step to show. A step with missing picks sends you back to the step that needs them, with a note. */
-function resolveStep(asked: string, picks: Picks, chosen: readonly TargetRow[]): { readonly step: WizardStep; readonly error?: string; readonly firstRun: Date | null } {
+function resolveStep(asked: string, picks: Picks, chosen: readonly TargetRow[], plan: Plan): { readonly step: WizardStep; readonly error?: string; readonly firstRun: Date | null } {
   if (asked !== "targets" && asked !== "review") return { step: "scans", firstRun: null };
   if (!picks.checks.length) return { step: "scans", error: "Pick at least one scan.", firstRun: null };
+  if (picks.checks.includes("attack") && !plan.attack) return { step: "scans", error: "The attack scan comes with paid plans.", firstRun: null };
   if (asked === "targets") return { step: "targets", firstRun: null };
   if (!chosen.length) return { step: "targets", error: "Pick at least one verified target.", firstRun: null };
   if (picks.when === "now") return { step: "review", firstRun: null };
@@ -252,9 +263,9 @@ export default async function NewScanPage({ searchParams }: { readonly searchPar
   const picks = readPicks(query, plan);
   const targets = await listTargets(workspace.id);
   const chosen = targets.filter((target) => picks.targetIds.includes(target.id) && target.verifiedAt && !target.verifyLapsed);
-  const { step, error, firstRun } = resolveStep(param(query.step) ?? "", picks, chosen);
+  const { step, error, firstRun } = resolveStep(param(query.step) ?? "", picks, chosen, plan);
   const intro: Readonly<Record<WizardStep, string>> = {
-    scans: `Pick what to check. All ${STEP_NAMES.length} are safe to run on live sites.`,
+    scans: "Pick what to check. Every scan except the attack scan is safe to run on live sites.",
     targets: "Pick the targets to scan, then start now or set a schedule.",
     review: "Check everything, then start.",
   };
@@ -288,7 +299,7 @@ export default async function NewScanPage({ searchParams }: { readonly searchPar
       <PageTitle title="New scan">{intro[step]}</PageTitle>
       <StepBar current={step} />
       <Flash error={error ?? param(query.error)} />
-      {step === "scans" ? <ScansStep picks={picks} /> : null}
+      {step === "scans" ? <ScansStep picks={picks} plan={plan} /> : null}
       {step === "targets" ? <TargetsStep picks={picks} targets={targets} plan={plan} savedZone={workspace.timeZone} /> : null}
       {step === "review" ? <ReviewStep picks={picks} targets={chosen} firstRun={firstRun} /> : null}
     </>

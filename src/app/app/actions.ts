@@ -11,7 +11,7 @@ import { isStatus } from "@/lib/findings";
 import { HostError, normalizeHost, resolvePublic } from "@/lib/net";
 import { SCHEDULE_LABEL, isSchedule, planFor } from "@/lib/plans";
 import { looksLikeId } from "@/lib/queries";
-import { isStepName, queueScan, storedChecks, type StepName } from "@/lib/scans";
+import { isStepName, queueScan, storedChecks, wantsAttack, type StepName } from "@/lib/scans";
 import { checkRule, type ScheduleRule } from "@/lib/schedule";
 import { checkOwnership, viaParent } from "@/lib/verify";
 
@@ -154,11 +154,19 @@ function readSchedule(form: FormData, planId: string, path: string): ScheduleCho
   return { rule: { schedule, start, timeZone }, next: checked.next };
 }
 
-/** The scans checked on a form. Null means all of them. */
-function readChecks(form: FormData, path: string): readonly StepName[] | null {
+/** The scans checked on a form. Null means the default scans. The attack scan needs a paid plan and a ticked consent box. */
+function readChecks(form: FormData, path: string, planId: string): readonly StepName[] | null {
   const picked = form.getAll("checks").map(String).filter(isStepName);
   if (!picked.length) fail(path, "Pick at least one scan.");
+  if (picked.includes("attack") && !planFor(planId).attack) fail(path, "The attack scan comes with paid plans. Upgrade to use it.");
+  if (picked.includes("attack") && form.get("attackOk") !== "yes") fail(path, "Tick the box to confirm you own these sites and accept attack traffic.");
   return storedChecks(picked);
+}
+
+/** Records who agreed to attack scans on these targets. The worker checks this before it attacks. */
+async function noteAttackConsent(targetIds: readonly string[], userId: string, checks: readonly StepName[] | null): Promise<void> {
+  if (!wantsAttack(checks)) return;
+  await sql`update targets set attack_ok_at = now(), attack_ok_by = ${userId} where id = any(${[...targetIds]}::uuid[])`;
 }
 
 const pickedTargets = (form: FormData): string[] => [...new Set(form.getAll("targetId").map(String).filter(looksLikeId))].slice(0, MAX_SCHEDULE_TARGETS);
@@ -182,8 +190,9 @@ export async function setSchedule(form: FormData): Promise<void> {
   const target = await ownTarget(workspaceId, String(form.get("targetId")));
   const path = `/app/targets/${target.id}`;
   const choice = readSchedule(form, plan, path);
-  const checks = readChecks(form, path);
+  const checks = readChecks(form, path, plan);
   await saveSchedule(workspaceId, [target.id], choice, checks);
+  await noteAttackConsent([target.id], userId, checks);
   await audit(workspaceId, userId, "target.schedule", { host: target.host, ...choice.rule, checks });
   revalidatePath(path);
   redirect(`${path}?ok=schedule`);
@@ -196,10 +205,11 @@ export async function setSchedules(form: FormData): Promise<void> {
   const picked = pickedTargets(form);
   if (!picked.length) fail(path, "Check at least one target first.");
   const choice = readSchedule(form, plan, path);
-  const checks = readChecks(form, path);
+  const checks = readChecks(form, path, plan);
   const owned = await sql`select id, host from targets where workspace_id = ${workspaceId} and id = any(${picked}::uuid[])`;
   if (!owned.length) fail(path, "Check at least one target first.");
   await saveSchedule(workspaceId, owned.map((row) => String(row.id)), choice, checks);
+  await noteAttackConsent(owned.map((row) => String(row.id)), userId, checks);
   await audit(workspaceId, userId, "target.schedule", { hosts: owned.map((row) => String(row.host)), ...choice.rule, checks });
   revalidatePath(path);
   redirect(`${path}?${new URLSearchParams({ ok: "saved", count: String(owned.length) }).toString()}`);
@@ -209,7 +219,7 @@ export async function setSchedules(form: FormData): Promise<void> {
 export async function startScans(form: FormData): Promise<void> {
   const path = "/app/scans/new";
   const { userId, workspaceId, plan } = await editableWorkspace(path);
-  const checks = readChecks(form, path);
+  const checks = readChecks(form, path, plan);
   const picked = pickedTargets(form);
   const targets = picked.length
     ? await sql`select id, host from targets where workspace_id = ${workspaceId} and id = any(${picked}::uuid[]) and verified_at is not null and not verify_lapsed`
@@ -217,6 +227,7 @@ export async function startScans(form: FormData): Promise<void> {
   if (!targets.length) fail(path, "Pick at least one verified target.");
   const ids = targets.map((row) => String(row.id));
   const hosts = targets.map((row) => String(row.host));
+  await noteAttackConsent(ids, userId, checks);
   if (form.get("when") === "schedule") {
     const choice = readSchedule(form, plan, path);
     if (choice.rule.schedule === "off") fail(path, "Pick how often to scan.");

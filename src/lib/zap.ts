@@ -134,6 +134,86 @@ const PLAIN: Readonly<Record<string, Plain>> = {
   },
 };
 
+const ATTACK_PLAIN: readonly (Plain & { readonly ids: readonly string[] })[] = [
+  {
+    ids: ["40018", "40019", "40020", "40021", "40022", "40024", "40027", "90018"],
+    title: "A page can be tricked into running database commands (SQL injection)",
+    summary: "An attacker can read, change or delete data in your database through this page, often including every user's details.",
+    steps: ["Use parameterized queries (prepared statements) wherever the page talks to the database.", "Never build SQL by joining user input into a string.", "Click Rescan this to confirm."],
+  },
+  {
+    ids: ["40012", "40014", "40016", "40017", "40026"],
+    title: "A page can be made to run an attacker's script (cross-site scripting)",
+    summary: "An attacker can send a link or save content that runs their own script in your visitors' browsers, which can steal logins and act as the user.",
+    steps: ["Escape everything a user sends before you put it in a page. Most template engines do this unless you turn it off.", "Add a strict Content-Security-Policy as a second line of defense.", "Click Rescan this to confirm."],
+  },
+  {
+    ids: ["6"],
+    title: "Files outside the website can be read (path traversal)",
+    summary: "By adding ../ to a file name, an attacker can read files the website was never meant to show, such as passwords and settings.",
+    steps: ["Never build file paths from user input. Map user choices to a fixed list of files instead.", "If you must, resolve the full path and check it stays inside the allowed folder.", "Click Rescan this to confirm."],
+  },
+  {
+    ids: ["7"],
+    title: "The site loads files from an address an attacker controls (remote file inclusion)",
+    summary: "An attacker can make the server fetch and run their own file, which usually means full control of the server.",
+    steps: ["Never pass user input to include, require or file-loading functions.", "In PHP, set allow_url_include = Off.", "Click Rescan this to confirm."],
+  },
+  {
+    ids: ["90020"],
+    title: "Attackers can run commands on your server (command injection)",
+    summary: "User input reaches a system command. An attacker can run any command on the server with the website's permissions.",
+    steps: ["Don't call shell commands with user input. Use a library function instead.", "If you must, pass arguments as a list without a shell, and allow only known-safe values.", "Click Rescan this to confirm."],
+  },
+  {
+    ids: ["90019", "90035", "90036", "40043", "40045"],
+    title: "Attackers can run code on your server (code injection)",
+    summary: "User input is run as code on the server. An attacker can take full control of the website and the server.",
+    steps: ["Update the framework or library named in the details to its latest version.", "Never pass user input to eval, template rendering or similar functions.", "Click Rescan this to confirm."],
+  },
+  {
+    ids: ["90023"],
+    title: "XML uploads can read server files (XXE)",
+    summary: "The XML parser follows outside references in uploaded XML, so an attacker can read server files or reach internal systems.",
+    steps: ["Turn off DTDs and external entities in your XML parser.", "Most languages have a safe setting, such as disallow-doctype-decl in Java.", "Click Rescan this to confirm."],
+  },
+  {
+    ids: ["40003"],
+    title: "Attackers can add their own headers to responses (CRLF injection)",
+    summary: "User input with line breaks ends up in response headers, which lets attackers set cookies or poison caches.",
+    steps: ["Strip carriage returns and line feeds from anything you put in a header.", "Use your framework's header and redirect functions, which usually do this.", "Click Rescan this to confirm."],
+  },
+  {
+    ids: ["20019"],
+    title: "Links on your site can send visitors anywhere (open redirect)",
+    summary: "Attackers use links to your trusted domain that land on their phishing page.",
+    steps: ["Only redirect to paths on your own site, or to a fixed list of allowed sites.", "Click Rescan this to confirm."],
+  },
+  {
+    ids: ["40034", "40032", "40035", "10095", "41", "42", "40028", "40029", "40042", "10045"],
+    title: "A private file can be downloaded from your site",
+    summary: "A file meant to stay private, such as settings, a backup, source code or a debug log, can be downloaded by anyone.",
+    steps: ["Delete the file named in the details from the web folder, or block it in the web server.", "If it held passwords or keys, change them now.", "Click Rescan this to confirm."],
+  },
+  {
+    ids: ["0"],
+    title: "Folders on your site list their files",
+    summary: "Anyone can see every file in these folders, including ones you didn't link to.",
+    steps: ["Turn off directory listing: Options -Indexes in Apache, autoindex off in Nginx.", "Click Rescan this to confirm."],
+  },
+  {
+    ids: ["90034"],
+    title: "Your server can be used to reach your cloud account's secrets",
+    summary: "The site fetches addresses an attacker picks, including the cloud metadata service that holds your server's access keys.",
+    steps: ["Don't fetch URLs taken from user input, or allow only a fixed list of hosts.", "On AWS, require IMDSv2 so the metadata service can't be reached this way.", "Click Rescan this to confirm."],
+  },
+];
+
+const PLAIN_BY_ID: Readonly<Record<string, Plain>> = {
+  ...PLAIN,
+  ...Object.fromEntries(ATTACK_PLAIN.flatMap(({ ids, ...plain }) => ids.map((id) => [id, plain]))),
+};
+
 // Strips HTML tags from ZAP's text. Matches: "<p>", "</p>", "<br/>". Rejects: "a < b and b > c" (spaces around).
 // https://regex101.com/r/z6nTqf/1
 const TAG = /<\/?[a-z][^>]*>/gi;
@@ -163,7 +243,10 @@ function paragraphs(html: string): readonly string[] {
   return html.split(PARAGRAPH_END).map(plainText).filter(Boolean);
 }
 
-const fingerprintOf = (alert: ZapAlert): string => `zap:${alert.alertRef || alert.pluginid || alert.name || "unknown"}`;
+/** Which run made the report: the passive crawl or the attack scan. It names the scanner and starts every fingerprint. */
+export type ZapMode = "zap" | "attack";
+
+const fingerprintOf = (alert: ZapAlert, mode: ZapMode): string => `${mode}:${alert.alertRef || alert.pluginid || alert.name || "unknown"}`;
 
 function evidence(instances: readonly ZapInstance[], total: number): string {
   const lines = instances.map((item) => {
@@ -176,15 +259,15 @@ function evidence(instances: readonly ZapInstance[], total: number): string {
   return [`Seen in ${pages}.`, ...examples].join("\n").slice(0, MAX_EVIDENCE);
 }
 
-function toFinding(alert: ZapAlert, instances: readonly ZapInstance[], total: number): FindingInput {
-  const plain = PLAIN[alert.pluginid ?? ""];
+function toFinding(alert: ZapAlert, instances: readonly ZapInstance[], total: number, mode: ZapMode): FindingInput {
+  const plain = PLAIN_BY_ID[alert.pluginid ?? ""];
   const solution = paragraphs(alert.solution ?? "").slice(0, MAX_STEPS);
   const fallback = solution.length ? solution : GENERIC_STEPS;
   const fix: Fix = { steps: plain?.steps ?? fallback };
   const name = alert.alert || alert.name || "Website issue";
   return {
-    fingerprint: fingerprintOf(alert),
-    scanner: "zap",
+    fingerprint: fingerprintOf(alert, mode),
+    scanner: mode,
     severity: RISKS[Number(alert.riskcode)] ?? "info",
     title: plain?.title ?? name,
     summary: plain?.summary ?? plainText(alert.desc ?? "").slice(0, MAX_TEXT),
@@ -195,37 +278,63 @@ function toFinding(alert: ZapAlert, instances: readonly ZapInstance[], total: nu
 }
 
 /** One finding per kind of alert, joining the same alert seen on http:// and https://. */
-export function zapFindings(report: ZapReport): readonly FindingInput[] {
+export function zapFindings(report: ZapReport, mode: ZapMode = "zap"): readonly FindingInput[] {
   const alerts = (report.site ?? [])
     .flatMap((site) => site.alerts ?? [])
     .filter((alert) => !SKIPPED.has(alert.pluginid ?? "") && alert.confidence !== FALSE_POSITIVE);
   const groups = alerts.reduce<ReadonlyMap<string, readonly ZapAlert[]>>(
-    (map, alert) => new Map(map).set(fingerprintOf(alert), [...(map.get(fingerprintOf(alert)) ?? []), alert]),
+    (map, alert) => new Map(map).set(fingerprintOf(alert, mode), [...(map.get(fingerprintOf(alert, mode)) ?? []), alert]),
     new Map(),
   );
   return [...groups.values()].map((group) => {
     const instances = group.flatMap((alert) => alert.instances ?? []);
     const total = group.reduce((sum, alert) => sum + (Number(alert.count) || (alert.instances?.length ?? 0)), 0);
-    return toFinding(group[0], instances, total);
+    return toFinding(group[0], instances, total, mode);
   });
 }
 
 const SPIDER_MINUTES = 2;
 const PASSIVE_MINUTES = 5;
 
-/** The ZAP automation plan: crawl only this site, wait for the passive rules, write a JSON report. JSON is valid YAML. */
-export function zapPlan(startUrl: string, reportDir: string, userAgent: string): string {
+const ATTACK_MINUTES = 20;
+const ATTACK_RULE_MINUTES = 3;
+const ATTACK_THREADS = 2;
+
+/** The attack run turns passive rules off, so its report only holds what the attacks found. */
+function middleJobs(mode: ZapMode): readonly Record<string, unknown>[] {
+  if (mode === "zap") return [{ type: "passiveScan-wait", parameters: { maxDuration: PASSIVE_MINUTES } }];
+  return [
+    {
+      type: "activeScan",
+      parameters: {
+        context: "site",
+        maxRuleDurationInMins: ATTACK_RULE_MINUTES,
+        maxScanDurationInMins: ATTACK_MINUTES,
+        threadPerHost: ATTACK_THREADS,
+        handleAntiCSRFTokens: true,
+        injectPluginIdInHeader: true,
+      },
+    },
+  ];
+}
+
+/**
+ * The ZAP automation plan: crawl only this site, then either wait for the passive rules or run the attack rules,
+ * then write a JSON report. JSON is valid YAML.
+ */
+export function zapPlan(startUrl: string, reportDir: string, userAgent: string, mode: ZapMode = "zap"): string {
   const { origin, hostname } = new URL(startUrl);
   const host = hostname.replaceAll(".", "\\.");
+  const passive = mode === "zap" ? { maxAlertsPerRule: MAX_ALERTS_PER_RULE, scanOnlyInScope: true } : { disableAllRules: true, scanOnlyInScope: true };
   return JSON.stringify({
     env: {
       contexts: [{ name: "site", urls: [startUrl], includePaths: [`^https?://${host}(:\\d+)?(/.*)?$`] }],
       parameters: { failOnError: false, failOnWarning: false, progressToStdout: false },
     },
     jobs: [
-      { type: "passiveScan-config", parameters: { maxAlertsPerRule: MAX_ALERTS_PER_RULE, scanOnlyInScope: true } },
+      { type: "passiveScan-config", parameters: passive },
       { type: "spider", parameters: { context: "site", url: `${origin}/`, maxDuration: SPIDER_MINUTES, maxDepth: MAX_DEPTH, userAgent } },
-      { type: "passiveScan-wait", parameters: { maxDuration: PASSIVE_MINUTES } },
+      ...middleJobs(mode),
       { type: "report", parameters: { template: "traditional-json", reportDir, reportFile: "zap", reportTitle: "ScanLantern" } },
     ],
   });

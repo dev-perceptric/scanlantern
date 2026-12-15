@@ -75,3 +75,12 @@ test("the crawl stays on the target's own site", () => {
   assert.ok(!inScope.test("https://shop.example.com.evil.net/"));
   assert.ok(!inScope.test("https://shopxexample.com/"));
 });
+
+test("attack findings get their own scanner and plain text", () => {
+  const report: ZapReport = { site: [{ alerts: [{ pluginid: "40018", alertRef: "40018", alert: "SQL Injection", riskcode: "3", confidence: "2", count: "1", instances: [{ uri: "https://example.com/?id=1", param: "id" }] }] }] };
+  const [sqli] = zapFindings(report, "attack");
+  assert.equal(sqli.fingerprint, "attack:40018");
+  assert.equal(sqli.scanner, "attack");
+  assert.equal(sqli.severity, "high");
+  assert.ok(sqli.title.includes("SQL injection"));
+});
