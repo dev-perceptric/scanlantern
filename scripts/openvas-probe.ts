@@ -4,7 +4,9 @@ import { openvasNotReady, scanOpenvas } from "../worker/gvm";
 import { SEVERITY_RANK } from "../src/lib/findings";
 
 const MS_PER_SECOND = 1000;
-const [ip = "", ports] = process.argv.slice(2);
+/** Skips "node" and the script path. */
+const ARGS_START = 2;
+const [ip = "", ports] = process.argv.slice(ARGS_START);
 
 async function scan(): Promise<void> {
   const started = Date.now();
