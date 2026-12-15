@@ -144,7 +144,7 @@ function everyPortOpen(ip: string, count: number): FindingInput {
 }
 
 /** Sends a real request to each common UDP service. Only services that reply are reported. */
-async function scanUdp(ip: string): Promise<readonly FindingInput[]> {
+export async function scanUdp(ip: string): Promise<readonly FindingInput[]> {
   const replies = await Promise.all(UDP_PORTS.map(async (port) => ({ port, reply: await askUdp(ip, port, UDP_TRIES) })));
   return replies.flatMap(({ port, reply }) => {
     if (!reply) return [];
