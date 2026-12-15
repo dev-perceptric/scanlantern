@@ -20,6 +20,8 @@ export interface Plan {
   readonly attack: boolean;
   /** Whether scans can log in to targets (headers, cookies or a login form). */
   readonly login: boolean;
+  /** Whether the OpenVAS network vulnerability scan runs. */
+  readonly openvas: boolean;
 }
 
 const FREE_TARGETS = 1;
@@ -31,10 +33,10 @@ const PRO_PRICE = 129;
 const MSP_PRICE = 299;
 
 export const PLANS: Readonly<Record<PlanId, Plan>> = {
-  free: { name: "Free", priceMonthly: 0, maxTargets: FREE_TARGETS, schedules: ["off", "once", "monthly", "quarterly"], ports: "top", attack: false, login: false },
-  starter: { name: "Starter", priceMonthly: STARTER_PRICE, maxTargets: STARTER_TARGETS, schedules: ["off", "once", "weekly", "monthly", "quarterly"], ports: "full", attack: true, login: true },
-  pro: { name: "Pro", priceMonthly: PRO_PRICE, maxTargets: PRO_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true },
-  msp: { name: "MSP", priceMonthly: MSP_PRICE, maxTargets: MSP_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true },
+  free: { name: "Free", priceMonthly: 0, maxTargets: FREE_TARGETS, schedules: ["off", "once", "monthly", "quarterly"], ports: "top", attack: false, login: false, openvas: false },
+  starter: { name: "Starter", priceMonthly: STARTER_PRICE, maxTargets: STARTER_TARGETS, schedules: ["off", "once", "weekly", "monthly", "quarterly"], ports: "full", attack: true, login: true, openvas: true },
+  pro: { name: "Pro", priceMonthly: PRO_PRICE, maxTargets: PRO_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true },
+  msp: { name: "MSP", priceMonthly: MSP_PRICE, maxTargets: MSP_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true },
 };
 
 export const planFor = (id: string): Plan => PLANS[(PLAN_IDS as readonly string[]).includes(id) ? (id as PlanId) : "free"]; // guarded by the includes check

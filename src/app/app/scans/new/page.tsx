@@ -10,7 +10,7 @@ import { canEdit, requireWorkspace } from "@/lib/auth";
 import { fastestSchedule, isSchedule, planFor, type Plan, type Schedule } from "@/lib/plans";
 import { listTargets, looksLikeId, type TargetRow } from "@/lib/queries";
 import { DEFAULT_TIME_ZONE, checkRule, describeSchedule, formatRun, type ScheduleRule } from "@/lib/schedule";
-import { SCAN_INFO, STEP_LABEL, isStepName, stepsFor, wantsAttack, type StepName } from "@/lib/scans";
+import { SCAN_INFO, STEP_LABEL, isStepName, stepAllowed, stepsFor, wantsAttack, type StepName } from "@/lib/scans";
 import { startScans } from "../../actions";
 
 export const metadata: Metadata = { title: "New scan" };
@@ -90,7 +90,7 @@ function ScansStep({ picks, plan }: { readonly picks: Picks; readonly plan: Plan
     <form action="/app/scans/new" method="get">
       <input type="hidden" name="step" value="targets" />
       <Hidden pairs={picks.targetIds.map((id) => ["targetId", id] as const)} />
-      <ScanCards checks={picks.checks.length ? picks.checks : null} attackAllowed={plan.attack} />
+      <ScanCards checks={picks.checks.length ? picks.checks : null} plan={plan} />
       <div className="mt-8 flex gap-3">
         <button type="submit" className={buttonClass("primary")}>
           Next: pick targets
@@ -255,7 +255,8 @@ function ReviewStep({ picks, targets, firstRun }: { readonly picks: Picks; reado
 function resolveStep(asked: string, picks: Picks, chosen: readonly TargetRow[], plan: Plan): { readonly step: WizardStep; readonly error?: string; readonly firstRun: Date | null } {
   if (asked !== "targets" && asked !== "review") return { step: "scans", firstRun: null };
   if (!picks.checks.length) return { step: "scans", error: "Pick at least one scan.", firstRun: null };
-  if (wantsAttack(picks.checks) && !plan.attack) return { step: "scans", error: "Attack and API scans come with paid plans.", firstRun: null };
+  const lockedPick = picks.checks.find((name) => !stepAllowed(name, plan));
+  if (lockedPick) return { step: "scans", error: `The ${STEP_LABEL[lockedPick]} comes with paid plans.`, firstRun: null };
   if (asked === "targets") return { step: "targets", firstRun: null };
   if (!chosen.length) return { step: "targets", error: "Pick at least one verified target.", firstRun: null };
   if (picks.when === "now") return { step: "review", firstRun: null };

@@ -54,10 +54,10 @@ const DEFAULT_PASS_FIELD = "password";
 const BLOCKED_HEADERS = new Set(["host", "content-length", "transfer-encoding", "connection", "upgrade", "te", "expect"]);
 
 // An HTTP header name. Matches: "Authorization", "X-Api-Key". Rejects: "Bad Header", "a:b".
-// https://regex101.com/r/Hn7f3c/1
+// https://regex101.com/
 const HEADER_NAME = /^[A-Za-z0-9-]+$/;
 // A form field name. Matches: "email", "user[login]", "j_username". Rejects: "pass word", "a&b=c".
-// https://regex101.com/r/5LkJ2v/1
+// https://regex101.com/
 const FIELD_NAME = /^[A-Za-z0-9_.[\]-]+$/;
 
 const EMPTY: LoginSetup = { method: "headers", headers: [], loginUrl: null, userField: DEFAULT_USER_FIELD, passField: DEFAULT_PASS_FIELD, username: "", password: "", loggedInText: "" };

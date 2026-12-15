@@ -217,20 +217,20 @@ const PLAIN_BY_ID: Readonly<Record<string, Plain>> = {
 };
 
 // Strips HTML tags from ZAP's text. Matches: "<p>", "</p>", "<br/>". Rejects: "a < b and b > c" (spaces around).
-// https://regex101.com/r/z6nTqf/1
+// https://regex101.com/
 const TAG = /<\/?[a-z][^>]*>/gi;
 // Finds links in ZAP's reference list. Matches: "https://owasp.org/x". Rejects: "owasp.org" (no scheme).
-// https://regex101.com/r/9QmWnA/1
+// https://regex101.com/
 const LINK = /https?:\/\/[^\s<"]+/g;
 
 // The five HTML entities ZAP uses. Matches: "&amp;", "&#39;". Rejects: "&nbsp;", "& amp;".
-// https://regex101.com/r/Xc1v0q/1
+// https://regex101.com/
 const ENTITY = /&(amp|lt|gt|quot|#39);/g;
 // Runs of whitespace, folded to one space. Matches: "  ", "\n\t". Rejects: "a" (no space).
-// https://regex101.com/r/4hEwZb/1
+// https://regex101.com/
 const SPACES = /\s+/g;
 // The end of a ZAP paragraph. Matches: "</p>", "</P>". Rejects: "<p>", "</pre>".
-// https://regex101.com/r/0wq3pP/1
+// https://regex101.com/
 const PARAGRAPH_END = /<\/p>/i;
 
 const ENTITIES: Readonly<Record<string, string>> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
@@ -322,7 +322,7 @@ export interface ZapOptions {
 
 const SCAN_USER = "scan-user";
 // Keeps a logged-in crawl from logging itself out. Matches: "/logout", "/sign-out", "/users/log_out". Rejects: "/login", "/blog/outdoors".
-// https://regex101.com/r/c8LhVd/1
+// https://regex101.com/
 const LOGOUT_PATHS = ".*/(log|sign)[-_]?out.*";
 
 /** Java's \Q...\E quotes the text, so ZAP matches it as plain text. */

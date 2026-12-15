@@ -159,7 +159,7 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
             <form action={setSchedule} className="space-y-4">
               <input type="hidden" name="targetId" value={target.id} />
               <ScheduleFields plan={plan} values={schedule} disabled={!editable} />
-              <ScanChecklist checks={target.scheduleChecks} disabled={!editable} attackAllowed={plan.attack} />
+              <ScanChecklist checks={target.scheduleChecks} disabled={!editable} plan={plan} />
               {editable ? (
                 <button type="submit" className={buttonClass("shade")}>
                   Save schedule

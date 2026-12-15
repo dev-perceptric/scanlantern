@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { OPT_IN_STEPS, SCAN_INFO, STEP_LABEL, STEP_NAMES, stepsFor, type StepName } from "@/lib/scans";
+import type { Plan } from "@/lib/plans";
+import { OPT_IN_STEPS, SCAN_INFO, STEP_LABEL, STEP_NAMES, stepAllowed, stepsFor, type StepName } from "@/lib/scans";
 
 /** A scan the plan doesn't include can't be picked. */
-const locked = (name: StepName, attackAllowed: boolean): boolean => OPT_IN_STEPS.includes(name) && !attackAllowed;
+const locked = (name: StepName, plan: Plan): boolean => !stepAllowed(name, plan);
 
 /** The box that lets attack and API scans run. The server refuses them without it. */
 export function AttackConsent({ required }: { readonly required: boolean }): ReactNode {
@@ -18,13 +19,13 @@ export function AttackConsent({ required }: { readonly required: boolean }): Rea
 }
 
 /** Big cards for the first New Scan step: one checkbox per scan, with what it checks and how long it takes. */
-export function ScanCards({ checks, attackAllowed }: { readonly checks: readonly string[] | null; readonly attackAllowed: boolean }): ReactNode {
+export function ScanCards({ checks, plan }: { readonly checks: readonly string[] | null; readonly plan: Plan }): ReactNode {
   const picked = stepsFor(checks);
   return (
     <div className="grid gap-3 md:grid-cols-2">
       {STEP_NAMES.map((name) => {
         const info = SCAN_INFO[name];
-        const off = locked(name, attackAllowed);
+        const off = locked(name, plan);
         const optIn = OPT_IN_STEPS.includes(name);
         return (
           <label
@@ -54,7 +55,7 @@ export function ScanCards({ checks, attackAllowed }: { readonly checks: readonly
 }
 
 /** A compact checkbox list of scans for schedule forms. */
-export function ScanChecklist({ checks, disabled, attackAllowed }: { readonly checks: readonly string[] | null; readonly disabled: boolean; readonly attackAllowed: boolean }): ReactNode {
+export function ScanChecklist({ checks, disabled, plan }: { readonly checks: readonly string[] | null; readonly disabled: boolean; readonly plan: Plan }): ReactNode {
   const picked = stepsFor(checks);
   return (
     <fieldset>
@@ -62,13 +63,13 @@ export function ScanChecklist({ checks, disabled, attackAllowed }: { readonly ch
       <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
         {STEP_NAMES.map((name) => (
           <label key={name} className="flex items-center gap-2 text-sm text-fg-2">
-            <input type="checkbox" name="checks" value={name} defaultChecked={picked.includes(name)} disabled={disabled || locked(name, attackAllowed)} className="size-4" />
+            <input type="checkbox" name="checks" value={name} defaultChecked={!locked(name, plan) && picked.includes(name)} disabled={disabled || locked(name, plan)} className="size-4" />
             {STEP_LABEL[name]}
-            {locked(name, attackAllowed) ? <span className="text-xs text-fg-4">Paid plans</span> : null}
+            {locked(name, plan) ? <span className="text-xs text-fg-4">Paid plans</span> : null}
           </label>
         ))}
       </div>
-      {attackAllowed && !disabled ? (
+      {plan.attack && !disabled ? (
         <div className="mt-3">
           <AttackConsent required={false} />
         </div>

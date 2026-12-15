@@ -13,7 +13,7 @@ import { HostError, normalizeHost, resolvePublic } from "@/lib/net";
 import { SCHEDULE_LABEL, isSchedule, planFor } from "@/lib/plans";
 import { checkLogin } from "@/lib/login";
 import { getTargetLogin, looksLikeId, saveLogin } from "@/lib/queries";
-import { isStepName, queueScan, storedChecks, wantsAttack, type StepName } from "@/lib/scans";
+import { STEP_LABEL, isStepName, queueScan, stepAllowed, storedChecks, wantsAttack, type StepName } from "@/lib/scans";
 import { checkRule, type ScheduleRule } from "@/lib/schedule";
 import { checkOwnership, viaParent } from "@/lib/verify";
 
@@ -156,14 +156,15 @@ function readSchedule(form: FormData, planId: string, path: string): ScheduleCho
   return { rule: { schedule, start, timeZone }, next: checked.next };
 }
 
-/** The scans checked on a form. Null means the default scans. Attack and API scans need a paid plan and a ticked consent box. */
+/** The scans checked on a form. Null means the default scans. Paid scans need a paid plan; attack and API scans also need a ticked consent box. */
 function readChecks(form: FormData, path: string, planId: string): readonly StepName[] | null {
   const picked = form.getAll("checks").map(String).filter(isStepName);
   if (!picked.length) fail(path, "Pick at least one scan.");
-  const attacks = wantsAttack(picked);
-  if (attacks && !planFor(planId).attack) fail(path, "Attack and API scans come with paid plans. Upgrade to use them.");
-  if (attacks && form.get("attackOk") !== "yes") fail(path, "Tick the box to confirm you own these sites and accept attack traffic.");
-  return storedChecks(picked);
+  const plan = planFor(planId);
+  const lockedPick = picked.find((name) => !stepAllowed(name, plan));
+  if (lockedPick) fail(path, `The ${STEP_LABEL[lockedPick]} comes with paid plans. Upgrade to use it.`);
+  if (wantsAttack(picked) && form.get("attackOk") !== "yes") fail(path, "Tick the box to confirm you own these sites and accept attack traffic.");
+  return storedChecks(picked, plan);
 }
 
 /** Records who agreed to attack scans on these targets. The worker checks this before it attacks. */

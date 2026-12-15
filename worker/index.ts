@@ -13,6 +13,8 @@ import { stepsFor, type ScanStep, type StepName } from "../src/lib/scans";
 import { nextRun } from "../src/lib/schedule";
 import { cleanNames, keepBest, lookUp, pickForLookup, wildcardAddresses, type Subdomain } from "../src/lib/subdomains";
 import { checkOwnership } from "../src/lib/verify";
+import { portRange } from "../src/lib/openvas";
+import { clearOpenvasLeftovers, scanOpenvas, type OpenvasSkip } from "./gvm";
 import { findSubdomains, scanApi, scanNuclei, scanPorts, scanSsl, scanZap } from "./tools";
 
 const IDLE_POLL_MS = 5000;
@@ -38,6 +40,8 @@ interface ClaimedScan {
   readonly attackOk: boolean;
   /** True when the plan lets scans log in. */
   readonly loginOk: boolean;
+  /** True when the plan includes the OpenVAS scan. */
+  readonly openvasOk: boolean;
 }
 
 const log = (message: string): void => console.log(`${new Date().toISOString()} ${message}`);
@@ -98,6 +102,7 @@ async function claim(): Promise<ClaimedScan | undefined> {
     ports: planFor(String(target.plan)).ports,
     attackOk: planFor(String(target.plan)).attack && Boolean(target.attack_ok_at),
     loginOk: planFor(String(target.plan)).login,
+    openvasOk: planFor(String(target.plan)).openvas,
   };
 }
 
@@ -105,7 +110,7 @@ async function claim(): Promise<ClaimedScan | undefined> {
 
 type Check = (host: string, ip: string) => Promise<readonly FindingInput[] | "skip">;
 
-const CHECKS: Readonly<Record<Exclude<Scanner, "ports" | "api" | "zap" | "attack">, Check>> = {
+const CHECKS: Readonly<Record<Exclude<Scanner, "ports" | "api" | "zap" | "attack" | "openvas">, Check>> = {
   email: async (host) => (rootDomain(host) === host ? (await checkEmail(host)).findings : "skip"),
   headers: async (host) => (await checkHeaders(host)).findings,
   ssl: async (host, ip) => scanSsl(host, ip),
@@ -118,7 +123,13 @@ interface StepResult {
   readonly note?: string;
 }
 
-type Step = (scan: ClaimedScan, ip: string) => Promise<StepResult | "skip">;
+/** What the steps before this one did. The OpenVAS scan reuses the open ports the port scan found. */
+interface Earlier {
+  readonly steps: readonly ScanStep[];
+  readonly findings: readonly FindingInput[];
+}
+
+type Step = (scan: ClaimedScan, ip: string, earlier: Earlier) => Promise<StepResult | "skip" | OpenvasSkip>;
 
 const fromCheck = (check: Check): Step => async (scan, ip) => {
   const result = await check(scan.host, ip);
@@ -203,6 +214,14 @@ const STEPS: Readonly<Record<StepName, Step>> = {
   },
   ssl: fromCheck(CHECKS.ssl),
   nuclei: fromCheck(CHECKS.nuclei),
+  openvas: async (scan, ip, earlier) => {
+    if (!scan.openvasOk) return "skip";
+    const portScanDone = earlier.steps.some((step) => step.scanner === "ports" && step.status === "done");
+    const ports = portRange(portScanDone, earlier.findings);
+    if (ports === "") return { skip: "The port scan found no open TCP ports to test" };
+    const result = await scanOpenvas(scan.id, ip, ports);
+    return "skip" in result ? result : { found: result.length, findings: result, note: ports ? "Open ports from the port scan" : "All IANA-assigned TCP ports" };
+  },
   attack: async (scan) => (scan.attackOk ? zapStep(scan, "attack") : "skip"),
   api: async (scan) => {
     const api = scan.attackOk ? await getTargetApi(scan.targetId) : undefined;
@@ -223,6 +242,7 @@ const SKIP_NOTE: Readonly<Record<StepName, string>> = {
   ports: "",
   ssl: "",
   nuclei: "",
+  openvas: "Needs a paid plan",
 };
 
 async function saveSteps(scanId: string, steps: readonly ScanStep[]): Promise<void> {
@@ -247,12 +267,15 @@ async function runSteps(scan: ClaimedScan, ip: string): Promise<{ readonly steps
     await saveSteps(scan.id, withStep({ scanner, status: "running" }));
     const beat = setInterval(() => void touch(scan.id), HEARTBEAT_MS);
     try {
-      const result = await STEPS[scanner](scan, ip);
-      const step: ScanStep =
-        result === "skip" ? { scanner, status: "skipped", note: SKIP_NOTE[scanner] || undefined } : { scanner, status: "done", found: result.found, note: result.note };
-      const steps = withStep(step);
+      const result = await STEPS[scanner](scan, ip, state);
+      if (result === "skip" || "skip" in result) {
+        const steps = withStep({ scanner, status: "skipped", note: (result === "skip" ? SKIP_NOTE[scanner] : result.skip) || undefined });
+        await saveSteps(scan.id, steps);
+        return { steps, findings: state.findings };
+      }
+      const steps = withStep({ scanner, status: "done", found: result.found, note: result.note });
       await saveSteps(scan.id, steps);
-      return { steps, findings: result === "skip" ? state.findings : [...state.findings, ...result.findings] };
+      return { steps, findings: [...state.findings, ...result.findings] };
     } catch (error) {
       log(`scan ${scan.id} ${scanner} failed: ${error instanceof Error ? error.message : String(error)}`);
       const steps = withStep({ scanner, status: "failed" });
@@ -374,11 +397,22 @@ async function lane(name: number): Promise<void> {
   setTimeout(() => void lane(name), worked ? 0 : IDLE_POLL_MS);
 }
 
+/** Removes OpenVAS tasks a stopped worker left behind. */
+async function clearLeftovers(): Promise<void> {
+  try {
+    const count = await clearOpenvasLeftovers();
+    if (count) log(`cleared ${count} old OpenVAS tasks`);
+  } catch (error) {
+    log(`OpenVAS cleanup skipped: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 async function housekeeping(): Promise<void> {
   await Promise.all([queueScheduled(), failStale()]).catch((error: unknown) => log(`housekeeping error: ${error instanceof Error ? error.message : String(error)}`));
   setTimeout(() => void housekeeping(), IDLE_POLL_MS);
 }
 
 log(`worker starting with ${CONCURRENCY} lanes`);
+void clearLeftovers();
 void housekeeping();
 Array.from({ length: CONCURRENCY }, (_, index) => void lane(index));

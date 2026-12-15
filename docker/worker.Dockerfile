@@ -8,7 +8,7 @@ ARG TESTSSL_VERSION=v3.2.5
 ARG ZAP_VERSION=2.17.1
 
 RUN mkdir -p /usr/share/man/man1 && apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl unzip git bash dnsutils procps bsdextrautils openssl libpcap0.8 iptables util-linux nmap openjdk-17-jre-headless \
+      ca-certificates curl unzip git bash dnsutils procps bsdextrautils openssl libpcap0.8 iptables iproute2 util-linux nmap openjdk-17-jre-headless \
     && rm -rf /var/lib/apt/lists/*
 
 RUN curl -fsSL -o /tmp/naabu.zip "https://github.com/projectdiscovery/naabu/releases/download/v${NAABU_VERSION}/naabu_${NAABU_VERSION}_linux_amd64.zip" \
@@ -40,7 +40,8 @@ COPY worker ./worker
 COPY scripts ./scripts
 COPY db ./db
 COPY docker/worker-entrypoint.sh /usr/local/bin/worker-entrypoint.sh
-RUN chmod 755 /usr/local/bin/worker-entrypoint.sh
+COPY docker/gvm-egress.sh /usr/local/bin/gvm-egress.sh
+RUN chmod 755 /usr/local/bin/worker-entrypoint.sh /usr/local/bin/gvm-egress.sh
 
 ENV NODE_ENV=production
 ENTRYPOINT ["/usr/local/bin/worker-entrypoint.sh"]

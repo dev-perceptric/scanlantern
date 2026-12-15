@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { SCANNERS, SCANNER_LABEL } from "./findings";
+import type { Plan } from "./plans";
 
 export type ScanTrigger = "manual" | "schedule" | "verify" | "rescan";
 
@@ -32,6 +33,11 @@ export const SCAN_INFO: Readonly<Record<StepName, ScanInfo>> = {
   },
   ssl: { tags: ["Websites", "Servers"], text: "Checks the certificate, old protocols and weak ciphers.", time: "1 to 3 minutes" },
   nuclei: { tags: ["CVEs", "Websites", "Servers"], text: "Tests for thousands of known flaws, exposed admin pages and risky settings. Doesn't send attacks.", time: "3 to 10 minutes" },
+  openvas: {
+    tags: ["Servers", "CVEs", "Paid plans"],
+    text: "Runs OpenVAS, the open-source network scanner, against the open ports the port scan found. Over 100,000 tests look for missing patches, outdated software and weak settings in servers and services. Uses safe checks only.",
+    time: "15 to 90 minutes",
+  },
   attack: {
     tags: ["Websites", "OWASP", "Paid plans"],
     text: "Crawls your site, then tries real attacks on every form and link it finds: SQL injection, cross-site scripting, path traversal, command injection and more. It may submit forms and fill your logs. Only run it on sites you own.",
@@ -47,6 +53,12 @@ export const SCAN_INFO: Readonly<Record<StepName, ScanInfo>> = {
 /** Scans that send attacks. They only run when picked by name, on a paid plan, with the owner's OK. They never join "all scans". */
 export const OPT_IN_STEPS: readonly StepName[] = ["attack", "api"];
 
+/** True when the plan includes this scan. */
+export function stepAllowed(name: StepName, plan: Plan): boolean {
+  if (OPT_IN_STEPS.includes(name)) return plan.attack;
+  return name === "openvas" ? plan.openvas : true;
+}
+
 /** Every scan that "all scans" means, in run order. */
 export const DEFAULT_STEPS: readonly StepName[] = STEP_NAMES.filter((name) => !OPT_IN_STEPS.includes(name));
 
@@ -58,11 +70,15 @@ export const stepsFor = (checks: readonly string[] | null): readonly StepName[] 
   return picked.length ? picked : DEFAULT_STEPS;
 };
 
-/** True when the steps hold every default scan and nothing else. */
-const isDefault = (steps: readonly StepName[]): boolean => steps.length === DEFAULT_STEPS.length && DEFAULT_STEPS.every((name) => steps.includes(name));
+/** True when the steps hold every default scan and nothing else. Default scans the plan lacks may be missing. */
+const isDefault = (steps: readonly StepName[], plan?: Plan): boolean => {
+  const needed = DEFAULT_STEPS.filter((name) => !plan || stepAllowed(name, plan));
+  return steps.every((name) => DEFAULT_STEPS.includes(name)) && needed.every((name) => steps.includes(name));
+};
 
 /** Stores a pick: null when it's exactly the default scans, so new default scans join old schedules on their own. */
-export const storedChecks = (picked: readonly StepName[]): readonly StepName[] | null => (isDefault(STEP_NAMES.filter((name) => picked.includes(name))) ? null : picked);
+export const storedChecks = (picked: readonly StepName[], plan?: Plan): readonly StepName[] | null =>
+  isDefault(STEP_NAMES.filter((name) => picked.includes(name)), plan) ? null : picked;
 
 /** True when the pick holds a scan that sends attacks, so it needs a paid plan and the owner's OK. */
 export const wantsAttack = (checks: readonly string[] | null): boolean => stepsFor(checks).some((name) => OPT_IN_STEPS.includes(name));

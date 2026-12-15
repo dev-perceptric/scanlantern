@@ -17,7 +17,7 @@ const TLS_PREFIX = "ssl|";
 
 // Splits Nmap's grepable port list at each ", " that starts a new port entry.
 // Matches: the ", " before "80/open/tcp//http//nginx/". Rejects: the ", " inside "(Ubuntu, protocol 2.0)".
-// https://regex101.com/r/Qm4cVb/1
+// https://regex101.com/
 const PORT_SPLIT = /, (?=\d+\/)/;
 
 /** Reads `nmap -oG -` output into a map from port number to service. */
