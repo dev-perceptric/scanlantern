@@ -60,7 +60,7 @@ services:
 
   # ---------- OpenVAS (Greenbone Community Edition) ----------
   # On only with COMPOSE_PROFILES=openvas in .env. Based on Greenbone's community compose file, without the web UI
-  # or the SCAP and CERT data. Memory caps add up to about 6 GB. The worker talks to gvmd through its socket.
+  # or the SCAP and CERT data. Memory caps add up to about 6 GB; gvmd needs 2.5 GB while it imports new tests. The worker talks to gvmd through its socket.
   # Feed data comes with the images: "docker compose pull" then "up -d" updates the tests.
 
   vulnerability-tests:
@@ -108,7 +108,7 @@ services:
     restart: unless-stopped
     volumes: [redis_socket_vol:/run/redis/]
     networks: [gvm]
-    deploy: { resources: { limits: { memory: 1g } } }
+    deploy: { resources: { limits: { memory: 768m } } }
 
   pg-gvm-migrator:
     profiles: [openvas]
@@ -128,7 +128,7 @@ services:
       - psql_socket_vol:/var/run/postgresql
     networks: [gvm]
     depends_on: { pg-gvm-migrator: { condition: service_completed_successfully } }
-    deploy: { resources: { limits: { memory: 1g } } }
+    deploy: { resources: { limits: { memory: 768m } } }
 
   gvmd:
     profiles: [openvas]
@@ -149,7 +149,7 @@ services:
       pg-gvm: { condition: service_started }
       data-objects: { condition: service_healthy }
       report-formats: { condition: service_healthy }
-    deploy: { resources: { limits: { cpus: "1", memory: 1536m } } }
+    deploy: { resources: { limits: { cpus: "1", memory: 2560m } } }
 
   configure-openvas:
     profiles: [openvas]
@@ -189,7 +189,7 @@ services:
       notus-data: { condition: service_healthy }
       configure-openvas: { condition: service_completed_successfully }
       gpg-data: { condition: service_completed_successfully }
-    deploy: { resources: { limits: { memory: 512m } } }
+    deploy: { resources: { limits: { memory: 256m } } }
 
   # Holds the network that ospd-openvas uses, with the same blocks as the worker (private ranges, this server).
   gvm-egress:
@@ -229,7 +229,7 @@ services:
       configure-openvas: { condition: service_completed_successfully }
       vulnerability-tests: { condition: service_healthy }
       notus-data: { condition: service_healthy }
-    deploy: { resources: { limits: { cpus: "2", memory: 2g } } }
+    deploy: { resources: { limits: { cpus: "2", memory: 1536m } } }
 
 networks:
   gvm:
