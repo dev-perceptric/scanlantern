@@ -273,3 +273,54 @@ const UUID_LENGTH = 36;
 const UUID_PARTS = 5;
 /** Route ids come from the URL; anything that isn't shaped like a uuid would make Postgres throw. */
 export const looksLikeId = (value: string): boolean => value.length === UUID_LENGTH && value.split("-").length === UUID_PARTS;
+
+export interface DashboardData {
+  /** Severities of problems that were open at the start of the range, for the score change. */
+  readonly openThen: readonly Severity[];
+  readonly accepted: number;
+  readonly closedInRange: number;
+  readonly running: number;
+  readonly scheduled: number;
+  /** The open problems that cost the most points. */
+  readonly topIssues: readonly FindingRow[];
+  /** Problems first found in the range, newest first. */
+  readonly recentRisks: readonly FindingRow[];
+}
+
+const TOP_ISSUES = 3;
+const RECENT_RISKS = 5;
+const SEVERITY_ORDER = sql`case f.severity when 'critical' then 0 when 'high' then 1 when 'medium' then 2 when 'low' then 3 else 4 end`;
+
+/** Everything the overview shows beyond targets and scans. `since` is the start of the picked range. */
+export async function dashboardData(workspaceId: string, since: Date): Promise<DashboardData> {
+  const [[counts], then, top, recent] = await Promise.all([
+    sql`
+      select
+        (select count(*)::int from findings where workspace_id = ${workspaceId} and status in ('accepted','false_positive')) as accepted,
+        (select count(*)::int from findings where workspace_id = ${workspaceId} and status = 'fixed' and fixed_at >= ${since}) as closed,
+        (select count(*)::int from scans where workspace_id = ${workspaceId} and status in ('queued','running')) as running,
+        (select count(*)::int from targets where workspace_id = ${workspaceId} and schedule <> 'off' and next_run_at is not null) as scheduled`,
+    // Open back then: already found, and either still open or fixed after that day.
+    sql`
+      select severity from findings
+      where workspace_id = ${workspaceId} and first_seen_at <= ${since}
+        and (status = 'open' or (status = 'fixed' and fixed_at > ${since}))`,
+    sql`
+      select f.*, t.host from findings f join targets t on t.id = f.target_id
+      where f.workspace_id = ${workspaceId} and f.status = 'open' and f.severity <> 'info'
+      order by ${SEVERITY_ORDER}, f.first_seen_at limit ${TOP_ISSUES}`,
+    sql`
+      select f.*, t.host from findings f join targets t on t.id = f.target_id
+      where f.workspace_id = ${workspaceId} and f.status = 'open' and f.first_seen_at >= ${since}
+      order by f.first_seen_at desc, ${SEVERITY_ORDER} limit ${RECENT_RISKS}`,
+  ]);
+  return {
+    openThen: asSeverities(then.map((row) => row.severity)),
+    accepted: Number(counts.accepted),
+    closedInRange: Number(counts.closed),
+    running: Number(counts.running),
+    scheduled: Number(counts.scheduled),
+    topIssues: top.map(toFinding),
+    recentRisks: recent.map(toFinding),
+  };
+}

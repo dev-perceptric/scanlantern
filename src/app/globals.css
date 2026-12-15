@@ -47,3 +47,8 @@
 @media print {
   .no-print { display: none !important; }
 }
+
+/* The health gauge fills once when the overview loads. */
+.sl-gauge-fill { animation: sl-gauge-fill 900ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes sl-gauge-fill { from { stroke-dasharray: 0 100; } }
+@media (prefers-reduced-motion: reduce) { .sl-gauge-fill { animation: none; } }
