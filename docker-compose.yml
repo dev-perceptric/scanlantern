@@ -108,7 +108,7 @@ services:
     restart: unless-stopped
     volumes: [redis_socket_vol:/run/redis/]
     networks: [gvm]
-    deploy: { resources: { limits: { memory: 512m } } }
+    deploy: { resources: { limits: { memory: 1g } } }
 
   pg-gvm-migrator:
     profiles: [openvas]
@@ -229,7 +229,7 @@ services:
       configure-openvas: { condition: service_completed_successfully }
       vulnerability-tests: { condition: service_healthy }
       notus-data: { condition: service_healthy }
-    deploy: { resources: { limits: { cpus: "2", memory: 2560m } } }
+    deploy: { resources: { limits: { cpus: "2", memory: 2g } } }
 
 networks:
   gvm:
