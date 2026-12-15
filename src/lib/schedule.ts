@@ -158,3 +158,18 @@ export function describeSchedule(rule: ScheduleRule): string {
 /** A moment as the zone's clock shows it, like "Mon, Dec 21, 2:00 AM EST". */
 export const formatRun = (date: Date, timeZone: string): string =>
   date.toLocaleString("en-US", { timeZone: isTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+
+const DAY_LENGTH_MS = 86_400_000;
+
+export type RuleCheck = { readonly ok: true; readonly next: Date } | { readonly ok: false; readonly error: string };
+
+/** Checks a repeating or one-time rule a person picked, and finds its first run. */
+export function checkRule(rule: ScheduleRule, now: Date = new Date()): RuleCheck {
+  if (rule.schedule === "off") return { ok: false, error: "Pick how often to scan." };
+  if (!isTimeZone(rule.timeZone)) return { ok: false, error: "Pick a time zone." };
+  if (!parseStart(rule.start)) return { ok: false, error: "Pick a start date and time." };
+  const next = nextRun(rule, now);
+  if (!next) return { ok: false, error: "Pick a time in the future for a one-time scan." };
+  if (next.getTime() - now.getTime() > MAX_START_DAYS * DAY_LENGTH_MS) return { ok: false, error: "Pick a start date within the next year." };
+  return { ok: true, next };
+}

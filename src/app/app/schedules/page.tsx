@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
+import { ScanChecklist } from "@/components/app/ScanPicker";
 import { ScheduleFields } from "@/components/app/ScheduleFields";
 import { CheckAll } from "@/components/app/TimeZoneSelect";
 import { Empty, SectionTitle, buttonClass, panelClass, timeAgo } from "@/components/ui";
@@ -9,6 +10,7 @@ import { canEdit, requireWorkspace } from "@/lib/auth";
 import { fastestSchedule, planFor, type Plan, type Schedule } from "@/lib/plans";
 import { listTargets, type TargetRow } from "@/lib/queries";
 import { DEFAULT_TIME_ZONE, describeSchedule, formatRun } from "@/lib/schedule";
+import { describeChecks } from "@/lib/scans";
 import { setSchedules } from "../actions";
 
 export const metadata: Metadata = { title: "Schedules" };
@@ -25,7 +27,9 @@ function Repeats({ target }: { readonly target: TargetRow }): ReactNode {
   return (
     <>
       <span className="text-fg-2">{describeSchedule({ schedule: target.schedule, start: target.scheduleStart, timeZone })}</span>
-      <span className="block text-xs text-fg-4">{timeZone.replaceAll("_", " ")}</span>
+      <span className="block text-xs text-fg-4">
+        {timeZone.replaceAll("_", " ")}, {describeChecks(target.scheduleChecks).toLowerCase()}
+      </span>
     </>
   );
 }
@@ -63,6 +67,9 @@ export default async function SchedulesPage({ searchParams }: { readonly searchP
               <SectionTitle>Set a schedule</SectionTitle>
               <p className="-mt-1 mb-5 text-sm text-fg-3">Check the targets below, pick when to scan them, then save. Weekly scans repeat on the start day&apos;s weekday. Monthly scans repeat on its date.</p>
               <ScheduleFields plan={plan} values={{ schedule: firstPick(plan), start: null, timeZone: workspace.timeZone }} disabled={false} wide />
+              <div className="mt-5">
+                <ScanChecklist checks={null} disabled={false} />
+              </div>
               <button type="submit" className={`mt-6 ${buttonClass("primary")}`}>
                 Save for checked targets
               </button>

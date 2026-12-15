@@ -36,10 +36,10 @@ function RangePicker({ current }: { readonly current: Range }): ReactNode {
 function ScanCounters({ data }: { readonly data: DashboardData }): ReactNode {
   return (
     <div className="flex items-center gap-4 rounded-md bg-bg-7 px-4 py-2.5 text-sm contour">
-      <span className={data.running ? "text-lamp-ink" : "text-fg-4"}>
+      <Link href="/app/scans" className={`hover:text-fg-1 ${data.running ? "text-lamp-ink" : "text-fg-4"}`}>
         <span className={`mr-2 inline-block size-2 rounded-full ${data.running ? "bg-lamp" : "bg-bg-4"}`} aria-hidden="true" />
         {data.running} running
-      </span>
+      </Link>
       <span className="h-4 w-px bg-bg-5" aria-hidden="true" />
       <Link href="/app/schedules" className="text-fg-2 hover:text-fg-1">
         {data.scheduled} scheduled
@@ -173,7 +173,10 @@ export default async function Overview({ searchParams }: { readonly searchParams
         action={
           <div className="flex flex-wrap items-center gap-3">
             <ScanCounters data={data} />
-            <ButtonLink href="/app/targets/new">Add a target</ButtonLink>
+            <ButtonLink href="/app/targets/new" kind="shade">
+              Add a target
+            </ButtonLink>
+            <ButtonLink href="/app/scans/new">New scan</ButtonLink>
           </div>
         }
       >

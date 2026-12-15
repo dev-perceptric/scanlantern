@@ -9,6 +9,41 @@ export type StepName = (typeof STEP_NAMES)[number];
 
 export const STEP_LABEL: Readonly<Record<StepName, string>> = { subdomains: "Subdomain search", ...SCANNER_LABEL };
 
+/** What each scan does, for the New Scan cards and schedule forms. */
+export interface ScanInfo {
+  readonly tags: readonly string[];
+  readonly text: string;
+  readonly time: string;
+}
+
+export const SCAN_INFO: Readonly<Record<StepName, ScanInfo>> = {
+  subdomains: { tags: ["Discovery"], text: "Finds names under your main domain in public certificate logs and DNS data, and flags new ones.", time: "1 to 3 minutes" },
+  email: { tags: ["Email"], text: "Checks SPF and DMARC, which stop people from sending fake email from your domain.", time: "A few seconds" },
+  headers: { tags: ["Websites"], text: "Checks that the site forces HTTPS and sends the security headers browsers use to block attacks.", time: "A few seconds" },
+  ports: { tags: ["Servers", "Firewall"], text: "Looks for open doors on the server across the 1,000 most used ports.", time: "1 to 2 minutes" },
+  ssl: { tags: ["Websites", "Servers"], text: "Checks the certificate, old protocols and weak ciphers.", time: "1 to 3 minutes" },
+  nuclei: { tags: ["CVEs", "Websites", "Servers"], text: "Tests for thousands of known flaws, exposed admin pages and risky settings. Doesn't send attacks.", time: "3 to 10 minutes" },
+};
+
+export const isStepName = (value: string): value is StepName => (STEP_NAMES as readonly string[]).includes(value);
+
+/** The steps a scan or schedule runs. Null or empty means all of them. */
+export const stepsFor = (checks: readonly string[] | null): readonly StepName[] => {
+  const picked = STEP_NAMES.filter((name) => checks?.includes(name));
+  return picked.length ? picked : STEP_NAMES;
+};
+
+/** Stores a pick: null when every scan is picked, so new scans join old schedules on their own. */
+export const storedChecks = (picked: readonly StepName[]): readonly StepName[] | null => (STEP_NAMES.every((name) => picked.includes(name)) ? null : picked);
+
+/** "All scans", or the picked names when there are two or fewer, or a count. */
+export function describeChecks(checks: readonly string[] | null): string {
+  const steps = stepsFor(checks);
+  if (steps.length === STEP_NAMES.length) return "All scans";
+  const PLAIN_LIST = 2;
+  return steps.length <= PLAIN_LIST ? steps.map((name) => STEP_LABEL[name]).join(" and ") : `${steps.length} of ${STEP_NAMES.length} scans`;
+}
+
 export interface ScanStep {
   readonly scanner: string;
   readonly status: "pending" | "running" | "done" | "failed" | "skipped";
@@ -17,10 +52,10 @@ export interface ScanStep {
 }
 
 /** Puts a scan in the queue. If the target already has one queued or running, returns that one instead. */
-export async function queueScan(workspaceId: string, targetId: string, userId: string | null, trigger: ScanTrigger): Promise<string> {
+export async function queueScan(workspaceId: string, targetId: string, userId: string | null, trigger: ScanTrigger, checks: readonly StepName[] | null = null): Promise<string> {
   const [created] = await sql`
-    insert into scans (workspace_id, target_id, requested_by, trigger)
-    values (${workspaceId}, ${targetId}, ${userId}, ${trigger})
+    insert into scans (workspace_id, target_id, requested_by, trigger, checks)
+    values (${workspaceId}, ${targetId}, ${userId}, ${trigger}, ${checks ? [...checks] : null}::text[])
     on conflict (target_id) where status in ('queued','running') do nothing
     returning id`;
   if (created) return String(created.id);

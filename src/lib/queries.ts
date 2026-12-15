@@ -14,6 +14,8 @@ export interface TargetRow {
   readonly schedule: Schedule;
   readonly scheduleStart: string | null;
   readonly scheduleTz: string | null;
+  /** Scans the schedule runs, or null for all. */
+  readonly scheduleChecks: readonly string[] | null;
   readonly nextRunAt: Date | null;
   readonly createdAt: Date;
   readonly lastScanAt: Date | null;
@@ -47,6 +49,8 @@ export interface ScanRow {
   readonly trigger: string;
   readonly status: string;
   readonly steps: readonly ScanStep[];
+  /** Scans picked for this run, or null for all. */
+  readonly checks: readonly string[] | null;
   readonly error: string | null;
   readonly createdAt: Date;
   readonly startedAt: Date | null;
@@ -80,6 +84,7 @@ function toTarget(row: Row): TargetRow {
     schedule: isSchedule(schedule) ? schedule : "off",
     scheduleStart: row.schedule_start ? String(row.schedule_start) : null,
     scheduleTz: row.schedule_tz ? String(row.schedule_tz) : null,
+    scheduleChecks: Array.isArray(row.schedule_checks) ? row.schedule_checks.map(String) : null,
     nextRunAt: asDate(row.next_run_at),
     createdAt: asDate(row.created_at) ?? new Date(),
     lastScanAt: asDate(row.last_scan_at),
@@ -125,6 +130,7 @@ function toScan(row: Row): ScanRow {
     trigger: String(row.trigger),
     status: String(row.status),
     steps: Array.isArray(row.steps) ? (row.steps as ScanStep[]) : [], // written by the worker from the ScanStep type
+    checks: Array.isArray(row.checks) ? row.checks.map(String) : null,
     error: row.error ? String(row.error) : null,
     createdAt: asDate(row.created_at) ?? new Date(),
     startedAt: asDate(row.started_at),

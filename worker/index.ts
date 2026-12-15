@@ -6,7 +6,7 @@ import { appUrl, sendEmail } from "../src/lib/email";
 import { SEVERITY_LABEL, type FindingInput, type Scanner } from "../src/lib/findings";
 import { resolvePublic, rootDomain } from "../src/lib/net";
 import { isSchedule } from "../src/lib/plans";
-import { STEP_NAMES, type ScanStep, type StepName } from "../src/lib/scans";
+import { stepsFor, type ScanStep, type StepName } from "../src/lib/scans";
 import { nextRun } from "../src/lib/schedule";
 import { cleanNames, keepBest, lookUp, pickForLookup, wildcardAddresses, type Subdomain } from "../src/lib/subdomains";
 import { checkOwnership } from "../src/lib/verify";
@@ -26,6 +26,8 @@ interface ClaimedScan {
   readonly host: string;
   readonly verifyToken: string;
   readonly needsRecheck: boolean;
+  /** Scans picked for this run, or null for all. */
+  readonly checks: readonly string[] | null;
 }
 
 const log = (message: string): void => console.log(`${new Date().toISOString()} ${message}`);
@@ -40,7 +42,7 @@ async function paused(): Promise<boolean> {
 /** Queues scans for targets whose schedule is due, and moves their next run forward. */
 async function queueScheduled(): Promise<void> {
   const due = await sql`
-    select id, workspace_id, schedule, schedule_start, schedule_tz from targets
+    select id, workspace_id, schedule, schedule_start, schedule_tz, schedule_checks from targets
     where schedule <> 'off' and next_run_at <= now() and verified_at is not null and not verify_lapsed`;
   await Promise.all(
     due.map(async (target) => {
@@ -50,7 +52,7 @@ async function queueScheduled(): Promise<void> {
       // No next run means a one-time scan, or a rule we can't read. Turn it off so it fires only this once.
       await sql`update targets set next_run_at = ${next}, schedule = ${next ? schedule : "off"} where id = ${target.id}`;
       await sql`
-        insert into scans (workspace_id, target_id, trigger) values (${target.workspace_id}, ${target.id}, 'schedule')
+        insert into scans (workspace_id, target_id, trigger, checks) values (${target.workspace_id}, ${target.id}, 'schedule', ${target.schedule_checks})
         on conflict (target_id) where status in ('queued','running') do nothing`;
     }),
   );
@@ -70,12 +72,12 @@ async function claim(): Promise<ClaimedScan | undefined> {
       select s.id from scans s join targets t on t.id = s.target_id
       where s.status = 'queued' and t.verified_at is not null
       order by s.created_at for update of s skip locked limit 1)
-    returning id, workspace_id, target_id`;
+    returning id, workspace_id, target_id, checks`;
   if (!row) return undefined;
   const [target] = await sql`
     select host, verify_token, verify_checked_at < now() - ${RECHECK_DAYS} * interval '1 day' as needs_recheck
     from targets where id = ${row.target_id}`;
-  return { id: row.id, workspaceId: row.workspace_id, targetId: row.target_id, host: target.host, verifyToken: target.verify_token, needsRecheck: Boolean(target.needs_recheck) };
+  return { id: row.id, workspaceId: row.workspace_id, targetId: row.target_id, host: target.host, verifyToken: target.verify_token, needsRecheck: Boolean(target.needs_recheck), checks: Array.isArray(row.checks) ? row.checks.map(String) : null };
 }
 
 // ---------- One scan ----------
@@ -180,8 +182,9 @@ async function saveSteps(scanId: string, steps: readonly ScanStep[]): Promise<vo
 }
 
 async function runSteps(scan: ClaimedScan, ip: string): Promise<{ readonly steps: readonly ScanStep[]; readonly findings: readonly FindingInput[] }> {
-  const initial: readonly ScanStep[] = STEP_NAMES.map((scanner) => ({ scanner, status: "pending" }));
-  return STEP_NAMES.reduce<Promise<{ readonly steps: readonly ScanStep[]; readonly findings: readonly FindingInput[] }>>(async (previous, scanner, index) => {
+  const names = stepsFor(scan.checks);
+  const initial: readonly ScanStep[] = names.map((scanner) => ({ scanner, status: "pending" }));
+  return names.reduce<Promise<{ readonly steps: readonly ScanStep[]; readonly findings: readonly FindingInput[] }>>(async (previous, scanner, index) => {
     const state = await previous;
     const withStep = (step: ScanStep): readonly ScanStep[] => state.steps.map((item, i) => (i === index ? step : item));
     await saveSteps(scan.id, withStep({ scanner, status: "running" }));
@@ -283,7 +286,8 @@ async function runScan(scan: ClaimedScan): Promise<void> {
   const fixed = await autoFix(scan, steps);
   await alert(scan, saved);
   // The subdomain search doesn't touch the host, so it can't tell us the host was reachable.
-  const allFailed = steps.filter((step) => step.scanner !== "subdomains").every((step) => step.status === "failed" || step.status === "skipped");
+  const hostSteps = steps.filter((step) => step.scanner !== "subdomains");
+  const allFailed = (hostSteps.length ? hostSteps : steps).every((step) => step.status === "failed" || step.status === "skipped");
   await finish(scan.id, allFailed ? "failed" : "done", allFailed ? "None of the checks could finish. The host may be down." : null);
   log(`scan ${scan.id} done: ${findings.length} seen, ${fixed} fixed`);
 }

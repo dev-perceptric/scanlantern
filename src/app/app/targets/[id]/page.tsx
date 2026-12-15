@@ -5,9 +5,10 @@ import type { ReactNode } from "react";
 import { Flash, PageTitle, param, type IdParams, type SearchParams } from "@/components/app/PageTitle";
 import { ScanStatus } from "@/components/app/ScanStatus";
 import { SeverityCounts } from "@/components/app/SeverityCounts";
+import { ScanChecklist } from "@/components/app/ScanPicker";
 import { ScheduleFields, ScheduleSummary } from "@/components/app/ScheduleFields";
 import { SubdomainList } from "@/components/app/SubdomainList";
-import { GradeBadge, SectionTitle, SeverityBadge, buttonClass, panelClass, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
+import { ButtonLink, GradeBadge, SectionTitle, SeverityBadge, buttonClass, panelClass, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { GRADE_TEXT } from "@/lib/grade";
 import { rootDomain } from "@/lib/net";
@@ -96,12 +97,17 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
         title={target.host}
         action={
           editable ? (
-            <form action={scanNow}>
-              <input type="hidden" name="targetId" value={target.id} />
-              <button type="submit" className={buttonClass("primary")}>
-                Scan now
-              </button>
-            </form>
+            <div className="flex flex-wrap items-center gap-3">
+              <ButtonLink href={`/app/scans/new?target=${target.id}`} kind="shade">
+                Pick scans
+              </ButtonLink>
+              <form action={scanNow}>
+                <input type="hidden" name="targetId" value={target.id} />
+                <button type="submit" className={buttonClass("primary")}>
+                  Scan now
+                </button>
+              </form>
+            </div>
           ) : null
         }
       >
@@ -145,6 +151,7 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
             <form action={setSchedule} className="space-y-4">
               <input type="hidden" name="targetId" value={target.id} />
               <ScheduleFields plan={plan} values={schedule} disabled={!editable} />
+              <ScanChecklist checks={target.scheduleChecks} disabled={!editable} />
               {editable ? (
                 <button type="submit" className={buttonClass("shade")}>
                   Save schedule
@@ -152,7 +159,7 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
               ) : null}
             </form>
             <div className="mt-4">
-              <ScheduleSummary values={schedule} nextRunAt={target.nextRunAt} verified />
+              <ScheduleSummary values={schedule} checks={target.scheduleChecks} nextRunAt={target.nextRunAt} verified />
             </div>
           </section>
           <section>

@@ -8,7 +8,7 @@ import { ScanStatus } from "@/components/app/ScanStatus";
 import { ButtonLink, Notice, panelClass, timeAgo } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
 import { getScan, looksLikeId, scanFindingCounts } from "@/lib/queries";
-import { STEP_LABEL, STEP_NAMES } from "@/lib/scans";
+import { STEP_LABEL, stepsFor } from "@/lib/scans";
 
 export const metadata: Metadata = { title: "Scan" };
 
@@ -44,7 +44,7 @@ export default async function ScanPage({ params }: { readonly params: IdParams }
   const active = scan.status === "queued" || scan.status === "running";
   const counts = scan.status === "done" ? await scanFindingCounts(scan.id) : undefined;
   // The worker writes every step when it starts, so a queued scan has none yet. Older scans keep the steps they ran.
-  const steps = scan.steps.length ? scan.steps : STEP_NAMES.map((scanner) => ({ scanner, status: "pending" as const }));
+  const steps = scan.steps.length ? scan.steps : stepsFor(scan.checks).map((scanner) => ({ scanner, status: "pending" as const }));
   return (
     <>
       {active ? <AutoRefresh /> : null}

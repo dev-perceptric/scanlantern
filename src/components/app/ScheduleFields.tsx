@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Field, inputClass, timeAgo } from "../ui";
 import { SCHEDULES, SCHEDULE_LABEL, type Plan, type Schedule } from "@/lib/plans";
 import { DEFAULT_TIME_ZONE, defaultStart, describeSchedule, formatRun, timeZones } from "@/lib/schedule";
+import { describeChecks } from "@/lib/scans";
 import { TimeZoneSelect } from "./TimeZoneSelect";
 
 const DATE_LENGTH = 10;
@@ -16,11 +17,13 @@ export interface ScheduleValues {
 }
 
 /** The repeat, start day, clock time and time zone fields of a schedule form. `wide` puts them in one row on big screens. */
-export function ScheduleFields({ plan, values, disabled, wide = false }: {
+export function ScheduleFields({ plan, values, disabled, wide = false, repeatingOnly = false }: {
   readonly plan: Plan;
   readonly values: ScheduleValues;
   readonly disabled: boolean;
   readonly wide?: boolean;
+  /** Leave out "Off", for forms where turning the schedule off makes no sense. */
+  readonly repeatingOnly?: boolean;
 }): ReactNode {
   const timeZone = values.timeZone ?? DEFAULT_TIME_ZONE;
   const start = values.start ?? defaultStart(timeZone);
@@ -28,7 +31,7 @@ export function ScheduleFields({ plan, values, disabled, wide = false }: {
     <div className={`grid grid-cols-1 gap-4 ${wide ? "sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)]" : ""}`}>
       <Field label="Repeat">
         <select name="schedule" defaultValue={values.schedule} disabled={disabled} className={inputClass}>
-          {SCHEDULES.map((schedule) => (
+          {SCHEDULES.filter((schedule) => !repeatingOnly || schedule !== "off").map((schedule) => (
             <option key={schedule} value={schedule} disabled={!plan.schedules.includes(schedule)}>
               {SCHEDULE_LABEL[schedule]}
               {plan.schedules.includes(schedule) ? "" : " (upgrade)"}
@@ -52,8 +55,9 @@ export function ScheduleFields({ plan, values, disabled, wide = false }: {
 }
 
 /** What a saved schedule does, in words: how it repeats and when it runs next. */
-export function ScheduleSummary({ values, nextRunAt, verified }: {
+export function ScheduleSummary({ values, checks, nextRunAt, verified }: {
   readonly values: ScheduleValues;
+  readonly checks: readonly string[] | null;
   readonly nextRunAt: Date | null;
   readonly verified: boolean;
 }): ReactNode {
@@ -64,6 +68,7 @@ export function ScheduleSummary({ values, nextRunAt, verified }: {
       <p className="text-fg-2">
         {describeSchedule({ schedule: values.schedule, start: values.start, timeZone })}, {timeZone.replaceAll("_", " ")} time.
       </p>
+      <p className="text-fg-4">Runs {describeChecks(checks).toLowerCase()}.</p>
       {nextRunAt ? (
         <p className="text-fg-4">
           Next scan {formatRun(nextRunAt, timeZone)} ({timeAgo(nextRunAt)}).
