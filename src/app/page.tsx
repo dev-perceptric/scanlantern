@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { QuickCheck } from "@/components/QuickCheck";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { buttonClass } from "@/components/ui";
-import { PLANS, PLAN_IDS, SCHEDULE_LABEL, type PlanId } from "@/lib/plans";
+import { PLANS, PLAN_IDS, SCHEDULE_LABEL, fastestSchedule, type PlanId } from "@/lib/plans";
 
 const FORGOTTEN = [
   { host: "www.acme-dental.com", lit: false },
@@ -132,7 +132,7 @@ function WhatWeCheck(): ReactNode {
 
 function PlanCard({ id }: { readonly id: PlanId }): ReactNode {
   const plan = PLANS[id];
-  const fastest = plan.schedules.filter((schedule) => schedule !== "off")[0];
+  const fastest = fastestSchedule(plan);
   const featured = id === FEATURED_PLAN;
   return (
     <div className={featured ? "sl-card sl-card--featured" : "sl-card"}>

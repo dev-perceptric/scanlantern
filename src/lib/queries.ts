@@ -12,6 +12,8 @@ export interface TargetRow {
   readonly verifyMethod: string | null;
   readonly verifyLapsed: boolean;
   readonly schedule: Schedule;
+  readonly scheduleStart: string | null;
+  readonly scheduleTz: string | null;
   readonly nextRunAt: Date | null;
   readonly createdAt: Date;
   readonly lastScanAt: Date | null;
@@ -76,6 +78,8 @@ function toTarget(row: Row): TargetRow {
     verifyMethod: row.verify_method ? String(row.verify_method) : null,
     verifyLapsed: Boolean(row.verify_lapsed),
     schedule: isSchedule(schedule) ? schedule : "off",
+    scheduleStart: row.schedule_start ? String(row.schedule_start) : null,
+    scheduleTz: row.schedule_tz ? String(row.schedule_tz) : null,
     nextRunAt: asDate(row.next_run_at),
     createdAt: asDate(row.created_at) ?? new Date(),
     lastScanAt: asDate(row.last_scan_at),

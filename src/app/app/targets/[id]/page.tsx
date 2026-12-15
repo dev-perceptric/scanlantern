@@ -5,12 +5,13 @@ import type { ReactNode } from "react";
 import { Flash, PageTitle, param, type IdParams, type SearchParams } from "@/components/app/PageTitle";
 import { ScanStatus } from "@/components/app/ScanStatus";
 import { SeverityCounts } from "@/components/app/SeverityCounts";
+import { ScheduleFields, ScheduleSummary } from "@/components/app/ScheduleFields";
 import { SubdomainList } from "@/components/app/SubdomainList";
-import { GradeBadge, SectionTitle, SeverityBadge, buttonClass, inputClass, panelClass, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
+import { GradeBadge, SectionTitle, SeverityBadge, buttonClass, panelClass, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { GRADE_TEXT } from "@/lib/grade";
 import { rootDomain } from "@/lib/net";
-import { SCHEDULES, SCHEDULE_LABEL, planFor } from "@/lib/plans";
+import { planFor } from "@/lib/plans";
 import { getTarget, listFindings, listScans, listSubdomains, looksLikeId, type TargetRow } from "@/lib/queries";
 import { VERIFY_FILE_PATH, dnsRecordName, proofValue } from "@/lib/verify";
 import { deleteTarget, scanNow, setSchedule, verifyTarget } from "../../actions";
@@ -75,6 +76,7 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
     isMain ? listSubdomains(workspace.id, id) : Promise.resolve([]),
   ]);
   const plan = planFor(workspace.plan);
+  const schedule = { schedule: target.schedule, start: target.scheduleStart, timeZone: target.scheduleTz ?? workspace.timeZone };
   const flash = <Flash error={param(query.error)} ok={OK_TEXT[param(query.ok) ?? ""]} />;
 
   if (!target.verifiedAt || target.verifyLapsed) {
@@ -138,25 +140,20 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
           )}
         </section>
         <aside className="space-y-8">
-          <section>
+          <section id="schedule">
             <SectionTitle>Schedule</SectionTitle>
-            <form action={setSchedule} className="flex gap-2">
+            <form action={setSchedule} className="space-y-4">
               <input type="hidden" name="targetId" value={target.id} />
-              <select name="schedule" defaultValue={target.schedule} disabled={!editable} className={inputClass} aria-label="Scan schedule">
-                {SCHEDULES.map((schedule) => (
-                  <option key={schedule} value={schedule} disabled={!plan.schedules.includes(schedule)}>
-                    {SCHEDULE_LABEL[schedule]}
-                    {plan.schedules.includes(schedule) ? "" : " (upgrade)"}
-                  </option>
-                ))}
-              </select>
+              <ScheduleFields plan={plan} values={schedule} disabled={!editable} />
               {editable ? (
                 <button type="submit" className={buttonClass("shade")}>
-                  Save
+                  Save schedule
                 </button>
               ) : null}
             </form>
-            {target.nextRunAt ? <p className="mt-3 text-sm text-fg-4">Next scan {timeAgo(target.nextRunAt)}.</p> : null}
+            <div className="mt-4">
+              <ScheduleSummary values={schedule} nextRunAt={target.nextRunAt} verified />
+            </div>
           </section>
           <section>
             <SectionTitle>Scans</SectionTitle>

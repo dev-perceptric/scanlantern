@@ -44,7 +44,11 @@ export default async function TargetsPage(): Promise<ReactNode> {
                     {target.verifyLapsed ? <span className="sl-chip sl-chip--critical ml-3">Proof missing</span> : null}
                   </td>
                   <td className="tabular-nums">{target.openSeverities.length}</td>
-                  <td>{SCHEDULE_LABEL[target.schedule]}</td>
+                  <td>
+                    <Link href="/app/schedules" className="text-fg-3">
+                      {SCHEDULE_LABEL[target.schedule]}
+                    </Link>
+                  </td>
                   <td className="text-fg-4">{timeAgo(target.lastScanAt)}</td>
                 </tr>
               ))}

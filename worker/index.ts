@@ -5,8 +5,9 @@ import { checkHeaders } from "../src/lib/checks/headers";
 import { appUrl, sendEmail } from "../src/lib/email";
 import { SEVERITY_LABEL, type FindingInput, type Scanner } from "../src/lib/findings";
 import { resolvePublic, rootDomain } from "../src/lib/net";
-import { SCHEDULE_INTERVAL, isSchedule } from "../src/lib/plans";
+import { isSchedule } from "../src/lib/plans";
 import { STEP_NAMES, type ScanStep, type StepName } from "../src/lib/scans";
+import { nextRun } from "../src/lib/schedule";
 import { cleanNames, keepBest, lookUp, pickForLookup, wildcardAddresses, type Subdomain } from "../src/lib/subdomains";
 import { checkOwnership } from "../src/lib/verify";
 import { findSubdomains, scanNuclei, scanPorts, scanSsl } from "./tools";
@@ -39,13 +40,15 @@ async function paused(): Promise<boolean> {
 /** Queues scans for targets whose schedule is due, and moves their next run forward. */
 async function queueScheduled(): Promise<void> {
   const due = await sql`
-    select id, workspace_id, schedule from targets
+    select id, workspace_id, schedule, schedule_start, schedule_tz from targets
     where schedule <> 'off' and next_run_at <= now() and verified_at is not null and not verify_lapsed`;
   await Promise.all(
     due.map(async (target) => {
       const schedule = String(target.schedule);
-      const interval = isSchedule(schedule) ? SCHEDULE_INTERVAL[schedule] : null;
-      await sql`update targets set next_run_at = ${interval ? sql`now() + ${interval}::interval` : null} where id = ${target.id}`;
+      const rule = { schedule: isSchedule(schedule) ? schedule : "off", start: String(target.schedule_start ?? ""), timeZone: String(target.schedule_tz ?? "") } as const;
+      const next = nextRun(rule, new Date());
+      // No next run means a one-time scan, or a rule we can't read. Turn it off so it fires only this once.
+      await sql`update targets set next_run_at = ${next}, schedule = ${next ? schedule : "off"} where id = ${target.id}`;
       await sql`
         insert into scans (workspace_id, target_id, trigger) values (${target.workspace_id}, ${target.id}, 'schedule')
         on conflict (target_id) where status in ('queued','running') do nothing`;

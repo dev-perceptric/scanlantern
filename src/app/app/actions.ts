@@ -9,9 +9,10 @@ import { encrypt, randomToken } from "@/lib/crypto";
 import { codeMatches } from "@/lib/totp";
 import { isStatus } from "@/lib/findings";
 import { HostError, normalizeHost, resolvePublic } from "@/lib/net";
-import { SCHEDULE_INTERVAL, isSchedule, planFor } from "@/lib/plans";
+import { SCHEDULE_LABEL, isSchedule, planFor } from "@/lib/plans";
 import { looksLikeId } from "@/lib/queries";
 import { queueScan } from "@/lib/scans";
+import { MAX_START_DAYS, isTimeZone, nextRun, parseStart, type ScheduleRule } from "@/lib/schedule";
 import { checkOwnership, viaParent } from "@/lib/verify";
 
 const MANUAL_SCANS_PER_HOUR = 10;
@@ -19,6 +20,9 @@ const VERIFY_CHECKS_PER_HOUR = 30;
 const HOUR_SECONDS = 3600;
 const MAX_NOTE = 1000;
 const TOTP_SECRET_BYTES = 20;
+const DAY_MS = 86_400_000;
+const TIME_LENGTH = 5;
+const MAX_SCHEDULE_TARGETS = 500;
 
 function fail(path: string, error: string): never {
   redirect(`${path}${path.includes("?") ? "&" : "?"}${new URLSearchParams({ error }).toString()}`);
@@ -132,18 +136,66 @@ export async function scanNow(form: FormData): Promise<void> {
   redirect(`/app/scans/${scanId}`);
 }
 
+interface ScheduleChoice {
+  readonly rule: ScheduleRule;
+  readonly next: Date | null;
+}
+
+/** Reads and checks the schedule fields. "Off" needs no start or zone: the old ones are kept for next time. */
+function readSchedule(form: FormData, planId: string, path: string): ScheduleChoice {
+  const schedule = String(form.get("schedule"));
+  if (!isSchedule(schedule)) return fail(path, "Pick how often to scan.");
+  const plan = planFor(planId);
+  if (!plan.schedules.includes(schedule)) fail(path, `The ${plan.name} plan can't scan ${SCHEDULE_LABEL[schedule].toLowerCase()}. Upgrade to scan more often.`);
+  const timeZone = String(form.get("timeZone") ?? "");
+  const start = `${String(form.get("startDate") ?? "")}T${String(form.get("startTime") ?? "").slice(0, TIME_LENGTH)}`;
+  if (schedule === "off") return { rule: { schedule, start, timeZone }, next: null };
+  if (!isTimeZone(timeZone)) fail(path, "Pick a time zone.");
+  if (!parseStart(start)) fail(path, "Pick a start date and time.");
+  const now = new Date();
+  const next = nextRun({ schedule, start, timeZone }, now);
+  if (!next) fail(path, "Pick a time in the future for a one-time scan.");
+  if (next.getTime() - now.getTime() > MAX_START_DAYS * DAY_MS) fail(path, "Pick a start date within the next year.");
+  return { rule: { schedule, start, timeZone }, next };
+}
+
+async function saveSchedule(workspaceId: string, targetIds: readonly string[], choice: ScheduleChoice): Promise<void> {
+  const ids = [...targetIds];
+  const { rule, next } = choice;
+  if (rule.schedule === "off") {
+    await sql`update targets set schedule = 'off', next_run_at = null where workspace_id = ${workspaceId} and id = any(${ids}::uuid[])`;
+    return;
+  }
+  await sql`
+    update targets set schedule = ${rule.schedule}, schedule_start = ${rule.start}, schedule_tz = ${rule.timeZone}, next_run_at = ${next}
+    where workspace_id = ${workspaceId} and id = any(${ids}::uuid[])`;
+  await sql`update workspaces set time_zone = ${rule.timeZone} where id = ${workspaceId}`;
+}
+
 export async function setSchedule(form: FormData): Promise<void> {
   const { userId, workspaceId, plan } = await editableWorkspace("/app/targets");
   const target = await ownTarget(workspaceId, String(form.get("targetId")));
   const path = `/app/targets/${target.id}`;
-  const schedule = String(form.get("schedule"));
-  if (!isSchedule(schedule)) fail(path, "Pick a schedule.");
-  if (!planFor(plan).schedules.includes(schedule)) fail(path, `The ${planFor(plan).name} plan can't scan ${schedule}. Upgrade to scan more often.`);
-  const interval = SCHEDULE_INTERVAL[schedule];
-  await sql`update targets set schedule = ${schedule}, next_run_at = ${interval ? sql`now() + ${interval}::interval` : null} where id = ${target.id}`;
-  await audit(workspaceId, userId, "target.schedule", { host: target.host, schedule });
+  const choice = readSchedule(form, plan, path);
+  await saveSchedule(workspaceId, [target.id], choice);
+  await audit(workspaceId, userId, "target.schedule", { host: target.host, ...choice.rule });
   revalidatePath(path);
   redirect(`${path}?ok=schedule`);
+}
+
+/** Sets one schedule on every checked target. */
+export async function setSchedules(form: FormData): Promise<void> {
+  const path = "/app/schedules";
+  const { userId, workspaceId, plan } = await editableWorkspace(path);
+  const picked = [...new Set(form.getAll("targetId").map(String).filter(looksLikeId))].slice(0, MAX_SCHEDULE_TARGETS);
+  if (!picked.length) fail(path, "Check at least one target first.");
+  const choice = readSchedule(form, plan, path);
+  const owned = await sql`select id, host from targets where workspace_id = ${workspaceId} and id = any(${picked}::uuid[])`;
+  if (!owned.length) fail(path, "Check at least one target first.");
+  await saveSchedule(workspaceId, owned.map((row) => String(row.id)), choice);
+  await audit(workspaceId, userId, "target.schedule", { hosts: owned.map((row) => String(row.host)), ...choice.rule });
+  revalidatePath(path);
+  redirect(`${path}?${new URLSearchParams({ ok: "saved", count: String(owned.length) }).toString()}`);
 }
 
 export async function deleteTarget(form: FormData): Promise<void> {

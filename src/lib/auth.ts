@@ -24,6 +24,8 @@ export interface Workspace {
   readonly name: string;
   readonly plan: string;
   readonly alertEmail: string | null;
+  /** The time zone last picked for a schedule, or null before the first pick. */
+  readonly timeZone: string | null;
   readonly role: Role;
 }
 
@@ -94,11 +96,11 @@ export async function requireUser(): Promise<User> {
 
 export async function workspaceFor(userId: string): Promise<Workspace | undefined> {
   const [row] = await sql`
-    select w.id, w.name, w.plan, w.alert_email, m.role
+    select w.id, w.name, w.plan, w.alert_email, w.time_zone, m.role
     from memberships m join workspaces w on w.id = m.workspace_id
     where m.user_id = ${userId}
     order by m.created_at limit 1`;
-  return row ? { id: row.id, name: row.name, plan: row.plan, alertEmail: row.alert_email, role: row.role } : undefined;
+  return row ? { id: row.id, name: row.name, plan: row.plan, alertEmail: row.alert_email, timeZone: row.time_zone, role: row.role } : undefined;
 }
 
 export async function requireWorkspace(): Promise<{ readonly user: User; readonly workspace: Workspace }> {

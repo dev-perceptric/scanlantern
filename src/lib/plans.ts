@@ -1,5 +1,8 @@
-export const SCHEDULES = ["off", "daily", "weekly", "monthly"] as const;
+export const SCHEDULES = ["off", "once", "daily", "weekly", "monthly", "quarterly"] as const;
 export type Schedule = (typeof SCHEDULES)[number];
+
+/** Repeating schedules, most often first. */
+export const REPEATING: readonly Schedule[] = ["daily", "weekly", "monthly", "quarterly"];
 
 export const PLAN_IDS = ["free", "starter", "pro", "msp"] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
@@ -20,8 +23,8 @@ const PRO_PRICE = 129;
 const MSP_PRICE = 299;
 
 export const PLANS: Readonly<Record<PlanId, Plan>> = {
-  free: { name: "Free", priceMonthly: 0, maxTargets: FREE_TARGETS, schedules: ["off", "monthly"] },
-  starter: { name: "Starter", priceMonthly: STARTER_PRICE, maxTargets: STARTER_TARGETS, schedules: ["off", "weekly", "monthly"] },
+  free: { name: "Free", priceMonthly: 0, maxTargets: FREE_TARGETS, schedules: ["off", "once", "monthly", "quarterly"] },
+  starter: { name: "Starter", priceMonthly: STARTER_PRICE, maxTargets: STARTER_TARGETS, schedules: ["off", "once", "weekly", "monthly", "quarterly"] },
   pro: { name: "Pro", priceMonthly: PRO_PRICE, maxTargets: PRO_TARGETS, schedules: SCHEDULES },
   msp: { name: "MSP", priceMonthly: MSP_PRICE, maxTargets: MSP_TARGETS, schedules: SCHEDULES },
 };
@@ -29,12 +32,10 @@ export const PLANS: Readonly<Record<PlanId, Plan>> = {
 export const planFor = (id: string): Plan => PLANS[(PLAN_IDS as readonly string[]).includes(id) ? (id as PlanId) : "free"]; // guarded by the includes check
 
 export const SCHEDULE_LABEL: Readonly<Record<Schedule, string>> = {
-  off: "Off", daily: "Every day", weekly: "Every week", monthly: "Every month",
+  off: "Off", once: "Once", daily: "Every day", weekly: "Every week", monthly: "Every month", quarterly: "Every 3 months",
 };
 
-/** Postgres interval for each schedule; "off" has none. */
-export const SCHEDULE_INTERVAL: Readonly<Record<Schedule, string | null>> = {
-  off: null, daily: "1 day", weekly: "7 days", monthly: "1 month",
-};
+/** The most often a plan can scan on its own, or undefined when it can't repeat scans. */
+export const fastestSchedule = (plan: Plan): Schedule | undefined => REPEATING.find((schedule) => plan.schedules.includes(schedule));
 
 export const isSchedule = (value: string): value is Schedule => (SCHEDULES as readonly string[]).includes(value);
