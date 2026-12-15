@@ -10,7 +10,7 @@ import { stepsFor, type ScanStep, type StepName } from "../src/lib/scans";
 import { nextRun } from "../src/lib/schedule";
 import { cleanNames, keepBest, lookUp, pickForLookup, wildcardAddresses, type Subdomain } from "../src/lib/subdomains";
 import { checkOwnership } from "../src/lib/verify";
-import { findSubdomains, scanNuclei, scanPorts, scanSsl } from "./tools";
+import { findSubdomains, scanNuclei, scanPorts, scanSsl, scanZap } from "./tools";
 
 const IDLE_POLL_MS = 5000;
 const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY ?? "2");
@@ -99,6 +99,7 @@ type Check = (host: string, ip: string) => Promise<readonly FindingInput[] | "sk
 const CHECKS: Readonly<Record<Exclude<Scanner, "ports">, Check>> = {
   email: async (host) => (rootDomain(host) === host ? (await checkEmail(host)).findings : "skip"),
   headers: async (host) => (await checkHeaders(host)).findings,
+  zap: async (host) => scanZap(host),
   ssl: async (host, ip) => scanSsl(host, ip),
   nuclei: async (host) => scanNuclei(host),
 };
@@ -174,6 +175,7 @@ const STEPS: Readonly<Record<StepName, Step>> = {
   subdomains: discoverSubdomains,
   email: fromCheck(CHECKS.email),
   headers: fromCheck(CHECKS.headers),
+  zap: fromCheck(CHECKS.zap),
   ports: async (scan, ip) => {
     const findings = await scanPorts(ip, scan.ports);
     return { found: findings.length, findings, note: PORT_DEPTH_LABEL[scan.ports] };
@@ -186,6 +188,7 @@ const SKIP_NOTE: Readonly<Record<StepName, string>> = {
   subdomains: "Runs on the main domain only",
   email: "Runs on the main domain only",
   headers: "",
+  zap: "No website answered",
   ports: "",
   ssl: "",
   nuclei: "",

@@ -20,6 +20,11 @@ export const SCAN_INFO: Readonly<Record<StepName, ScanInfo>> = {
   subdomains: { tags: ["Discovery"], text: "Finds names under your main domain in public certificate logs and DNS data, and flags new ones.", time: "1 to 3 minutes" },
   email: { tags: ["Email"], text: "Checks SPF and DMARC, which stop people from sending fake email from your domain.", time: "A few seconds" },
   headers: { tags: ["Websites"], text: "Checks that the site forces HTTPS and sends the security headers browsers use to block attacks.", time: "A few seconds" },
+  zap: {
+    tags: ["Websites", "OWASP"],
+    text: "Crawls your site like a visitor and checks every page for weak cookies, outdated JavaScript libraries, leaks and missing protections. Uses OWASP ZAP in passive mode, so it doesn't send attacks.",
+    time: "3 to 8 minutes",
+  },
   ports: {
     tags: ["Servers", "Firewall"],
     text: "Finds open ports and names the software on each one. Free checks the 1,000 most used ports. Paid plans check all 65,535 TCP ports plus common UDP services.",

@@ -1,13 +1,14 @@
-# ScanLantern scan worker: Node plus subfinder, naabu, nmap, testssl.sh and nuclei at pinned versions
+# ScanLantern scan worker: Node plus subfinder, naabu, nmap, OWASP ZAP, testssl.sh and nuclei at pinned versions
 FROM node:22-bookworm-slim
 
 ARG NAABU_VERSION=2.8.0
 ARG NUCLEI_VERSION=3.11.1
 ARG SUBFINDER_VERSION=2.17.0
 ARG TESTSSL_VERSION=v3.2.5
+ARG ZAP_VERSION=2.17.1
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl unzip git bash dnsutils procps bsdextrautils openssl libpcap0.8 iptables util-linux nmap \
+RUN mkdir -p /usr/share/man/man1 && apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl unzip git bash dnsutils procps bsdextrautils openssl libpcap0.8 iptables util-linux nmap openjdk-17-jre-headless \
     && rm -rf /var/lib/apt/lists/*
 
 RUN curl -fsSL -o /tmp/naabu.zip "https://github.com/projectdiscovery/naabu/releases/download/v${NAABU_VERSION}/naabu_${NAABU_VERSION}_linux_amd64.zip" \
@@ -19,6 +20,11 @@ RUN curl -fsSL -o /tmp/naabu.zip "https://github.com/projectdiscovery/naabu/rele
     && git clone --depth 1 --branch "${TESTSSL_VERSION}" https://github.com/testssl/testssl.sh.git /opt/testssl \
     && ln -s /opt/testssl/testssl.sh /usr/local/bin/testssl.sh \
     && naabu -version && nuclei -version && subfinder -version && nmap --version
+
+RUN curl -fsSL -o /tmp/zap.zip "https://github.com/zaproxy/zaproxy/releases/download/v${ZAP_VERSION}/ZAP_${ZAP_VERSION}_Crossplatform.zip" \
+    && unzip -q /tmp/zap.zip -d /opt && rm /tmp/zap.zip \
+    && mv "/opt/ZAP_${ZAP_VERSION}" /opt/zap && ln -s "/opt/zap/zap-${ZAP_VERSION}.jar" /opt/zap/zap.jar \
+    && java -version 2>&1 | head -1 && test -f /opt/zap/zap.jar
 
 RUN useradd --create-home --uid 10002 scanner
 USER scanner
