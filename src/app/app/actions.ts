@@ -374,9 +374,8 @@ export async function saveSettings(form: FormData): Promise<void> {
   const { user, workspace } = await requireWorkspace();
   if (workspace.role !== "owner" && workspace.role !== "admin") fail(path, "Only owners and admins can change settings.");
   const name = String(form.get("name") ?? "").trim();
-  const alertEmail = String(form.get("alertEmail") ?? "").trim().toLowerCase();
   if (!name) fail(path, "Workspace name can't be empty.");
-  await sql`update workspaces set name = ${name}, alert_email = ${alertEmail || null} where id = ${workspace.id}`;
+  await sql`update workspaces set name = ${name} where id = ${workspace.id}`;
   await audit(workspace.id, user.id, "workspace.settings");
   revalidatePath(path);
   redirect(`${path}?ok=saved`);

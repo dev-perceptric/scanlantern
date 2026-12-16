@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { ArrowUpRight, CalendarClock, Check, CircleAlert, CircleCheck, Cpu, CreditCard, Minus, Network, Palette, Receipt, Send, Server, Sparkles, Swords, Target, Upload, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BellRing, CalendarClock, Check, CircleAlert, CircleCheck, Cpu, CreditCard, Minus, Network, Palette, Receipt, Send, Server, Sparkles, Swords, Target, Upload, type LucideIcon } from "lucide-react";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { PAGE_ICON } from "@/components/icons";
 import { IconTile, Notice, SectionTitle, buttonClass, panelClass } from "@/components/ui";
@@ -9,6 +9,12 @@ import { billingReady } from "@/lib/billing";
 import { sql } from "@/lib/db";
 import { PLANS, PLAN_IDS, PORT_DEPTH_LABEL, SCHEDULE_LABEL, fastestSchedule, planFor, type PlanId } from "@/lib/plans";
 import { choosePlan, openPortal } from "./actions";
+
+/** Where a plan's alerts can go, in a few words. */
+function alertReach(kinds: readonly string[]): string {
+  if (kinds.includes("webhook")) return "Chat + webhooks";
+  return kinds.includes("slack") ? "Slack, Teams" : "Email";
+}
 
 export const metadata: Metadata = { title: "Billing" };
 
@@ -134,6 +140,9 @@ function PlanCard(props: { readonly id: PlanId; readonly current: PlanId; readon
         </Row>
         <Row icon={Upload} label="Nessus import">
           <Yes on={plan.nessus} />
+        </Row>
+        <Row icon={BellRing} label="Alerts to">
+          {alertReach(plan.alertKinds)}
         </Row>
         <Row icon={Send} label="Emailed reports">
           {plan.reportSchedules ? plan.reportSchedules : <Yes on={false} />}

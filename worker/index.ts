@@ -3,8 +3,9 @@ import { API_KIND_LABEL } from "../src/lib/api";
 import { sql } from "../src/lib/db";
 import { checkEmail } from "../src/lib/checks/email";
 import { checkHeaders } from "../src/lib/checks/headers";
-import { appUrl, sendMessage } from "../src/lib/email";
-import { alert, autoFix, finish, saveFindings } from "../src/lib/results";
+import { alert, alertFailed, alertFixed, autoFix, finish, saveFindings } from "../src/lib/results";
+import { notify, targetEvent } from "../src/lib/alerts";
+import { alertTick } from "./alerts";
 import { applyRules } from "../src/lib/risk";
 import { SEVERITY_LABEL, type FindingInput, type Scanner } from "../src/lib/findings";
 import { resolvePublic, rootDomain } from "../src/lib/net";
@@ -27,10 +28,10 @@ const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY ?? "2");
 const STALE_MINUTES = 15;
 const HEARTBEAT_MS = 60_000;
 const RECHECK_DAYS = 30;
-const MAX_ALERT_NAMES = 20;
 const NESSUS_POLL_MS = 15_000;
 const CVE_POLL_MS = 600_000;
 const REPORT_POLL_MS = 15_000;
+const ALERT_POLL_MS = 5_000;
 
 interface ClaimedScan {
   readonly id: string;
@@ -82,9 +83,11 @@ async function queueScheduled(): Promise<void> {
 
 /** A scan whose worker died stops sending heartbeats. Mark it failed so the target can be scanned again. */
 async function failStale(): Promise<void> {
-  await sql`
+  const stale = await sql`
     update scans set status = 'failed', finished_at = now(), error = 'The scan stopped responding. Please try again.'
-    where status = 'running' and heartbeat_at < now() - ${STALE_MINUTES} * interval '1 minute'`;
+    where status = 'running' and heartbeat_at < now() - ${STALE_MINUTES} * interval '1 minute'
+    returning id, workspace_id, target_id, error`;
+  await Promise.all(stale.map((row) => alertFailed(String(row.workspace_id), String(row.target_id), String(row.id), String(row.error))));
 }
 
 async function claim(): Promise<ClaimedScan | undefined> {
@@ -161,27 +164,12 @@ async function saveSubdomains(scan: ClaimedScan, found: readonly Subdomain[]): P
   return saved.filter((entry) => entry.isNew).map((entry) => entry.item);
 }
 
-/** Emails new live subdomains. The first search finds everything at once, so it sends nothing. */
+/** Alerts channels about new live subdomains. The first search finds everything at once, so it sends nothing. */
 async function alertSubdomains(scan: ClaimedScan, fresh: readonly Subdomain[], firstSearch: boolean): Promise<void> {
   const live = fresh.filter((item) => item.addresses.length);
   if (firstSearch || !live.length) return;
-  const [workspace] = await sql`select alert_email from workspaces where id = ${scan.workspaceId}`;
-  if (!workspace?.alert_email) return;
-  const lines = live.slice(0, MAX_ALERT_NAMES).map((item) => `- ${item.host} (${item.addresses[0]})`);
-  const more = live.length > MAX_ALERT_NAMES ? [`- and ${live.length - MAX_ALERT_NAMES} more`] : [];
-  await sendMessage({
-    to: workspace.alert_email,
-    subject: `${live.length} new subdomain${live.length === 1 ? "" : "s"} found under ${scan.host}`,
-    heading: `New subdomains under ${scan.host}`,
-    lines: [
-      `These names under ${scan.host} showed up for the first time and point to a live address:`,
-      ...lines,
-      ...more,
-      "If you don't know one of them, find out who set it up. Add the ones you own as targets to scan them.",
-    ],
-    action: { label: "See the subdomains", url: appUrl(`/app/targets/${scan.targetId}#subdomains`) },
-    footnote: "You get this email because it's the alert address in your ScanLantern settings.",
-  });
+  const items = live.map((item) => ({ severity: null, title: item.host, detail: item.addresses[0] ?? null, url: null }));
+  await notify(scan.workspaceId, await targetEvent("subdomain.new", scan.targetId, items, `/app/targets/${scan.targetId}#subdomains`));
 }
 
 /** Finds subdomains of a main domain from public sources. Subdomain targets are skipped: their main domain covers them. */
@@ -322,11 +310,12 @@ async function runScan(scan: ClaimedScan): Promise<void> {
   const fixed = await autoFix(scan, steps);
   await applyRules(scan.workspaceId);
   await alert(scan, saved);
+  await alertFixed(scan, fixed);
   // The subdomain search doesn't touch the host, so it can't tell us the host was reachable.
   const hostSteps = steps.filter((step) => step.scanner !== "subdomains");
   const allFailed = (hostSteps.length ? hostSteps : steps).every((step) => step.status === "failed" || step.status === "skipped");
   await finish(scan.id, allFailed ? "failed" : "done", allFailed ? "None of the checks could finish. The host may be down." : null);
-  log(`scan ${scan.id} done: ${findings.length} seen, ${fixed} fixed`);
+  log(`scan ${scan.id} done: ${findings.length} seen, ${fixed.length} fixed`);
 }
 
 // ---------- Loop ----------
@@ -388,6 +377,15 @@ async function reportLane(): Promise<void> {
   setTimeout(() => void reportLane(), worked ? 0 : REPORT_POLL_MS);
 }
 
+/** Sends queued alerts. Runs apart from scans so a slow scan never holds up an alert. */
+async function alertLane(): Promise<void> {
+  const worked = await alertTick().catch((error: unknown) => {
+    log(`alert lane error: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  });
+  setTimeout(() => void alertLane(), worked ? 0 : ALERT_POLL_MS);
+}
+
 async function housekeeping(): Promise<void> {
   await Promise.all([queueScheduled(), failStale()]).catch((error: unknown) => log(`housekeeping error: ${error instanceof Error ? error.message : String(error)}`));
   setTimeout(() => void housekeeping(), IDLE_POLL_MS);
@@ -399,4 +397,5 @@ void housekeeping();
 void nessusLane();
 void cveLane();
 void reportLane();
+void alertLane();
 Array.from({ length: CONCURRENCY }, (_, index) => void lane(index));

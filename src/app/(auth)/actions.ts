@@ -49,6 +49,7 @@ export async function signUp(form: FormData): Promise<void> {
     const [user] = await tx`insert into users (email, password_hash) values (${email}, ${passwordHash}) returning id`;
     const [workspace] = await tx`insert into workspaces (name, alert_email) values (${parsed.data.company}, ${email}) returning id`;
     await tx`insert into memberships (workspace_id, user_id, role) values (${workspace.id}, ${user.id}, 'owner')`;
+    await tx`insert into alert_channels (workspace_id, kind, name, address, events, min_severity, created_by) values (${workspace.id}, 'email', 'Alert email', ${email}, ${["finding.new", "subdomain.new"]}, 'high', ${user.id})`;
     return String(user.id);
   });
   await audit(null, userId, "user.signup");

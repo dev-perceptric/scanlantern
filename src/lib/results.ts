@@ -1,12 +1,12 @@
 // Saving a finished scan: findings, fixes, alerts and the final status. Used by the worker and by the agent API.
 import { sql } from "./db";
-import { appUrl, sendMessage } from "./email";
-import { SEVERITY_LABEL, cvssScore, type FindingInput } from "./findings";
+import { notify, targetEvent } from "./alerts";
+import { appUrl } from "./email";
+import type { AlertItem } from "./alert-types";
+import { SEVERITIES, cvssScore, type FindingInput, type Severity } from "./findings";
 import { applyRules, cvesIn } from "./risk";
 import { PORT_DEPTH_LABEL } from "./plans";
 import type { ScanStep } from "./scans";
-
-const ALERT_SEVERITIES: ReadonlySet<string> = new Set(["critical", "high"]);
 
 /** The scan being saved. */
 export interface ScanRef {
@@ -59,9 +59,9 @@ const narrowPortScan = (steps: readonly ScanStep[]): boolean => steps.some((step
  * Open findings this scan looked for but didn't see again are marked fixed. Only checks that finished count.
  * After a move to a plan with a smaller port scan, ports last seen by a full port scan stay open: the smaller scan never looked at them.
  */
-export async function autoFix(scan: ScanRef, steps: readonly ScanStep[]): Promise<number> {
+export async function autoFix(scan: ScanRef, steps: readonly ScanStep[]): Promise<readonly string[]> {
   const finished = steps.filter((step) => step.status === "done").map((step) => step.scanner);
-  if (!finished.length) return 0;
+  if (!finished.length) return [];
   const fullPorts = sql.json([{ scanner: "ports", note: PORT_DEPTH_LABEL.full }]);
   const narrow = narrowPortScan(steps);
   const fixed = await sql`
@@ -72,32 +72,48 @@ export async function autoFix(scan: ScanRef, steps: readonly ScanStep[]): Promis
                and exists (select 1 from scans s where s.id = findings.last_seen_scan_id and s.steps @> ${fullPorts}))
     returning id`;
   await Promise.all(fixed.map((row) => sql`insert into finding_events (finding_id, kind, from_status, to_status) values (${row.id}, 'auto_fixed', 'open', 'fixed')`));
-  return fixed.length;
+  return fixed.map((row) => String(row.id));
 }
 
-/** Emails new or returning critical and high findings, after rules have run: accepted ones and ones a rule lowered stay quiet. */
+const EVIDENCE_PREVIEW = 120;
+const severityOf = (value: unknown): Severity | null => SEVERITIES.find((severity) => severity === value) ?? null;
+
+/** Findings as alert lines, read after rules have run so lowered severities show. Only the given statuses are kept. */
+async function findingItems(ids: readonly string[], status: "open" | "fixed", cameBack: ReadonlySet<string> = new Set()): Promise<readonly AlertItem[]> {
+  if (!ids.length) return [];
+  const rows = await sql`
+    select f.id, f.severity, f.title, f.evidence from findings f
+    where f.id in ${sql(ids)} and f.status = ${status}
+    order by array_position(${[...SEVERITIES]}::text[], f.severity), f.title`;
+  return rows.map((row) => ({
+    severity: severityOf(row.severity),
+    title: `${String(row.title)}${cameBack.has(String(row.id)) ? " (came back)" : ""}`,
+    detail: row.evidence ? String(row.evidence).split("\n")[0].slice(0, EVIDENCE_PREVIEW) : null,
+    url: appUrl(`/app/findings/${String(row.id)}`),
+  }));
+}
+
+/** Alerts channels about new or returning findings. Each channel keeps only the severities it wants. Accepted findings stay quiet. */
 export async function alert(scan: ScanRef, saved: readonly Saved[]): Promise<void> {
   const fresh = saved.filter((item) => item.isNew || item.reopened);
-  if (!fresh.length) return;
-  const now = await sql`select id, severity from findings where id in ${sql(fresh.map((item) => item.id))} and status = 'open'`;
-  const severityNow = new Map(now.map((row) => [String(row.id), String(row.severity)]));
-  const serious = fresh.filter((item) => ALERT_SEVERITIES.has(severityNow.get(item.id) ?? "")).map((item) => ({ ...item, severity: severityNow.get(item.id) ?? item.severity }));
-  if (!serious.length) return;
-  const [workspace] = await sql`select alert_email from workspaces where id = ${scan.workspaceId}`;
-  if (!workspace?.alert_email) return;
-  const lines = serious.map((item) => `- ${SEVERITY_LABEL[item.severity as keyof typeof SEVERITY_LABEL] ?? item.severity}: ${item.title}${item.reopened ? " (came back)" : ""}`); // severity is checked by the database
-  await sendMessage({
-    to: workspace.alert_email,
-    subject: `ScanLantern found ${serious.length} serious problem${serious.length === 1 ? "" : "s"} on ${scan.host}`,
-    heading: `${serious.length} serious problem${serious.length === 1 ? "" : "s"} on ${scan.host}`,
-    lines: [`Our latest scan of ${scan.host} found:`, ...lines, "Each one comes with plain steps to fix it."],
-    action: { label: "See how to fix them", url: appUrl(`/app/findings?target=${scan.targetId}`) },
-    footnote: "You get this email because it's the alert address in your ScanLantern settings.",
-  });
+  const items = await findingItems(fresh.map((item) => item.id), "open", new Set(fresh.filter((item) => item.reopened).map((item) => item.id)));
+  if (items.length) await notify(scan.workspaceId, await targetEvent("finding.new", scan.targetId, items, `/app/findings?target=${scan.targetId}`));
 }
 
+/** Alerts channels about findings a scan no longer sees. */
+export async function alertFixed(scan: ScanRef, ids: readonly string[]): Promise<void> {
+  const items = await findingItems(ids, "fixed");
+  if (items.length) await notify(scan.workspaceId, await targetEvent("finding.fixed", scan.targetId, items, `/app/findings?target=${scan.targetId}&status=fixed`));
+}
+
+/** Closes a scan. A failed scan alerts the channels that want to know. */
 export async function finish(scanId: string, status: "done" | "failed", error: string | null): Promise<void> {
-  await sql`update scans set status = ${status}, error = ${error}, finished_at = now() where id = ${scanId}`;
+  const [row] = await sql`update scans set status = ${status}, error = ${error}, finished_at = now() where id = ${scanId} returning workspace_id, target_id`;
+  if (status === "failed" && row) await alertFailed(String(row.workspace_id), String(row.target_id), scanId, error);
+}
+
+export async function alertFailed(workspaceId: string, targetId: string, scanId: string, error: string | null): Promise<void> {
+  await notify(workspaceId, await targetEvent("scan.failed", targetId, [], `/app/scans/${scanId}`, error));
 }
 
 /** Saves what a scan found, marks what's gone as fixed, sends alerts, and closes the scan. Returns how many were fixed. */
@@ -106,6 +122,7 @@ export async function saveResults(scan: ScanRef, steps: readonly ScanStep[], fin
   const fixed = await autoFix(scan, steps);
   await applyRules(scan.workspaceId);
   await alert(scan, saved);
+  await alertFixed(scan, fixed);
   await finish(scan.id, error ? "failed" : "done", error);
-  return fixed;
+  return fixed.length;
 }

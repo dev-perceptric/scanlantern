@@ -152,9 +152,12 @@ export default async function SettingsPage({ searchParams }: { readonly searchPa
             <Field label="Name">
               <input name="name" defaultValue={workspace.name} required className={inputClass} />
             </Field>
-            <Field label="Send alerts to" hint="We email this address when a scan finds a new high or critical problem.">
-              <input name="alertEmail" type="email" defaultValue={workspace.alertEmail ?? ""} className={inputClass} />
-            </Field>
+            <p className="text-sm text-fg-2">
+              Alerts now live on their own page, where you can send them to email, Slack, Teams or a webhook.{" "}
+              <a href="/app/alerts" className="sl-link">
+                Set up alerts
+              </a>
+            </p>
             <button type="submit" className={buttonClass("primary")}>
               <Save aria-hidden="true" />
               Save

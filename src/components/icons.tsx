@@ -103,6 +103,7 @@ export const NAV_GROUPS: readonly { readonly heading: string; readonly items: re
       { href: "/app/findings", label: "Findings", icon: ListChecks },
       { href: "/app/report", label: "Live report", icon: FileText },
       { href: "/app/reports", label: "Reports", icon: Send },
+      { href: "/app/alerts", label: "Alerts", icon: BellRing },
       { href: "/app/rules", label: "Risk rules", icon: Scale },
     ],
   },
