@@ -42,6 +42,10 @@ export interface Plan {
   readonly clients: number;
   /** Whether the public API can be used. */
   readonly api: boolean;
+  /** How many files can be scanned each calendar month (UTC), in the app and by API together. */
+  readonly fileScans: number;
+  /** The largest file a scan takes, in MB. */
+  readonly fileMb: number;
 }
 
 const FREE_TARGETS = 1;
@@ -66,15 +70,21 @@ const STARTER_SEATS = 3;
 const PRO_SEATS = 10;
 const MSP_SEATS = 50;
 const MSP_CLIENTS = 100;
+const FREE_FILE_SCANS = 100;
+const STARTER_FILE_SCANS = 5_000;
+const PRO_FILE_SCANS = 25_000;
+const MSP_FILE_SCANS = 100_000;
+const FREE_FILE_MB = 10;
+const PAID_FILE_MB = 100;
 const EMAIL_ONLY: readonly ChannelKind[] = ["email"];
 const CHAT_KINDS: readonly ChannelKind[] = ["email", "slack", "teams"];
 const ALL_KINDS: readonly ChannelKind[] = ["email", "slack", "teams", "webhook"];
 
 export const PLANS: Readonly<Record<PlanId, Plan>> = {
-  free: { name: "Free", priceMonthly: 0, maxTargets: FREE_TARGETS, schedules: ["off", "once", "monthly", "quarterly"], ports: "top", attack: false, login: false, openvas: false, agents: 0, nessus: false, reportSchedules: 0, whiteLabel: false, alertKinds: EMAIL_ONLY, alertChannels: FREE_CHANNELS, seats: FREE_SEATS, clients: 0, api: false },
-  starter: { name: "Starter", priceMonthly: STARTER_PRICE, maxTargets: STARTER_TARGETS, schedules: ["off", "once", "weekly", "monthly", "quarterly"], ports: "full", attack: true, login: true, openvas: true, agents: STARTER_AGENTS, nessus: true, reportSchedules: STARTER_REPORTS, whiteLabel: false, alertKinds: CHAT_KINDS, alertChannels: STARTER_CHANNELS, seats: STARTER_SEATS, clients: 0, api: true },
-  pro: { name: "Pro", priceMonthly: PRO_PRICE, maxTargets: PRO_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true, agents: PRO_AGENTS, nessus: true, reportSchedules: PRO_REPORTS, whiteLabel: false, alertKinds: ALL_KINDS, alertChannels: PRO_CHANNELS, seats: PRO_SEATS, clients: 0, api: true },
-  msp: { name: "MSP", priceMonthly: MSP_PRICE, maxTargets: MSP_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true, agents: MSP_AGENTS, nessus: true, reportSchedules: MSP_REPORTS, whiteLabel: true, alertKinds: ALL_KINDS, alertChannels: MSP_CHANNELS, seats: MSP_SEATS, clients: MSP_CLIENTS, api: true },
+  free: { name: "Free", priceMonthly: 0, maxTargets: FREE_TARGETS, schedules: ["off", "once", "monthly", "quarterly"], ports: "top", attack: false, login: false, openvas: false, agents: 0, nessus: false, reportSchedules: 0, whiteLabel: false, alertKinds: EMAIL_ONLY, alertChannels: FREE_CHANNELS, seats: FREE_SEATS, clients: 0, api: false, fileScans: FREE_FILE_SCANS, fileMb: FREE_FILE_MB },
+  starter: { name: "Starter", priceMonthly: STARTER_PRICE, maxTargets: STARTER_TARGETS, schedules: ["off", "once", "weekly", "monthly", "quarterly"], ports: "full", attack: true, login: true, openvas: true, agents: STARTER_AGENTS, nessus: true, reportSchedules: STARTER_REPORTS, whiteLabel: false, alertKinds: CHAT_KINDS, alertChannels: STARTER_CHANNELS, seats: STARTER_SEATS, clients: 0, api: true, fileScans: STARTER_FILE_SCANS, fileMb: PAID_FILE_MB },
+  pro: { name: "Pro", priceMonthly: PRO_PRICE, maxTargets: PRO_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true, agents: PRO_AGENTS, nessus: true, reportSchedules: PRO_REPORTS, whiteLabel: false, alertKinds: ALL_KINDS, alertChannels: PRO_CHANNELS, seats: PRO_SEATS, clients: 0, api: true, fileScans: PRO_FILE_SCANS, fileMb: PAID_FILE_MB },
+  msp: { name: "MSP", priceMonthly: MSP_PRICE, maxTargets: MSP_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true, agents: MSP_AGENTS, nessus: true, reportSchedules: MSP_REPORTS, whiteLabel: true, alertKinds: ALL_KINDS, alertChannels: MSP_CHANNELS, seats: MSP_SEATS, clients: MSP_CLIENTS, api: true, fileScans: MSP_FILE_SCANS, fileMb: PAID_FILE_MB },
 };
 
 export const planFor = (id: string): Plan => PLANS[(PLAN_IDS as readonly string[]).includes(id) ? (id as PlanId) : "free"]; // guarded by the includes check

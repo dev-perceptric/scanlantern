@@ -60,6 +60,31 @@ services:
       resources:
         limits: { cpus: "4", memory: 4g }
 
+  # ---------- File scanning ----------
+  # clamd keeps its virus list fresh with freshclam, which runs inside the same image. Only filescan can reach it.
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - ./docker/clamd.conf:/etc/clamav/clamd.conf:ro
+      - clamav-db:/var/lib/clamav
+    networks: [files]
+    healthcheck: { test: ["CMD", "clamdcheck.sh"], interval: 60s, timeout: 30s, retries: 3, start_period: 300s }
+    deploy: { resources: { limits: { memory: 4g } } }
+
+  # Scans files for the web app: ClamAV, YARA rules, Office and PDF checks, and the adult image model. No public port.
+  filescan:
+    build: { context: filescan }
+    image: scanlantern-filescan
+    restart: unless-stopped
+    environment:
+      CLAMD_HOST: clamav
+    volumes:
+      - filescan-rules:/rules
+    networks: [default, files]
+    depends_on: [clamav]
+    deploy: { resources: { limits: { cpus: "4", memory: 2g } } }
+
   # ---------- OpenVAS (Greenbone Community Edition) ----------
   # On only with COMPOSE_PROFILES=openvas in .env. Based on Greenbone's community compose file, without the web UI
   # or the SCAP and CERT data. Memory caps add up to about 6 GB; gvmd needs 2.5 GB while it imports new tests. The worker talks to gvmd through its socket.
@@ -235,9 +260,12 @@ services:
 
 networks:
   gvm:
+  files:
 
 volumes:
   db-data:
+  clamav-db:
+  filescan-rules:
   gpg_data_vol:
   data_objects_vol:
   gvmd_data_vol:

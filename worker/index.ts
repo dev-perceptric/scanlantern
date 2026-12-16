@@ -6,6 +6,7 @@ import { checkHeaders } from "../src/lib/checks/headers";
 import { alert, alertFailed, alertFixed, autoFix, finish, saveFindings } from "../src/lib/results";
 import { notify, targetEvent } from "../src/lib/alerts";
 import { alertTick } from "./alerts";
+import { badHashTick, fileCallbackTick, fileHousekeeping } from "./files";
 import { applyRules } from "../src/lib/risk";
 import { SEVERITY_LABEL, type FindingInput, type Scanner } from "../src/lib/findings";
 import { resolvePublic, rootDomain } from "../src/lib/net";
@@ -386,8 +387,17 @@ async function alertLane(): Promise<void> {
   setTimeout(() => void alertLane(), worked ? 0 : ALERT_POLL_MS);
 }
 
+/** Posts file scan results to callback URLs. */
+async function fileLane(): Promise<void> {
+  const worked = await fileCallbackTick().catch((error: unknown) => {
+    log(`file lane error: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  });
+  setTimeout(() => void fileLane(), worked ? 0 : ALERT_POLL_MS);
+}
+
 async function housekeeping(): Promise<void> {
-  await Promise.all([queueScheduled(), failStale()]).catch((error: unknown) => log(`housekeeping error: ${error instanceof Error ? error.message : String(error)}`));
+  await Promise.all([queueScheduled(), failStale(), fileHousekeeping(), badHashTick()]).catch((error: unknown) => log(`housekeeping error: ${error instanceof Error ? error.message : String(error)}`));
   setTimeout(() => void housekeeping(), IDLE_POLL_MS);
 }
 
@@ -398,4 +408,5 @@ void nessusLane();
 void cveLane();
 void reportLane();
 void alertLane();
+void fileLane();
 Array.from({ length: CONCURRENCY }, (_, index) => void lane(index));

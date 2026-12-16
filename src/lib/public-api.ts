@@ -31,6 +31,8 @@ const STATUS_FORBIDDEN = 403;
 const STATUS_NOT_FOUND = 404;
 const STATUS_CONFLICT = 409;
 const STATUS_TOO_MANY = 429;
+const STATUS_TOO_LARGE = 413;
+const STATUS_UNAVAILABLE = 503;
 export const HTTP = {
   ok: STATUS_OK,
   created: STATUS_CREATED,
@@ -41,6 +43,8 @@ export const HTTP = {
   notFound: STATUS_NOT_FOUND,
   conflict: STATUS_CONFLICT,
   tooMany: STATUS_TOO_MANY,
+  tooLarge: STATUS_TOO_LARGE,
+  unavailable: STATUS_UNAVAILABLE,
 } as const;
 
 // ---------- Keys ----------

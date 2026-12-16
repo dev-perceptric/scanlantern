@@ -8,6 +8,7 @@ import {
   Building2,
   Users,
   Braces,
+  FileScan,
   Calendar,
   CalendarClock,
   CircleAlert,
@@ -122,6 +123,7 @@ export const NAV_GROUPS: readonly { readonly heading: string; readonly items: re
     items: [
       { href: "/app/scans", label: "Scans", icon: Radar },
       { href: "/app/schedules", label: "Schedules", icon: Calendar },
+      { href: "/app/files", label: "File scan", icon: FileScan },
     ],
   },
   {
@@ -154,5 +156,6 @@ export const PAGE_ICON = {
   team: Users,
   clients: Building2,
   api: Braces,
+  files: FileScan,
   activity: Activity,
 } as const satisfies Readonly<Record<string, LucideIcon>>;

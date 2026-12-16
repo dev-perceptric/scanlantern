@@ -1,0 +1,6 @@
+yara-python==4.5.4
+oletools==0.60.2
+python-magic==0.4.27
+pillow==11.3.0
+onnxruntime==1.22.1
+numpy==2.2.6

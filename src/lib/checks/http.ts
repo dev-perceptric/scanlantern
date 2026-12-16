@@ -15,6 +15,10 @@ export interface SafeResponse {
   readonly status: number;
   readonly headers: http.IncomingHttpHeaders;
   readonly body: string;
+  /** The raw body, for files. */
+  readonly bytes: Buffer<ArrayBuffer>;
+  /** True when the body was longer than maxBytes and was cut off. */
+  readonly truncated: boolean;
   readonly redirects: readonly string[];
   readonly tlsAuthorized?: boolean;
   readonly tlsError?: string;
@@ -51,13 +55,16 @@ async function once(url: URL, timeoutMs: number, maxBytes: number): Promise<Omit
           if (size <= maxBytes) chunks.push(chunk);
           else res.destroy();
         });
+        const bytes = (): Buffer<ArrayBuffer> => Buffer.concat(chunks);
         const socket = res.socket as import("node:tls").TLSSocket; // only read when isHttps, where it is a TLSSocket
         const finish = (): void =>
           resolve({
             url: url.toString(),
             status: res.statusCode ?? 0,
             headers: res.headers,
-            body: Buffer.concat(chunks).toString("utf8"),
+            body: bytes().toString("utf8"),
+            bytes: bytes(),
+            truncated: size > maxBytes,
             tlsAuthorized: isHttps ? socket.authorized : undefined,
             tlsError: isHttps && !socket.authorized ? String(socket.authorizationError ?? "") : undefined,
           });

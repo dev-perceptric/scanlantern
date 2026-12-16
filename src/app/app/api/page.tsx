@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { BookOpen, KeyRound, Trash2 } from "lucide-react";
+import { BookOpen, FileScan, KeyRound, RefreshCw, Trash2 } from "lucide-react";
 import { PAGE_ICON } from "@/components/icons";
 import { ApiKeyForm } from "@/components/app/ApiKeyForm";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
@@ -11,11 +11,15 @@ import { appUrl } from "@/lib/email";
 import { planFor } from "@/lib/plans";
 import { DEFAULT_STEPS } from "@/lib/scans";
 import { API_ACCESS_LABEL, DEFAULT_PAGE, MAX_PAGE, REQUESTS_PER_MINUTE, listKeys } from "@/lib/public-api";
-import { revokeApiKey } from "../api-actions";
+import { callbackSecret } from "@/lib/file-scans";
+import { revokeApiKey, rotateCallbackSecretAction } from "../api-actions";
 
 export const metadata: Metadata = { title: "API" };
 
-const OK_TEXT: Readonly<Record<string, string>> = { revoked: "Key revoked. Requests with it now get a 401." };
+const OK_TEXT: Readonly<Record<string, string>> = {
+  revoked: "Key revoked. Requests with it now get a 401.",
+  secret: "New signing secret made. Update the code that checks callbacks.",
+};
 
 interface Endpoint {
   readonly method: "GET" | "POST";
@@ -37,9 +41,79 @@ const ENDPOINTS: readonly Endpoint[] = [
   { method: "GET", path: "/findings/{id}", what: "One problem with its fix steps, evidence, CVEs and scores." },
 ];
 
+const FILE_ENDPOINTS: readonly Endpoint[] = [
+  { method: "POST", path: "/files", what: "Scan a file and wait for the result. Send multipart/form-data with the file in \"file\". Optional fields: \"callback\" (an https URL) and \"metadata\" (a JSON object of up to 10 strings you get back)." },
+  { method: "POST", path: "/files/async", what: "Same as POST /files, but answers 202 at once and scans in the background. Poll GET /files/{id} or use a callback." },
+  { method: "POST", path: "/files/fetch", what: "Download a file from a public URL and scan it in the background. Body: { \"url\": \"https://…\", \"callback\": \"https://…\" }. Answers 202." },
+  { method: "GET", path: "/files/{id}", what: "One file scan: status, verdict (clean, risky or malicious), findings and hashes." },
+  { method: "GET", path: "/files", what: "Recent file scans. Filter with ?verdict=. Paging: limit and offset." },
+];
+
 const METHOD_CHIP: Readonly<Record<Endpoint["method"], string>> = { GET: "sl-chip sl-chip--ok", POST: "sl-chip sl-chip--lamp" };
 
 const codeBlock = "overflow-x-auto rounded-lg bg-bg-6 p-4 font-mono text-xs leading-relaxed text-fg-2";
+
+function EndpointList({ endpoints }: { readonly endpoints: readonly Endpoint[] }): ReactNode {
+  return (
+    <ul className={rowsClass}>
+      {endpoints.map((endpoint) => (
+        <li key={`${endpoint.method} ${endpoint.path}`} className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-baseline sm:gap-4">
+          <span className={`${METHOD_CHIP[endpoint.method]} w-14 justify-center`}>{endpoint.method}</span>
+          <code className="font-mono text-fg-1 sm:w-56 sm:shrink-0">{endpoint.path}</code>
+          <span className="text-fg-3">{endpoint.what}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function FileDocs({ base, secret, manage }: { readonly base: string; readonly secret: string | null; readonly manage: boolean }): ReactNode {
+  const example = `# Scan a file and wait for the answer
+curl -H "Authorization: Bearer $SCANLANTERN_KEY" -F "file=@invoice.pdf" ${base}/files
+
+# Scan in the background and get the result posted to you
+curl -H "Authorization: Bearer $SCANLANTERN_KEY" -F "file=@upload.zip" \\
+  -F "callback=https://example.com/hooks/scanlantern" -F 'metadata={"user":"42"}' ${base}/files/async`;
+  const reply = `{ "data": { "id": "…", "status": "done", "verdict": "malicious",
+    "findings": [ { "code": "virus.Eicar-Test-Signature", "engine": "clamav", "level": "malicious",
+                    "name": "Eicar-Test-Signature", "detail": "Matched a ClamAV signature." } ],
+    "file": { "name": "invoice.pdf", "size": 68, "mime": "text/plain", "sha256": "…", "sha1": "…", "md5": "…" },
+    "metadata": {}, "callback": null, "created_at": "…", "finished_at": "…" } }`;
+  return (
+    <section id="files" className="mb-12">
+      <SectionTitle icon={FileScan}>File scanning</SectionTitle>
+      <div className={`space-y-5 p-5 text-sm text-fg-2 ${panelClass}`}>
+        <p>
+          Check files your users upload, or files you download, for viruses and risky content. Each file goes through ClamAV, YARA malware rules, checks for hidden programs, Office macros and PDF scripts, and an adult image model. We throw the file away after the scan and keep only the result for 90 days.
+        </p>
+        <EndpointList endpoints={FILE_ENDPOINTS} />
+        <pre className={codeBlock}>{example}</pre>
+        <pre className={codeBlock}>{reply}</pre>
+        <p>
+          A <code className="font-mono">verdict</code> of <code className="font-mono">malicious</code> means a virus, a known bad file or a strong malware rule matched. <code className="font-mono">risky</code> means something needs a careful look, like a macro that runs on open, a PDF with scripts or an adult image. Findings with level <code className="font-mono">info</code> don&apos;t change the verdict.
+        </p>
+        <p>
+          Callbacks are a POST with <code className="font-mono">{"{ \"type\": \"file.scanned\", \"data\": { … } }"}</code>. Check the <code className="font-mono">X-ScanLantern-Signature</code> header: it reads <code className="font-mono">t=TIMESTAMP,v1=HMAC</code>, where HMAC is the hex HMAC-SHA256 of <code className="font-mono">TIMESTAMP.BODY</code> made with your signing secret. Failed callbacks retry for about an hour.
+        </p>
+        {secret ? (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <details className="min-w-0 flex-1">
+              <summary className="cursor-pointer font-semibold text-fg-1">Show the signing secret</summary>
+              <code className="mt-2 block break-all font-mono text-fg-1">{secret}</code>
+            </details>
+            {manage ? (
+              <form action={rotateCallbackSecretAction}>
+                <button type="submit" className={buttonClass("ghost")}><RefreshCw aria-hidden="true" />Make a new secret</button>
+              </form>
+            ) : null}
+          </div>
+        ) : (
+          <p className="text-fg-4">Only owners and admins can see the signing secret.</p>
+        )}
+      </div>
+    </section>
+  );
+}
 
 function Docs({ base }: { readonly base: string }): ReactNode {
   const example = `# Check the key
@@ -68,15 +142,7 @@ curl -H "Authorization: Bearer $SCANLANTERN_KEY" "${base}/findings?status=open&s
           Each key can make {REQUESTS_PER_MINUTE} requests a minute. Lists return {DEFAULT_PAGE} items by default and up to {MAX_PAGE} with ?limit=. For changes pushed to you as they happen, add a
           webhook on the <Link href="/app/alerts" className="sl-link">Alerts</Link> page.
         </p>
-        <ul className={rowsClass}>
-          {ENDPOINTS.map((endpoint) => (
-            <li key={`${endpoint.method} ${endpoint.path}`} className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-baseline sm:gap-4">
-              <span className={`${METHOD_CHIP[endpoint.method]} w-14 justify-center`}>{endpoint.method}</span>
-              <code className="font-mono text-fg-1 sm:w-56 sm:shrink-0">{endpoint.path}</code>
-              <span className="text-fg-3">{endpoint.what}</span>
-            </li>
-          ))}
-        </ul>
+        <EndpointList endpoints={ENDPOINTS} />
         <p>
           Scan names for <code className="font-mono">checks</code>: {DEFAULT_STEPS.map((step) => <code key={step} className="mr-1.5 font-mono text-fg-1">{step}</code>)}
         </p>
@@ -93,10 +159,11 @@ export default async function ApiPage({ searchParams }: { readonly searchParams:
   const plan = planFor(workspace.plan);
   const manage = canManage(workspace);
   const keys = await listKeys(workspace.id);
+  const secret = manage && plan.api ? await callbackSecret(workspace.id) : null;
   return (
     <>
       <PageTitle title="API" icon={PAGE_ICON.api}>
-        Connect ScanLantern to your own tools: add targets, start scans and pull problems into a ticket system, a SIEM or a client portal.
+        Connect ScanLantern to your own tools: add targets, start scans, scan files and pull problems into a ticket system, a SIEM or a client portal.
         {workspace.parentId ? " Keys made here only reach this client workspace." : ""}
       </PageTitle>
       <Flash error={param(raw.error)} ok={OK_TEXT[param(raw.ok) ?? ""]} />
@@ -139,6 +206,7 @@ export default async function ApiPage({ searchParams }: { readonly searchParams:
         {manage ? null : <p className="mt-4 text-sm text-fg-4">Only owners and admins can make or revoke keys.</p>}
       </section>
       <Docs base={appUrl("/api/v1")} />
+      <FileDocs base={appUrl("/api/v1")} secret={secret} manage={manage} />
     </>
   );
 }

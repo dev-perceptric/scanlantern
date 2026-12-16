@@ -7,6 +7,7 @@ import { sql } from "@/lib/db";
 import { planFor } from "@/lib/plans";
 import { MAX_KEYS, createKey, isApiAccess } from "@/lib/public-api";
 import { looksLikeId } from "@/lib/queries";
+import { rotateCallbackSecret } from "@/lib/file-scans";
 
 const PAGE = "/app/api";
 const MAX_NAME = 80;
@@ -43,4 +44,14 @@ export async function revokeApiKey(form: FormData): Promise<void> {
   if (row) await audit(workspace.id, user.id, "api.key_revoke", { name: String(row.name) });
   revalidatePath(PAGE);
   redirect(`${PAGE}?ok=revoked`);
+}
+
+/** Makes a new callback signing secret. The old one stops working at once. */
+export async function rotateCallbackSecretAction(): Promise<void> {
+  const { user, workspace } = await requireWorkspace();
+  if (!canManage(workspace)) redirect(`${PAGE}?${new URLSearchParams({ error: "Only owners and admins can change the signing secret." }).toString()}`);
+  await rotateCallbackSecret(workspace.id);
+  await audit(workspace.id, user.id, "api.callback_secret_rotate");
+  revalidatePath(PAGE);
+  redirect(`${PAGE}?ok=secret#files`);
 }

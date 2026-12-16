@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { ArrowUpRight, BellRing, Building2, CalendarClock, Check, CircleAlert, CircleCheck, Cpu, CreditCard, Minus, Network, Palette, Receipt, Send, Server, Sparkles, Swords, Target, Upload, Users, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BellRing, Braces, FileScan, Building2, CalendarClock, Check, CircleAlert, CircleCheck, Cpu, CreditCard, Minus, Network, Palette, Receipt, Send, Server, Sparkles, Swords, Target, Upload, Users, type LucideIcon } from "lucide-react";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { PAGE_ICON } from "@/components/icons";
 import { IconTile, Notice, SectionTitle, buttonClass, panelClass } from "@/components/ui";
@@ -143,6 +143,12 @@ function PlanCard(props: { readonly id: PlanId; readonly current: PlanId; readon
         </Row>
         <Row icon={BellRing} label="Alerts to">
           {alertReach(plan.alertKinds)}
+        </Row>
+        <Row icon={FileScan} label="File scans a month">
+          {plan.fileScans.toLocaleString("en-US")}, up to {plan.fileMb} MB each
+        </Row>
+        <Row icon={Braces} label="API">
+          <Yes on={plan.api} />
         </Row>
         <Row icon={Send} label="Emailed reports">
           {plan.reportSchedules ? plan.reportSchedules : <Yes on={false} />}
