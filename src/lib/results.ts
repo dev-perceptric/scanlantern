@@ -1,7 +1,8 @@
 // Saving a finished scan: findings, fixes, alerts and the final status. Used by the worker and by the agent API.
 import { sql } from "./db";
-import { appUrl, sendEmail } from "./email";
+import { appUrl, sendMessage } from "./email";
 import { SEVERITY_LABEL, type FindingInput } from "./findings";
+import { PORT_DEPTH_LABEL } from "./plans";
 import type { ScanStep } from "./scans";
 
 const ALERT_SEVERITIES: ReadonlySet<string> = new Set(["critical", "high"]);
@@ -45,14 +46,24 @@ export async function saveFindings(scan: ScanRef, findings: readonly FindingInpu
   );
 }
 
-/** Open findings this scan looked for but didn't see again are marked fixed. Only checks that finished count. */
+/** True when this scan's port step only checked the top ports, so it can't tell whether a port outside them closed. */
+const narrowPortScan = (steps: readonly ScanStep[]): boolean => steps.some((step) => step.scanner === "ports" && step.status === "done" && step.note !== PORT_DEPTH_LABEL.full);
+
+/**
+ * Open findings this scan looked for but didn't see again are marked fixed. Only checks that finished count.
+ * After a move to a plan with a smaller port scan, ports last seen by a full port scan stay open: the smaller scan never looked at them.
+ */
 export async function autoFix(scan: ScanRef, steps: readonly ScanStep[]): Promise<number> {
   const finished = steps.filter((step) => step.status === "done").map((step) => step.scanner);
   if (!finished.length) return 0;
+  const fullPorts = sql.json([{ scanner: "ports", note: PORT_DEPTH_LABEL.full }]);
+  const narrow = narrowPortScan(steps);
   const fixed = await sql`
     update findings set status = 'fixed', fixed_at = now()
     where target_id = ${scan.targetId} and status = 'open' and scanner in ${sql(finished)}
       and last_seen_scan_id is distinct from ${scan.id}
+      and not (${narrow} and scanner = 'ports'
+               and exists (select 1 from scans s where s.id = findings.last_seen_scan_id and s.steps @> ${fullPorts}))
     returning id`;
   await Promise.all(fixed.map((row) => sql`insert into finding_events (finding_id, kind, from_status, to_status) values (${row.id}, 'auto_fixed', 'open', 'fixed')`));
   return fixed.length;
@@ -64,10 +75,13 @@ export async function alert(scan: ScanRef, saved: readonly Saved[]): Promise<voi
   const [workspace] = await sql`select alert_email from workspaces where id = ${scan.workspaceId}`;
   if (!workspace?.alert_email) return;
   const lines = serious.map((item) => `- ${SEVERITY_LABEL[item.severity as keyof typeof SEVERITY_LABEL] ?? item.severity}: ${item.title}${item.reopened ? " (came back)" : ""}`); // severity is checked by the database
-  await sendEmail({
+  await sendMessage({
     to: workspace.alert_email,
     subject: `ScanLantern found ${serious.length} serious problem${serious.length === 1 ? "" : "s"} on ${scan.host}`,
-    text: [`Our latest scan of ${scan.host} found:`, "", ...lines, "", `See how to fix them: ${appUrl(`/app/findings?target=${scan.targetId}`)}`].join("\n"),
+    heading: `${serious.length} serious problem${serious.length === 1 ? "" : "s"} on ${scan.host}`,
+    lines: [`Our latest scan of ${scan.host} found:`, ...lines, "Each one comes with plain steps to fix it."],
+    action: { label: "See how to fix them", url: appUrl(`/app/findings?target=${scan.targetId}`) },
+    footnote: "You get this email because it's the alert address in your ScanLantern settings.",
   });
 }
 

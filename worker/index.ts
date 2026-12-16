@@ -3,7 +3,7 @@ import { API_KIND_LABEL } from "../src/lib/api";
 import { sql } from "../src/lib/db";
 import { checkEmail } from "../src/lib/checks/email";
 import { checkHeaders } from "../src/lib/checks/headers";
-import { appUrl, sendEmail } from "../src/lib/email";
+import { appUrl, sendMessage } from "../src/lib/email";
 import { alert, autoFix, finish, saveFindings } from "../src/lib/results";
 import { SEVERITY_LABEL, type FindingInput, type Scanner } from "../src/lib/findings";
 import { resolvePublic, rootDomain } from "../src/lib/net";
@@ -164,18 +164,18 @@ async function alertSubdomains(scan: ClaimedScan, fresh: readonly Subdomain[], f
   if (!workspace?.alert_email) return;
   const lines = live.slice(0, MAX_ALERT_NAMES).map((item) => `- ${item.host} (${item.addresses[0]})`);
   const more = live.length > MAX_ALERT_NAMES ? [`- and ${live.length - MAX_ALERT_NAMES} more`] : [];
-  await sendEmail({
+  await sendMessage({
     to: workspace.alert_email,
     subject: `${live.length} new subdomain${live.length === 1 ? "" : "s"} found under ${scan.host}`,
-    text: [
+    heading: `New subdomains under ${scan.host}`,
+    lines: [
       `These names under ${scan.host} showed up for the first time and point to a live address:`,
-      "",
       ...lines,
       ...more,
-      "",
       "If you don't know one of them, find out who set it up. Add the ones you own as targets to scan them.",
-      appUrl(`/app/targets/${scan.targetId}#subdomains`),
-    ].join("\n"),
+    ],
+    action: { label: "See the subdomains", url: appUrl(`/app/targets/${scan.targetId}#subdomains`) },
+    footnote: "You get this email because it's the alert address in your ScanLantern settings.",
   });
 }
 

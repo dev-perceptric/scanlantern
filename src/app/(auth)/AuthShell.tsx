@@ -8,12 +8,14 @@ export function AuthShell({
   title,
   icon,
   error,
+  ok,
   children,
   footer,
 }: {
   readonly title: string;
   readonly icon?: LucideIcon;
   readonly error?: string;
+  readonly ok?: string;
   readonly children: ReactNode;
   readonly footer?: ReactNode;
 }): ReactNode {
@@ -36,6 +38,11 @@ export function AuthShell({
         {error ? (
           <div className="mt-6">
             <Notice kind="error">{error}</Notice>
+          </div>
+        ) : null}
+        {ok && !error ? (
+          <div className="mt-6">
+            <Notice kind="ok">{ok}</Notice>
           </div>
         ) : null}
         <div className="mt-8">{children}</div>

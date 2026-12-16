@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
-import { Building2, CreditCard, KeyRound, Mail, Save, ShieldCheck, ShieldOff, Smartphone } from "lucide-react";
+import { Building2, CreditCard, KeyRound, Save, ShieldCheck, ShieldOff, Smartphone, Sparkles } from "lucide-react";
 import { PAGE_ICON } from "@/components/icons";
-import { Field, IconTile, SectionTitle, buttonClass, inputClass, panelClass } from "@/components/ui";
+import { ButtonLink, Field, IconTile, SectionTitle, buttonClass, inputClass, panelClass } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { planFor } from "@/lib/plans";
@@ -97,9 +97,11 @@ export default async function SettingsPage({ searchParams }: { readonly searchPa
           <p className="text-fg-2">
             You're on the {plan.name} plan: up to {plan.maxTargets} target{plan.maxTargets === 1 ? "" : "s"}.
           </p>
-          <p className="mt-3 flex items-center gap-2 text-sm text-fg-4">
-            <Mail size={15} aria-hidden="true" />
-            Paid plans are coming soon. Email hello@scanlantern.com to upgrade now.</p>
+          <div className="mt-4">
+            <ButtonLink href="/app/billing" kind="shade" icon={Sparkles}>
+              Change plan
+            </ButtonLink>
+          </div>
         </section>
         <section className={`p-6 sm:p-8 ${panelClass}`}>
           <SectionTitle icon={ShieldCheck}>Two-step login</SectionTitle>

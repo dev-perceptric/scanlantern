@@ -15,6 +15,7 @@ export default async function LogInPage({ searchParams }: { readonly searchParam
       title="Log in"
       icon={LogIn}
       error={param(query.error)}
+      ok={param(query.ok) === "reset" ? "Password changed. Log in with your new password." : undefined}
       footer={
         <>
           New here?{" "}
@@ -31,6 +32,11 @@ export default async function LogInPage({ searchParams }: { readonly searchParam
         <Field label="Password">
           <input name="password" type="password" autoComplete="current-password" required className={inputClass} />
         </Field>
+        <p className="-mt-2 text-right text-sm">
+          <Link href="/forgot" className="sl-link">
+            Forgot your password?
+          </Link>
+        </p>
         <button type="submit" className={`${buttonClass("primary")} w-full`}>
           <LogIn aria-hidden="true" />
           Log in

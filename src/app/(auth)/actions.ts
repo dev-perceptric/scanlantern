@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { sql } from "@/lib/db";
 import { audit, clientIp, completeTwoFactor, endSession, getSession, hashPassword, rateLimit, startSession, verifyPassword } from "@/lib/auth";
+import { randomToken, sha256 } from "@/lib/crypto";
+import { appUrl, sendMessage } from "@/lib/email";
 import { codeMatches } from "@/lib/totp";
 
 const MIN_PASSWORD = 10;
@@ -14,6 +16,8 @@ const SIGNUPS_PER_IP = 5;
 const CODE_TRIES = 6;
 const WINDOW_SECONDS = 900;
 const HOUR_SECONDS = 3600;
+const RESETS_PER_HOUR = 5;
+const RESET_MINUTES = 60;
 
 const SignUp = z.object({
   email: z.email().max(MAX_TEXT),
@@ -48,6 +52,19 @@ export async function signUp(form: FormData): Promise<void> {
     return String(user.id);
   });
   await audit(null, userId, "user.signup");
+  await sendMessage({
+    to: email,
+    subject: "Welcome to ScanLantern",
+    heading: "Welcome to ScanLantern",
+    lines: [
+      `Your workspace ${parsed.data.company} is ready. Here's how to get your first results:`,
+      "- Add a domain or server you run.",
+      "- Prove you own it with one DNS record or one small file.",
+      "- Run a scan. Each problem comes with plain steps to fix it.",
+    ],
+    action: { label: "Add your first target", url: appUrl("/app/targets/new") },
+    footnote: "You get this email because you made a ScanLantern account with this address.",
+  });
   await startSession(userId, false);
   redirect(afterLogin(parsed.data.domain));
 }
@@ -73,6 +90,55 @@ export async function checkTwoFactor(form: FormData): Promise<void> {
   if (!row?.totp_secret || !codeMatches(row.totp_secret, String(form.get("code") ?? ""))) back("/login/2fa", "That code didn't work. Check the time on your phone and try again.");
   await completeTwoFactor(session.user.id);
   redirect("/app");
+}
+
+const ResetRequest = z.object({ email: z.string().trim().max(MAX_TEXT) });
+const ResetForm = z.object({ token: z.string().min(1).max(MAX_TEXT), password: z.string().min(MIN_PASSWORD).max(MAX_PASSWORD) });
+
+/** Emails a one-hour reset link when the address has an account. The answer is the same either way, so nobody can test which emails have accounts. */
+export async function requestReset(form: FormData): Promise<void> {
+  const parsed = ResetRequest.safeParse(Object.fromEntries(form));
+  if (!parsed.success) back("/forgot", "Enter your email.");
+  const email = parsed.data.email.toLowerCase();
+  const allowed = (await rateLimit(`reset:${await clientIp()}`, RESETS_PER_HOUR, HOUR_SECONDS)) && (await rateLimit(`reset:${email}`, RESETS_PER_HOUR, HOUR_SECONDS));
+  if (!allowed) back("/forgot", "Too many reset emails. Wait an hour and try again.");
+  const [user] = await sql`select id from users where email = ${email}`;
+  if (user) {
+    const token = randomToken();
+    await sql`update password_resets set used_at = now() where user_id = ${user.id} and used_at is null`;
+    await sql`insert into password_resets (id, user_id, expires_at) values (${sha256(token)}, ${user.id}, now() + ${RESET_MINUTES} * interval '1 minute')`;
+    await sendMessage({
+      to: email,
+      subject: "Reset your ScanLantern password",
+      heading: "Reset your password",
+      lines: ["Someone asked to reset the password for your ScanLantern account. If it was you, pick a new one with the button below. The link works once, for one hour."],
+      action: { label: "Pick a new password", url: appUrl(`/reset?${new URLSearchParams({ token }).toString()}`) },
+      footnote: "If you didn't ask for this, ignore this email. Your password stays the same.",
+    });
+    await audit(null, String(user.id), "user.reset_requested");
+  }
+  redirect("/forgot?ok=sent");
+}
+
+/** Sets a new password from a reset link, then logs out every session so an old one can't stay in. */
+export async function resetPassword(form: FormData): Promise<void> {
+  const token = String(form.get("token") ?? "");
+  const parsed = ResetForm.safeParse(Object.fromEntries(form));
+  if (!parsed.success) back("/reset", `Use a password of at least ${MIN_PASSWORD} characters.`, { token });
+  const passwordHash = await hashPassword(parsed.data.password);
+  const userId = await sql.begin(async (tx) => {
+    const [reset] = await tx`
+      update password_resets set used_at = now()
+      where id = ${sha256(parsed.data.token)} and used_at is null and expires_at > now()
+      returning user_id`;
+    if (!reset) return undefined;
+    await tx`update users set password_hash = ${passwordHash} where id = ${reset.user_id}`;
+    await tx`delete from sessions where user_id = ${reset.user_id}`;
+    return String(reset.user_id);
+  });
+  if (!userId) back("/forgot", "That reset link has expired or was already used. Ask for a new one.");
+  await audit(null, userId, "user.reset_password");
+  redirect("/login?ok=reset");
 }
 
 export async function logOut(): Promise<void> {
