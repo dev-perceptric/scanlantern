@@ -40,6 +40,7 @@ export default async function TargetsPage(): Promise<ReactNode> {
                     <Link href={`/app/targets/${target.id}`} className="text-fg-1">
                       {target.host}
                     </Link>
+                    {target.agentId ? <span className="sl-chip ml-3">Network via {target.agentName}</span> : null}
                     {target.verifiedAt ? null : <span className="sl-chip sl-chip--lamp ml-3">Needs proof</span>}
                     {target.verifyLapsed ? <span className="sl-chip sl-chip--critical ml-3">Proof missing</span> : null}
                   </td>

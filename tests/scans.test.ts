@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_STEPS, STEP_NAMES, describeChecks, stepsFor, storedChecks, wantsAttack } from "../src/lib/scans";
+import { DEFAULT_STEPS, PICKABLE_STEPS, STEP_NAMES, describeChecks, stepsFor, storedChecks, wantsAttack } from "../src/lib/scans";
 import { PLANS } from "../src/lib/plans";
 import { zapPlan } from "../src/lib/zap";
 
@@ -28,10 +28,10 @@ test("the attack scan runs only when picked by name", () => {
 
 test("picks read as plain words", () => {
   assert.equal(describeChecks(null), "All scans");
-  assert.equal(describeChecks([...STEP_NAMES]), "All scans, plus Website attack scan (ZAP) and API scan (ZAP)");
+  assert.equal(describeChecks([...PICKABLE_STEPS]), "All scans, plus Website attack scan (ZAP) and API scan (ZAP)");
   assert.equal(describeChecks([...DEFAULT_STEPS, "attack"]), "All scans, plus Website attack scan (ZAP)");
   assert.equal(describeChecks(["email", "headers"]), "Email security and Website settings");
-  assert.equal(describeChecks(["email", "headers", "ssl"]), `3 of ${STEP_NAMES.length} scans`);
+  assert.equal(describeChecks(["email", "headers", "ssl"]), `3 of ${PICKABLE_STEPS.length} scans`);
 });
 
 test("the attack plan runs attack rules and turns passive rules off", () => {

@@ -1,3 +1,4 @@
+import { ONLINE_SECONDS } from "./agent";
 import { isApiKind, type ApiSetup } from "./api";
 import { decrypt, encrypt } from "./crypto";
 import { sql } from "./db";
@@ -26,6 +27,9 @@ export interface TargetRow {
   readonly grade: Grade;
   /** True when an API is set up for the API scan. */
   readonly hasApi: boolean;
+  /** Set when this target is a private network that an internal agent scans. */
+  readonly agentId: string | null;
+  readonly agentName: string | null;
 }
 
 export interface FindingRow {
@@ -96,6 +100,8 @@ function toTarget(row: Row): TargetRow {
     openSeverities,
     grade: gradeFor(openSeverities),
     hasApi: Boolean(row.has_api),
+    agentId: row.agent_id ? String(row.agent_id) : null,
+    agentName: row.agent_name ? String(row.agent_name) : null,
   };
 }
 
@@ -148,7 +154,8 @@ const TARGET_COLUMNS = sql`
   t.*,
   (select max(s.finished_at) from scans s where s.target_id = t.id and s.status = 'done') as last_scan_at,
   coalesce((select array_agg(f.severity) from findings f where f.target_id = t.id and f.status = 'open'), '{}') as open_severities,
-  exists (select 1 from target_apis a where a.target_id = t.id) as has_api`;
+  exists (select 1 from target_apis a where a.target_id = t.id) as has_api,
+  (select ag.name from agents ag where ag.id = t.agent_id) as agent_name`;
 
 export async function listTargets(workspaceId: string): Promise<readonly TargetRow[]> {
   const rows = await sql`select ${TARGET_COLUMNS} from targets t where t.workspace_id = ${workspaceId} order by t.host`;
@@ -353,7 +360,9 @@ export async function recentSubdomains(workspaceId: string, limit = DEFAULT_SUBD
 const UUID_LENGTH = 36;
 const UUID_PARTS = 5;
 /** Route ids come from the URL; anything that isn't shaped like a uuid would make Postgres throw. */
-export const looksLikeId = (value: string): boolean => value.length === UUID_LENGTH && value.split("-").length === UUID_PARTS;
+const UUID_CHARS = "0123456789abcdef-";
+export const looksLikeId = (value: string): boolean =>
+  value.length === UUID_LENGTH && value.split("-").length === UUID_PARTS && [...value.toLowerCase()].every((char) => UUID_CHARS.includes(char));
 
 export interface DashboardData {
   /** Severities of problems that were open at the start of the range, for the score change. */
@@ -404,4 +413,36 @@ export async function dashboardData(workspaceId: string, since: Date): Promise<D
     topIssues: top.map(toFinding),
     recentRisks: recent.map(toFinding),
   };
+}
+
+// ---------- Agents ----------
+
+export interface AgentRow {
+  readonly id: string;
+  readonly name: string;
+  readonly createdAt: Date;
+  readonly lastSeenAt: Date | null;
+  readonly online: boolean;
+  readonly version: string;
+  readonly hostname: string;
+  readonly os: string;
+  readonly networks: readonly { readonly id: string; readonly network: string }[];
+}
+
+export async function listAgents(workspaceId: string): Promise<readonly AgentRow[]> {
+  const rows = await sql`
+    select a.*, a.last_seen_at > now() - ${ONLINE_SECONDS} * interval '1 second' as online,
+      coalesce((select json_agg(json_build_object('id', t.id, 'network', t.host) order by t.host) from targets t where t.agent_id = a.id), '[]') as networks
+    from agents a where a.workspace_id = ${workspaceId} order by a.created_at`;
+  return rows.map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+    createdAt: asDate(row.created_at) ?? new Date(),
+    lastSeenAt: asDate(row.last_seen_at),
+    online: Boolean(row.online),
+    version: String(row.version ?? ""),
+    hostname: String(row.hostname ?? ""),
+    os: String(row.os ?? ""),
+    networks: (Array.isArray(row.networks) ? row.networks : []).map((item: Row) => ({ id: String(item.id), network: String(item.network) })),
+  }));
 }

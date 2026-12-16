@@ -6,14 +6,15 @@ import * as OTPAuth from "otpauth";
 import { sql } from "@/lib/db";
 import { audit, canEdit, clientIp, rateLimit, requireUser, requireWorkspace } from "@/lib/auth";
 import { MAX_API_FILE_BYTES, checkApiSetup } from "@/lib/api";
-import { encrypt, randomToken } from "@/lib/crypto";
+import { agentToken, parseNetwork } from "@/lib/agent";
+import { encrypt, randomToken, sha256 } from "@/lib/crypto";
 import { codeMatches } from "@/lib/totp";
 import { isStatus } from "@/lib/findings";
 import { HostError, normalizeHost, resolvePublic } from "@/lib/net";
 import { SCHEDULE_LABEL, isSchedule, planFor } from "@/lib/plans";
 import { checkLogin } from "@/lib/login";
 import { getTargetLogin, looksLikeId, saveLogin } from "@/lib/queries";
-import { STEP_LABEL, isStepName, queueScan, stepAllowed, storedChecks, wantsAttack, type StepName } from "@/lib/scans";
+import { STEP_LABEL, isPickable, queueScan, stepAllowed, storedChecks, wantsAttack, type StepName } from "@/lib/scans";
 import { checkRule, type ScheduleRule } from "@/lib/schedule";
 import { checkOwnership, viaParent } from "@/lib/verify";
 
@@ -158,7 +159,7 @@ function readSchedule(form: FormData, planId: string, path: string): ScheduleCho
 
 /** The scans checked on a form. Null means the default scans. Paid scans need a paid plan; attack and API scans also need a ticked consent box. */
 function readChecks(form: FormData, path: string, planId: string): readonly StepName[] | null {
-  const picked = form.getAll("checks").map(String).filter(isStepName);
+  const picked = form.getAll("checks").map(String).filter(isPickable);
   if (!picked.length) fail(path, "Pick at least one scan.");
   const plan = planFor(planId);
   const lockedPick = picked.find((name) => !stepAllowed(name, plan));
@@ -393,4 +394,68 @@ export async function disableTwoFactor(): Promise<void> {
   await sql`update users set totp_enabled = false, totp_secret = null where id = ${user.id}`;
   await audit(null, user.id, "user.2fa_off");
   redirect("/app/settings?ok=2fa_off");
+}
+
+// ---------- Internal agents ----------
+
+/** What the Add agent form shows after it runs: the new token (once), or why it failed. */
+export interface AgentCreated {
+  readonly name?: string;
+  readonly token?: string;
+  readonly error?: string;
+}
+
+const MAX_AGENT_NAME = 60;
+
+/** Makes an agent and returns its token. Only a hash of the secret is stored, so the token can't be shown again. */
+export async function createAgent(_previous: AgentCreated, form: FormData): Promise<AgentCreated> {
+  const { userId, workspaceId, plan } = await editableWorkspace("/app/agents");
+  const limit = planFor(plan).agents;
+  const name = String(form.get("name") ?? "").trim().slice(0, MAX_AGENT_NAME);
+  if (!name) return { error: "Give the agent a name, like Office or Data center." };
+  if (!limit) return { error: "Internal agents come with paid plans. Upgrade to use them." };
+  const [{ count }] = await sql`select count(*)::int as count from agents where workspace_id = ${workspaceId}`;
+  if (count >= limit) return { error: `Your plan allows ${limit} agent${limit === 1 ? "" : "s"}. Remove one or upgrade.` };
+  const secret = randomToken();
+  const [agent] = await sql`
+    insert into agents (workspace_id, name, secret_hash, created_by) values (${workspaceId}, ${name}, ${sha256(secret)}, ${userId}) returning id`;
+  await audit(workspaceId, userId, "agent.add", { name });
+  revalidatePath("/app/agents");
+  return { name, token: agentToken(String(agent.id), secret) };
+}
+
+/** Removes an agent. Its networks and their findings go with it. */
+export async function removeAgent(form: FormData): Promise<void> {
+  const path = "/app/agents";
+  const { userId, workspaceId } = await editableWorkspace(path);
+  const id = String(form.get("agentId") ?? "");
+  if (!looksLikeId(id)) redirect(path);
+  const [agent] = await sql`delete from agents where id = ${id} and workspace_id = ${workspaceId} returning name`;
+  if (agent) await audit(workspaceId, userId, "agent.remove", { name: agent.name });
+  revalidatePath(path);
+  redirect(`${path}?ok=removed`);
+}
+
+/** Adds a private network for an agent to scan. The agent runs inside it, so no ownership proof is needed; its first scan starts now. */
+export async function addNetwork(form: FormData): Promise<void> {
+  const path = "/app/agents";
+  const { userId, workspaceId, plan } = await editableWorkspace(path);
+  if (form.get("consent") !== "yes") fail(path, "Please confirm you own this network or have written permission to scan it.");
+  const agentId = String(form.get("agentId") ?? "");
+  const [agent] = looksLikeId(agentId) ? await sql`select id, name from agents where id = ${agentId} and workspace_id = ${workspaceId}` : [];
+  if (!agent) fail(path, "Pick an agent first.");
+  const checked = parseNetwork(String(form.get("network") ?? ""));
+  if (!checked.ok) return fail(path, checked.error);
+  const limit = planFor(plan).maxTargets;
+  const [{ count }] = await sql`select count(*)::int as count from targets where workspace_id = ${workspaceId}`;
+  if (count >= limit) fail(path, `Your plan allows ${limit} target${limit === 1 ? "" : "s"}, and networks count as targets. Remove one or upgrade.`);
+  const [target] = await sql`
+    insert into targets (workspace_id, host, verify_token, verified_at, verify_method, verify_checked_at, consent_at, consent_ip, consent_user_id, agent_id)
+    values (${workspaceId}, ${checked.network}, ${randomToken()}, now(), 'agent', now(), now(), ${await clientIp()}, ${userId}, ${agent.id})
+    on conflict (workspace_id, host) do nothing
+    returning id`;
+  if (!target) fail(path, `${checked.network} is already in your workspace.`);
+  await audit(workspaceId, userId, "target.add", { host: checked.network, source: "agent", agent: agent.name });
+  await queueScan(workspaceId, String(target.id), userId, "verify");
+  redirect(`/app/targets/${target.id}?ok=network`);
 }

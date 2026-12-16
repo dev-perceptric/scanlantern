@@ -10,7 +10,7 @@ import { canEdit, requireWorkspace } from "@/lib/auth";
 import { fastestSchedule, isSchedule, planFor, type Plan, type Schedule } from "@/lib/plans";
 import { listTargets, looksLikeId, type TargetRow } from "@/lib/queries";
 import { DEFAULT_TIME_ZONE, checkRule, describeSchedule, formatRun, type ScheduleRule } from "@/lib/schedule";
-import { SCAN_INFO, STEP_LABEL, isStepName, stepAllowed, stepsFor, wantsAttack, type StepName } from "@/lib/scans";
+import { SCAN_INFO, STEP_LABEL, isPickable, stepAllowed, stepsFor, wantsAttack, type StepName } from "@/lib/scans";
 import { startScans } from "../../actions";
 
 export const metadata: Metadata = { title: "New scan" };
@@ -39,7 +39,7 @@ const firstPick = (plan: Plan): Schedule => (plan.schedules.includes("weekly") ?
 function readPicks(query: Query, plan: Plan): Picks {
   const schedule = param(query.schedule) ?? "";
   return {
-    checks: list(query.checks).filter(isStepName),
+    checks: list(query.checks).filter(isPickable),
     targetIds: [...list(query.targetId), ...list(query.target)].filter(looksLikeId),
     when: param(query.when) === "schedule" ? "schedule" : "now",
     schedule: isSchedule(schedule) && schedule !== "off" ? schedule : firstPick(plan),

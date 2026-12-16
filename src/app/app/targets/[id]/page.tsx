@@ -29,6 +29,7 @@ const OK_TEXT: Readonly<Record<string, string>> = {
   login: "Login saved. The website crawl, attack and API scans will use it.",
   "login-removed": "Login removed.",
   added: "Target added. Its main domain is verified, so its first scan is starting.",
+  network: "Network added. Its first scan starts when the agent next checks in, within 30 seconds if it's running.",
 };
 
 function Code({ children }: { readonly children: ReactNode }): ReactNode {
@@ -76,7 +77,8 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
   const target = await getTarget(workspace.id, id);
   if (!target) notFound();
   const editable = canEdit(workspace);
-  const isMain = rootDomain(target.host) === target.host;
+  const network = Boolean(target.agentId);
+  const isMain = !network && rootDomain(target.host) === target.host;
   const [findings, scans, subdomains, api, login] = await Promise.all([
     listFindings(workspace.id, { targetId: id, status: "open" }),
     listScans(workspace.id, id),
@@ -106,9 +108,11 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
         action={
           editable ? (
             <div className="flex flex-wrap items-center gap-3">
-              <ButtonLink href={`/app/scans/new?target=${target.id}`} kind="shade">
-                Pick scans
-              </ButtonLink>
+              {network ? null : (
+                <ButtonLink href={`/app/scans/new?target=${target.id}`} kind="shade">
+                  Pick scans
+                </ButtonLink>
+              )}
               <form action={scanNow}>
                 <input type="hidden" name="targetId" value={target.id} />
                 <button type="submit" className={buttonClass("primary")}>
@@ -119,7 +123,18 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
           ) : null
         }
       >
-        Verified by {target.verifyMethod === "parent" ? "main domain" : target.verifyMethod} {timeAgo(target.verifiedAt)}. Last scan {timeAgo(target.lastScanAt)}.
+        {network ? (
+          <>
+            Private network, scanned by the agent{" "}
+            <Link href="/app/agents" className="sl-link">
+              {target.agentName}
+            </Link>
+            .
+          </>
+        ) : (
+          `Verified by ${target.verifyMethod === "parent" ? "main domain" : target.verifyMethod} ${timeAgo(target.verifiedAt)}.`
+        )}{" "}
+        Last scan {timeAgo(target.lastScanAt)}.
       </PageTitle>
       {flash}
       <section className="flex items-center gap-6">
@@ -159,7 +174,11 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
             <form action={setSchedule} className="space-y-4">
               <input type="hidden" name="targetId" value={target.id} />
               <ScheduleFields plan={plan} values={schedule} disabled={!editable} />
-              <ScanChecklist checks={target.scheduleChecks} disabled={!editable} plan={plan} />
+              {network ? (
+                <p className="text-sm text-fg-3">Each run is an internal network scan by the agent.</p>
+              ) : (
+                <ScanChecklist checks={target.scheduleChecks} disabled={!editable} plan={plan} />
+              )}
               {editable ? (
                 <button type="submit" className={buttonClass("shade")}>
                   Save schedule
@@ -170,8 +189,8 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
               <ScheduleSummary values={schedule} checks={target.scheduleChecks} nextRunAt={target.nextRunAt} verified />
             </div>
           </section>
-          <ApiSetupForm targetId={target.id} host={target.host} api={api} editable={editable} allowed={plan.attack} />
-          <LoginSetupForm targetId={target.id} host={target.host} login={login} editable={editable} allowed={plan.login} />
+          {network ? null : <ApiSetupForm targetId={target.id} host={target.host} api={api} editable={editable} allowed={plan.attack} />}
+          {network ? null : <LoginSetupForm targetId={target.id} host={target.host} login={login} editable={editable} allowed={plan.login} />}
           <section>
             <SectionTitle>Scans</SectionTitle>
             <ul className={`text-sm ${rowsClass}`}>

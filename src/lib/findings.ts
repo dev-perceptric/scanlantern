@@ -34,7 +34,7 @@ export const STATUS_LABEL: Readonly<Record<FindingStatus, string>> = {
   open: "Open", accepted: "Accepted", false_positive: "False positive", fixed: "Fixed",
 };
 
-export const SCANNERS = ["email", "headers", "zap", "ports", "ssl", "nuclei", "openvas", "attack", "api"] as const;
+export const SCANNERS = ["email", "headers", "zap", "ports", "ssl", "nuclei", "openvas", "attack", "api", "agent"] as const;
 export type Scanner = (typeof SCANNERS)[number];
 
 export const SCANNER_LABEL: Readonly<Record<Scanner, string>> = {
@@ -47,6 +47,7 @@ export const SCANNER_LABEL: Readonly<Record<Scanner, string>> = {
   openvas: "Network vulnerability scan (OpenVAS)",
   attack: "Website attack scan (ZAP)",
   api: "API scan (ZAP)",
+  agent: "Internal network scan (agent)",
 };
 
 export const isSeverity = (value: string): value is Severity => (SEVERITIES as readonly string[]).includes(value);

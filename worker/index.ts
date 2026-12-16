@@ -4,12 +4,13 @@ import { sql } from "../src/lib/db";
 import { checkEmail } from "../src/lib/checks/email";
 import { checkHeaders } from "../src/lib/checks/headers";
 import { appUrl, sendEmail } from "../src/lib/email";
+import { alert, autoFix, finish, saveFindings } from "../src/lib/results";
 import { SEVERITY_LABEL, type FindingInput, type Scanner } from "../src/lib/findings";
 import { resolvePublic, rootDomain } from "../src/lib/net";
 import { LOGIN_METHOD_LABEL, type LoginSetup } from "../src/lib/login";
 import { getTargetApi, getTargetLogin } from "../src/lib/queries";
 import { PORT_DEPTH_LABEL, isSchedule, planFor, type PortDepth } from "../src/lib/plans";
-import { stepsFor, type ScanStep, type StepName } from "../src/lib/scans";
+import { AGENT_STEPS, stepsFor, type ScanStep, type StepName } from "../src/lib/scans";
 import { nextRun } from "../src/lib/schedule";
 import { cleanNames, keepBest, lookUp, pickForLookup, wildcardAddresses, type Subdomain } from "../src/lib/subdomains";
 import { checkOwnership } from "../src/lib/verify";
@@ -22,7 +23,6 @@ const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY ?? "2");
 const STALE_MINUTES = 15;
 const HEARTBEAT_MS = 60_000;
 const RECHECK_DAYS = 30;
-const ALERT_SEVERITIES: ReadonlySet<string> = new Set(["critical", "high"]);
 const MAX_ALERT_NAMES = 20;
 
 interface ClaimedScan {
@@ -56,7 +56,8 @@ async function paused(): Promise<boolean> {
 /** Queues scans for targets whose schedule is due, and moves their next run forward. */
 async function queueScheduled(): Promise<void> {
   const due = await sql`
-    select id, workspace_id, schedule, schedule_start, schedule_tz, schedule_checks from targets
+    select id, workspace_id, schedule, schedule_start, schedule_tz,
+      case when agent_id is null then schedule_checks else ${[...AGENT_STEPS]}::text[] end as schedule_checks from targets
     where schedule <> 'off' and next_run_at <= now() and verified_at is not null and not verify_lapsed`;
   await Promise.all(
     due.map(async (target) => {
@@ -84,7 +85,7 @@ async function claim(): Promise<ClaimedScan | undefined> {
     update scans set status = 'running', started_at = now(), heartbeat_at = now()
     where id = (
       select s.id from scans s join targets t on t.id = s.target_id
-      where s.status = 'queued' and t.verified_at is not null
+      where s.status = 'queued' and t.verified_at is not null and t.agent_id is null
       order by s.created_at for update of s skip locked limit 1)
     returning id, workspace_id, target_id, checks`;
   if (!row) return undefined;
@@ -110,7 +111,7 @@ async function claim(): Promise<ClaimedScan | undefined> {
 
 type Check = (host: string, ip: string) => Promise<readonly FindingInput[] | "skip">;
 
-const CHECKS: Readonly<Record<Exclude<Scanner, "ports" | "api" | "zap" | "attack" | "openvas">, Check>> = {
+const CHECKS: Readonly<Record<Exclude<Scanner, "ports" | "api" | "zap" | "attack" | "openvas" | "agent">, Check>> = {
   email: async (host) => (rootDomain(host) === host ? (await checkEmail(host)).findings : "skip"),
   headers: async (host) => (await checkHeaders(host)).findings,
   ssl: async (host, ip) => scanSsl(host, ip),
@@ -223,6 +224,8 @@ const STEPS: Readonly<Record<StepName, Step>> = {
     return "skip" in result ? result : { found: result.length, findings: result, note: ports ? "Open ports from the port scan" : "All IANA-assigned TCP ports" };
   },
   attack: async (scan) => (scan.attackOk ? zapStep(scan, "attack") : "skip"),
+  // Private networks are scanned by the customer's own agent, never by this worker.
+  agent: async () => "skip",
   api: async (scan) => {
     const api = scan.attackOk ? await getTargetApi(scan.targetId) : undefined;
     if (!api) return "skip";
@@ -243,6 +246,7 @@ const SKIP_NOTE: Readonly<Record<StepName, string>> = {
   ssl: "",
   nuclei: "",
   openvas: "Needs a paid plan",
+  agent: "Runs on private networks through an internal agent",
 };
 
 async function saveSteps(scanId: string, steps: readonly ScanStep[]): Promise<void> {
@@ -285,67 +289,6 @@ async function runSteps(scan: ClaimedScan, ip: string): Promise<{ readonly steps
       clearInterval(beat);
     }
   }, Promise.resolve({ steps: initial, findings: [] }));
-}
-
-interface Saved {
-  readonly id: string;
-  readonly severity: string;
-  readonly title: string;
-  readonly isNew: boolean;
-  readonly reopened: boolean;
-}
-
-/** Saves findings. New ones are added, fixed ones that came back are reopened, and accepted ones stay accepted. */
-async function saveFindings(scan: ClaimedScan, findings: readonly FindingInput[]): Promise<readonly Saved[]> {
-  return Promise.all(
-    findings.map(async (finding) => {
-      const [row] = await sql`
-        insert into findings (workspace_id, target_id, fingerprint, scanner, severity, title, summary, fix, evidence, refs, first_seen_scan_id, last_seen_scan_id)
-        values (${scan.workspaceId}, ${scan.targetId}, ${finding.fingerprint}, ${finding.scanner}, ${finding.severity}, ${finding.title}, ${finding.summary},
-                ${sql.json(finding.fix as unknown as Parameters<typeof sql.json>[0])}, ${finding.evidence}, ${sql.json([...finding.refs])}, ${scan.id}, ${scan.id})
-        on conflict (target_id, fingerprint) do update set
-          severity = excluded.severity, title = excluded.title, summary = excluded.summary, fix = excluded.fix,
-          evidence = excluded.evidence, refs = excluded.refs, last_seen_scan_id = excluded.last_seen_scan_id, last_seen_at = now(),
-          reopened = findings.reopened or findings.status = 'fixed',
-          status = case when findings.status = 'fixed' then 'open' else findings.status end,
-          fixed_at = case when findings.status = 'fixed' then null else findings.fixed_at end
-        returning id, severity, title, (xmax = 0) as is_new,
-          (select status from findings f where f.id = findings.id) as old_status`; // Fix is plain JSON data
-      const reopened = !row.is_new && row.old_status === "fixed";
-      if (reopened) await sql`insert into finding_events (finding_id, kind, from_status, to_status) values (${row.id}, 'reopened', 'fixed', 'open')`;
-      return { id: row.id, severity: row.severity, title: row.title, isNew: row.is_new, reopened };
-    }),
-  );
-}
-
-/** Open findings this scan looked for but didn't see again are marked fixed. Only checks that finished count. */
-async function autoFix(scan: ClaimedScan, steps: readonly ScanStep[]): Promise<number> {
-  const finished = steps.filter((step) => step.status === "done").map((step) => step.scanner);
-  if (!finished.length) return 0;
-  const fixed = await sql`
-    update findings set status = 'fixed', fixed_at = now()
-    where target_id = ${scan.targetId} and status = 'open' and scanner in ${sql(finished)}
-      and last_seen_scan_id is distinct from ${scan.id}
-    returning id`;
-  await Promise.all(fixed.map((row) => sql`insert into finding_events (finding_id, kind, from_status, to_status) values (${row.id}, 'auto_fixed', 'open', 'fixed')`));
-  return fixed.length;
-}
-
-async function alert(scan: ClaimedScan, saved: readonly Saved[]): Promise<void> {
-  const serious = saved.filter((item) => (item.isNew || item.reopened) && ALERT_SEVERITIES.has(item.severity));
-  if (!serious.length) return;
-  const [workspace] = await sql`select alert_email from workspaces where id = ${scan.workspaceId}`;
-  if (!workspace?.alert_email) return;
-  const lines = serious.map((item) => `- ${SEVERITY_LABEL[item.severity as keyof typeof SEVERITY_LABEL] ?? item.severity}: ${item.title}${item.reopened ? " (came back)" : ""}`); // severity is checked by the database
-  await sendEmail({
-    to: workspace.alert_email,
-    subject: `ScanLantern found ${serious.length} serious problem${serious.length === 1 ? "" : "s"} on ${scan.host}`,
-    text: [`Our latest scan of ${scan.host} found:`, "", ...lines, "", `See how to fix them: ${appUrl(`/app/findings?target=${scan.targetId}`)}`].join("\n"),
-  });
-}
-
-async function finish(scanId: string, status: "done" | "failed", error: string | null): Promise<void> {
-  await sql`update scans set status = ${status}, error = ${error}, finished_at = now() where id = ${scanId}`;
 }
 
 async function runScan(scan: ClaimedScan): Promise<void> {

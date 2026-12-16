@@ -11,7 +11,13 @@ export default async function NewTargetPage({ searchParams }: { readonly searchP
   const query = await searchParams;
   return (
     <>
-      <PageTitle title="Add a target">A domain, subdomain or server name you own.</PageTitle>
+      <PageTitle title="Add a target">
+        A domain, subdomain or server name you own. For private networks like 192.168.1.0/24, set up an{" "}
+        <Link href="/app/agents" className="sl-link">
+          internal agent
+        </Link>
+        .
+      </PageTitle>
       <Flash error={param(query.error)} />
       <form action={addTarget} className={`max-w-xl space-y-6 p-6 sm:p-8 ${panelClass}`}>
         <Field label="Domain or host name" hint="For example yourcompany.com or app.yourcompany.com. If you verify the main domain, its subdomains are covered too.">

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Plan } from "@/lib/plans";
-import { OPT_IN_STEPS, SCAN_INFO, STEP_LABEL, STEP_NAMES, stepAllowed, stepsFor, type StepName } from "@/lib/scans";
+import { OPT_IN_STEPS, PICKABLE_STEPS, SCAN_INFO, STEP_LABEL, stepAllowed, stepsFor, type StepName } from "@/lib/scans";
 
 /** A scan the plan doesn't include can't be picked. */
 const locked = (name: StepName, plan: Plan): boolean => !stepAllowed(name, plan);
@@ -23,7 +23,7 @@ export function ScanCards({ checks, plan }: { readonly checks: readonly string[]
   const picked = stepsFor(checks);
   return (
     <div className="grid gap-3 md:grid-cols-2">
-      {STEP_NAMES.map((name) => {
+      {PICKABLE_STEPS.map((name) => {
         const info = SCAN_INFO[name];
         const off = locked(name, plan);
         const optIn = OPT_IN_STEPS.includes(name);
@@ -61,7 +61,7 @@ export function ScanChecklist({ checks, disabled, plan }: { readonly checks: rea
     <fieldset>
       <legend className="sl-label mb-2">Scans to run</legend>
       <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
-        {STEP_NAMES.map((name) => (
+        {PICKABLE_STEPS.map((name) => (
           <label key={name} className="flex items-center gap-2 text-sm text-fg-2">
             <input type="checkbox" name="checks" value={name} defaultChecked={!locked(name, plan) && picked.includes(name)} disabled={disabled || locked(name, plan)} className="size-4" />
             {STEP_LABEL[name]}

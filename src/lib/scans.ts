@@ -43,6 +43,11 @@ export const SCAN_INFO: Readonly<Record<StepName, ScanInfo>> = {
     text: "Crawls your site, then tries real attacks on every form and link it finds: SQL injection, cross-site scripting, path traversal, command injection and more. It may submit forms and fill your logs. Only run it on sites you own.",
     time: "10 to 30 minutes",
   },
+  agent: {
+    tags: ["Internal", "Agent", "Paid plans"],
+    text: "Runs on your own internal agent. Finds devices on a private network, lists their open ports and flags risky services like Telnet, open Redis or an open Docker API.",
+    time: "2 to 30 minutes",
+  },
   api: {
     tags: ["APIs", "OWASP", "Paid plans"],
     text: "Reads your OpenAPI (Swagger) definition or GraphQL schema, calls every endpoint, then attacks each one. It may create, change or delete data, so point it at a test copy if you can. Set up the API on the target's page first.",
@@ -53,20 +58,31 @@ export const SCAN_INFO: Readonly<Record<StepName, ScanInfo>> = {
 /** Scans that send attacks. They only run when picked by name, on a paid plan, with the owner's OK. They never join "all scans". */
 export const OPT_IN_STEPS: readonly StepName[] = ["attack", "api"];
 
+/** Scans that only run on private networks, through an internal agent. They never run on public targets. */
+export const AGENT_STEPS: readonly StepName[] = ["agent"];
+
+/** Scans you can pick for public targets, in run order. */
+export const PICKABLE_STEPS: readonly StepName[] = STEP_NAMES.filter((name) => !AGENT_STEPS.includes(name));
+
 /** True when the plan includes this scan. */
 export function stepAllowed(name: StepName, plan: Plan): boolean {
+  if (AGENT_STEPS.includes(name)) return plan.agents > 0;
   if (OPT_IN_STEPS.includes(name)) return plan.attack;
   return name === "openvas" ? plan.openvas : true;
 }
 
 /** Every scan that "all scans" means, in run order. */
-export const DEFAULT_STEPS: readonly StepName[] = STEP_NAMES.filter((name) => !OPT_IN_STEPS.includes(name));
+export const DEFAULT_STEPS: readonly StepName[] = PICKABLE_STEPS.filter((name) => !OPT_IN_STEPS.includes(name));
 
 export const isStepName = (value: string): value is StepName => (STEP_NAMES as readonly string[]).includes(value);
+
+/** True for a scan someone can pick for a public target. */
+export const isPickable = (value: string): value is StepName => isStepName(value) && PICKABLE_STEPS.includes(value);
 
 /** The steps a scan or schedule runs. Null or empty means all the default scans. */
 export const stepsFor = (checks: readonly string[] | null): readonly StepName[] => {
   const picked = STEP_NAMES.filter((name) => checks?.includes(name));
+  if (picked.some((name) => AGENT_STEPS.includes(name))) return AGENT_STEPS;
   return picked.length ? picked : DEFAULT_STEPS;
 };
 
@@ -90,7 +106,7 @@ export function describeChecks(checks: readonly string[] | null): string {
   const extras = steps.filter((name) => OPT_IN_STEPS.includes(name));
   if (extras.length && isDefault(steps.filter((name) => !extras.includes(name)))) return `All scans, plus ${extras.map((name) => STEP_LABEL[name]).join(" and ")}`;
   const PLAIN_LIST = 2;
-  return steps.length <= PLAIN_LIST ? steps.map((name) => STEP_LABEL[name]).join(" and ") : `${steps.length} of ${STEP_NAMES.length} scans`;
+  return steps.length <= PLAIN_LIST ? steps.map((name) => STEP_LABEL[name]).join(" and ") : `${steps.length} of ${PICKABLE_STEPS.length} scans`;
 }
 
 export interface ScanStep {
@@ -100,11 +116,16 @@ export interface ScanStep {
   readonly note?: string;
 }
 
-/** Puts a scan in the queue. If the target already has one queued or running, returns that one instead. */
+/**
+ * Puts a scan in the queue. If the target already has one queued or running, returns that one instead.
+ * A private network (a target with an agent) always gets the agent scan, whatever was picked.
+ */
 export async function queueScan(workspaceId: string, targetId: string, userId: string | null, trigger: ScanTrigger, checks: readonly StepName[] | null = null): Promise<string> {
   const [created] = await sql`
     insert into scans (workspace_id, target_id, requested_by, trigger, checks)
-    values (${workspaceId}, ${targetId}, ${userId}, ${trigger}, ${checks ? [...checks] : null}::text[])
+    select ${workspaceId}, ${targetId}, ${userId}, ${trigger},
+      case when t.agent_id is null then ${checks ? [...checks] : null}::text[] else ${[...AGENT_STEPS]}::text[] end
+    from targets t where t.id = ${targetId}
     on conflict (target_id) where status in ('queued','running') do nothing
     returning id`;
   if (created) return String(created.id);
