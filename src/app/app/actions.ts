@@ -13,6 +13,8 @@ import { isStatus } from "@/lib/findings";
 import { HostError, normalizeHost, resolvePublic } from "@/lib/net";
 import { SCHEDULE_LABEL, isSchedule, planFor } from "@/lib/plans";
 import { checkLogin } from "@/lib/login";
+import { MAX_NESSUS_BYTES, NessusError, parseNessus } from "@/lib/nessus";
+import { importReport, type ImportSummary } from "@/lib/nessus-import";
 import { getTargetLogin, looksLikeId, saveLogin } from "@/lib/queries";
 import { STEP_LABEL, isPickable, queueScan, stepAllowed, storedChecks, wantsAttack, type StepName } from "@/lib/scans";
 import { checkRule, type ScheduleRule } from "@/lib/schedule";
@@ -458,4 +460,108 @@ export async function addNetwork(form: FormData): Promise<void> {
   await audit(workspaceId, userId, "target.add", { host: checked.network, source: "agent", agent: agent.name });
   await queueScan(workspaceId, String(target.id), userId, "verify");
   redirect(`/app/targets/${target.id}?ok=network`);
+}
+
+// ---------- Bring your own Nessus ----------
+
+/** What the upload form shows after it runs. */
+export interface NessusImportState {
+  readonly fileName?: string;
+  readonly summary?: ImportSummary;
+  readonly error?: string;
+}
+
+const NESSUS_PATH = "/app/nessus";
+const IMPORTS_PER_HOUR = 20;
+const SYNCS_PER_HOUR = 12;
+const MIN_KEY_LENGTH = 16;
+const MAX_KEY_LENGTH = 128;
+const HEX = "0123456789abcdef";
+const MAX_FILE_NAME = 100;
+
+/** Imports an uploaded .nessus file into the targets its hosts belong to. */
+export async function importNessusFile(_previous: NessusImportState, form: FormData): Promise<NessusImportState> {
+  const { userId, workspaceId, plan } = await editableWorkspace(NESSUS_PATH);
+  if (!planFor(plan).nessus) return { error: "Nessus imports come with paid plans. Upgrade to use them." };
+  const file = form.get("file");
+  if (!(file instanceof File) || !file.size) return { error: "Pick a .nessus file first." };
+  if (file.size > MAX_NESSUS_BYTES) return { error: "That file is over 24 MB. Export fewer hosts per scan and try again." };
+  if (!(await rateLimit(`nessus-import:${workspaceId}`, IMPORTS_PER_HOUR, HOUR_SECONDS))) return { error: "You've imported a lot of files this hour. Try again later." };
+  const fileName = file.name.slice(0, MAX_FILE_NAME);
+  try {
+    const summary = await importReport(workspaceId, userId, `File ${fileName}`, parseNessus(await file.text()));
+    await audit(workspaceId, userId, "nessus.import", { file: fileName, targets: summary.targets.length, skipped: summary.skippedCount });
+    revalidatePath("/app", "layout");
+    return { fileName, summary };
+  } catch (error) {
+    if (error instanceof NessusError) return { error: error.message };
+    throw error;
+  }
+}
+
+/** The account's address as an origin, like https://cloud.tenable.com, or undefined when it isn't a plain https address. */
+function nessusOrigin(raw: string): string | undefined {
+  try {
+    const url = new URL(raw.trim());
+    return url.protocol === "https:" && !url.username && !url.password ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Tenable and Nessus API keys are hex strings. Checking that also keeps them safe to put in a header. */
+const isApiKey = (key: string): boolean =>
+  key.length >= MIN_KEY_LENGTH && key.length <= MAX_KEY_LENGTH && [...key.toLowerCase()].every((char) => HEX.includes(char));
+
+/** Connects a Nessus or Tenable account. The keys are stored encrypted, and the worker checks them on its first sync. */
+export async function connectNessus(form: FormData): Promise<void> {
+  const { userId, workspaceId, plan } = await editableWorkspace(NESSUS_PATH);
+  if (!planFor(plan).nessus) fail(NESSUS_PATH, "Nessus imports come with paid plans. Upgrade to use them.");
+  const origin = nessusOrigin(String(form.get("url") ?? ""));
+  if (!origin) fail(NESSUS_PATH, "Enter the address you open Nessus at, starting with https://, like https://nessus.example.com:8834.");
+  const accessKey = String(form.get("accessKey") ?? "").trim();
+  const secretKey = String(form.get("secretKey") ?? "").trim();
+  if (!isApiKey(accessKey) || !isApiKey(secretKey)) fail(NESSUS_PATH, "Paste both API keys. In Nessus or Tenable, open your account settings, then API Keys, and make new keys.");
+  const secret = encrypt(JSON.stringify({ accessKey, secretKey }));
+  const selfSigned = form.get("selfSigned") === "yes";
+  await sql.begin(async (tx) => {
+    await tx`delete from nessus_scans where workspace_id = ${workspaceId}`;
+    await tx`
+      insert into nessus_links (workspace_id, base_url, secret, allow_self_signed, sync_requested_at, updated_by)
+      values (${workspaceId}, ${origin}, ${secret}, ${selfSigned}, now(), ${userId})
+      on conflict (workspace_id) do update set base_url = excluded.base_url, secret = excluded.secret, allow_self_signed = excluded.allow_self_signed,
+        sync_requested_at = now(), synced_at = null, error = null, updated_by = excluded.updated_by, updated_at = now()`;
+  });
+  await audit(workspaceId, userId, "nessus.connect", { url: origin });
+  revalidatePath(NESSUS_PATH);
+  redirect(`${NESSUS_PATH}?ok=connected`);
+}
+
+/** Saves which scans to import, then syncs. */
+export async function pickNessusScans(form: FormData): Promise<void> {
+  const { userId, workspaceId } = await editableWorkspace(NESSUS_PATH);
+  const picked = form.getAll("scan").map(String);
+  const updated = await sql`update nessus_scans set picked = scan_id = any(${picked}::text[]) where workspace_id = ${workspaceId} returning scan_id`;
+  if (!updated.length) redirect(NESSUS_PATH);
+  await sql`update nessus_links set sync_requested_at = now() where workspace_id = ${workspaceId}`;
+  await audit(workspaceId, userId, "nessus.pick", { scans: picked.length });
+  revalidatePath(NESSUS_PATH);
+  redirect(`${NESSUS_PATH}?ok=picked`);
+}
+
+export async function syncNessusNow(): Promise<void> {
+  const { workspaceId } = await editableWorkspace(NESSUS_PATH);
+  if (!(await rateLimit(`nessus-sync:${workspaceId}`, SYNCS_PER_HOUR, HOUR_SECONDS))) fail(NESSUS_PATH, "You've synced a lot this hour. Try again later.");
+  await sql`update nessus_links set sync_requested_at = now() where workspace_id = ${workspaceId}`;
+  revalidatePath(NESSUS_PATH);
+  redirect(`${NESSUS_PATH}?ok=sync`);
+}
+
+/** Removes the account and its keys. Findings already imported stay. */
+export async function disconnectNessus(): Promise<void> {
+  const { userId, workspaceId } = await editableWorkspace(NESSUS_PATH);
+  const [link] = await sql`delete from nessus_links where workspace_id = ${workspaceId} returning base_url`;
+  if (link) await audit(workspaceId, userId, "nessus.disconnect", { url: link.base_url });
+  revalidatePath(NESSUS_PATH);
+  redirect(`${NESSUS_PATH}?ok=disconnected`);
 }

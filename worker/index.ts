@@ -16,6 +16,7 @@ import { cleanNames, keepBest, lookUp, pickForLookup, wildcardAddresses, type Su
 import { checkOwnership } from "../src/lib/verify";
 import { portRange } from "../src/lib/openvas";
 import { clearOpenvasLeftovers, scanOpenvas, type OpenvasSkip } from "./gvm";
+import { syncNessus } from "./nessus-sync";
 import { findSubdomains, scanApi, scanNuclei, scanPorts, scanSsl, scanZap } from "./tools";
 
 const IDLE_POLL_MS = 5000;
@@ -24,6 +25,7 @@ const STALE_MINUTES = 15;
 const HEARTBEAT_MS = 60_000;
 const RECHECK_DAYS = 30;
 const MAX_ALERT_NAMES = 20;
+const NESSUS_POLL_MS = 15_000;
 
 interface ClaimedScan {
   readonly id: string;
@@ -111,7 +113,7 @@ async function claim(): Promise<ClaimedScan | undefined> {
 
 type Check = (host: string, ip: string) => Promise<readonly FindingInput[] | "skip">;
 
-const CHECKS: Readonly<Record<Exclude<Scanner, "ports" | "api" | "zap" | "attack" | "openvas" | "agent">, Check>> = {
+const CHECKS: Readonly<Record<Exclude<Scanner, "ports" | "api" | "zap" | "attack" | "openvas" | "agent" | "nessus">, Check>> = {
   email: async (host) => (rootDomain(host) === host ? (await checkEmail(host)).findings : "skip"),
   headers: async (host) => (await checkHeaders(host)).findings,
   ssl: async (host, ip) => scanSsl(host, ip),
@@ -226,6 +228,8 @@ const STEPS: Readonly<Record<StepName, Step>> = {
   attack: async (scan) => (scan.attackOk ? zapStep(scan, "attack") : "skip"),
   // Private networks are scanned by the customer's own agent, never by this worker.
   agent: async () => "skip",
+  // Nessus results are imported, never scanned here.
+  nessus: async () => "skip",
   api: async (scan) => {
     const api = scan.attackOk ? await getTargetApi(scan.targetId) : undefined;
     if (!api) return "skip";
@@ -247,6 +251,7 @@ const SKIP_NOTE: Readonly<Record<StepName, string>> = {
   nuclei: "",
   openvas: "Needs a paid plan",
   agent: "Runs on private networks through an internal agent",
+  nessus: "Imported from Nessus, not scanned here",
 };
 
 async function saveSteps(scanId: string, steps: readonly ScanStep[]): Promise<void> {
@@ -350,6 +355,15 @@ async function clearLeftovers(): Promise<void> {
   }
 }
 
+/** Syncs connected Nessus accounts, one at a time, apart from the scan lanes. */
+async function nessusLane(): Promise<void> {
+  const worked = await syncNessus().catch((error: unknown) => {
+    log(`nessus sync error: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  });
+  setTimeout(() => void nessusLane(), worked ? 0 : NESSUS_POLL_MS);
+}
+
 async function housekeeping(): Promise<void> {
   await Promise.all([queueScheduled(), failStale()]).catch((error: unknown) => log(`housekeeping error: ${error instanceof Error ? error.message : String(error)}`));
   setTimeout(() => void housekeeping(), IDLE_POLL_MS);
@@ -358,4 +372,5 @@ async function housekeeping(): Promise<void> {
 log(`worker starting with ${CONCURRENCY} lanes`);
 void clearLeftovers();
 void housekeeping();
+void nessusLane();
 Array.from({ length: CONCURRENCY }, (_, index) => void lane(index));

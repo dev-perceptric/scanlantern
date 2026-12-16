@@ -16,7 +16,7 @@ const RECENT_SCANS = 5;
 const DAY_MS = 86_400_000;
 
 const TRIGGER_LABEL: Readonly<Record<string, string>> = {
-  manual: "Started by hand", schedule: "Scheduled", verify: "First scan", rescan: "Rescan",
+  manual: "Started by hand", schedule: "Scheduled", verify: "First scan", rescan: "Rescan", import: "Imported",
 };
 
 const RANGE_LINK = "sl-label rounded-sm px-3 py-1.5 transition-colors duration-[var(--dur-out)] hover:text-fg-1 hover:duration-0";

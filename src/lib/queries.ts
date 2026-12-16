@@ -446,3 +446,46 @@ export async function listAgents(workspaceId: string): Promise<readonly AgentRow
     networks: (Array.isArray(row.networks) ? row.networks : []).map((item: Row) => ({ id: String(item.id), network: String(item.network) })),
   }));
 }
+
+// ---------- Nessus ----------
+
+export interface NessusScanRow {
+  readonly scanId: string;
+  readonly name: string;
+  readonly status: string;
+  readonly modifiedAt: Date | null;
+  readonly importedModifiedAt: Date | null;
+  readonly picked: boolean;
+}
+
+/** A connected Nessus or Tenable account. The API keys never leave the database. */
+export interface NessusLinkRow {
+  readonly baseUrl: string;
+  readonly allowSelfSigned: boolean;
+  /** True while a sync is waiting for the worker. */
+  readonly syncPending: boolean;
+  readonly syncedAt: Date | null;
+  readonly error: string;
+  readonly scans: readonly NessusScanRow[];
+}
+
+export async function getNessusLink(workspaceId: string): Promise<NessusLinkRow | undefined> {
+  const [link] = await sql`select base_url, allow_self_signed, sync_requested_at, synced_at, error from nessus_links where workspace_id = ${workspaceId}`;
+  if (!link) return undefined;
+  const scans = await sql`select * from nessus_scans where workspace_id = ${workspaceId} order by picked desc, modified_at desc nulls last, name`;
+  return {
+    baseUrl: String(link.base_url),
+    allowSelfSigned: Boolean(link.allow_self_signed),
+    syncPending: link.sync_requested_at !== null,
+    syncedAt: asDate(link.synced_at),
+    error: String(link.error ?? ""),
+    scans: scans.map((row) => ({
+      scanId: String(row.scan_id),
+      name: String(row.name),
+      status: String(row.status),
+      modifiedAt: asDate(row.modified_at),
+      importedModifiedAt: asDate(row.imported_modified_at),
+      picked: Boolean(row.picked),
+    })),
+  };
+}

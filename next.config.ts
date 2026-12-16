@@ -4,8 +4,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   serverExternalPackages: ["@node-rs/argon2"],
-  // API definitions can be uploaded on the target page, up to 2 MB.
-  experimental: { serverActions: { bodySizeLimit: "3mb" } },
+  // Uploads: API definitions up to 2 MB on the target page, .nessus files up to 24 MB.
+  experimental: { serverActions: { bodySizeLimit: "25mb" } },
   async headers() {
     return [
       {

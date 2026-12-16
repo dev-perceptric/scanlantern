@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Scans" };
 const SCAN_LIST_LIMIT = 100;
 
 const TRIGGER_LABEL: Readonly<Record<string, string>> = {
-  manual: "Started by hand", schedule: "Scheduled", verify: "First scan", rescan: "Rescan",
+  manual: "Started by hand", schedule: "Scheduled", verify: "First scan", rescan: "Rescan", import: "Imported",
 };
 
 export default async function ScansPage({ searchParams }: { readonly searchParams: SearchParams }): Promise<ReactNode> {

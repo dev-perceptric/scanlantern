@@ -48,6 +48,11 @@ export const SCAN_INFO: Readonly<Record<StepName, ScanInfo>> = {
     text: "Runs on your own internal agent. Finds devices on a private network, lists their open ports and flags risky services like Telnet, open Redis or an open Docker API.",
     time: "2 to 30 minutes",
   },
+  nessus: {
+    tags: ["Import", "Paid plans"],
+    text: "Results from your own Nessus or Tenable scans, brought in from a .nessus file or a connected account. ScanLantern doesn't run Nessus itself.",
+    time: "Depends on your Nessus scan",
+  },
   api: {
     tags: ["APIs", "OWASP", "Paid plans"],
     text: "Reads your OpenAPI (Swagger) definition or GraphQL schema, calls every endpoint, then attacks each one. It may create, change or delete data, so point it at a test copy if you can. Set up the API on the target's page first.",
@@ -61,12 +66,16 @@ export const OPT_IN_STEPS: readonly StepName[] = ["attack", "api"];
 /** Scans that only run on private networks, through an internal agent. They never run on public targets. */
 export const AGENT_STEPS: readonly StepName[] = ["agent"];
 
+/** Results brought in from another scanner. The worker never runs these. */
+export const IMPORT_STEPS: readonly StepName[] = ["nessus"];
+
 /** Scans you can pick for public targets, in run order. */
-export const PICKABLE_STEPS: readonly StepName[] = STEP_NAMES.filter((name) => !AGENT_STEPS.includes(name));
+export const PICKABLE_STEPS: readonly StepName[] = STEP_NAMES.filter((name) => !AGENT_STEPS.includes(name) && !IMPORT_STEPS.includes(name));
 
 /** True when the plan includes this scan. */
 export function stepAllowed(name: StepName, plan: Plan): boolean {
   if (AGENT_STEPS.includes(name)) return plan.agents > 0;
+  if (IMPORT_STEPS.includes(name)) return plan.nessus;
   if (OPT_IN_STEPS.includes(name)) return plan.attack;
   return name === "openvas" ? plan.openvas : true;
 }

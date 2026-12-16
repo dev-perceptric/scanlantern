@@ -166,6 +166,14 @@ function PlanCard({ id }: { readonly id: PlanId }): ReactNode {
           <dt className="text-fg-4">Attack, API and login scans</dt>
           <dd className="text-fg-1">{plan.attack ? "Yes" : "No"}</dd>
         </div>
+        <div className="flex justify-between gap-4 border-t border-bg-6 pt-2">
+          <dt className="text-fg-4">Internal agents</dt>
+          <dd className="text-fg-1">{plan.agents || "No"}</dd>
+        </div>
+        <div className="flex justify-between gap-4 border-t border-bg-6 pt-2">
+          <dt className="text-fg-4">Nessus import</dt>
+          <dd className="text-fg-1">{plan.nessus ? "Yes" : "No"}</dd>
+        </div>
       </dl>
     </div>
   );
