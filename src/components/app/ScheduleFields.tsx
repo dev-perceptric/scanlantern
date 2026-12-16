@@ -17,13 +17,15 @@ export interface ScheduleValues {
 }
 
 /** The repeat, start day, clock time and time zone fields of a schedule form. `wide` puts them in one row on big screens. */
-export function ScheduleFields({ plan, values, disabled, wide = false, repeatingOnly = false }: {
+export function ScheduleFields({ plan, values, disabled, wide = false, repeatingOnly = false, only }: {
   readonly plan: Plan;
   readonly values: ScheduleValues;
   readonly disabled: boolean;
   readonly wide?: boolean;
   /** Leave out "Off", for forms where turning the schedule off makes no sense. */
   readonly repeatingOnly?: boolean;
+  /** Offer only these repeats. */
+  readonly only?: readonly Schedule[];
 }): ReactNode {
   const timeZone = values.timeZone ?? DEFAULT_TIME_ZONE;
   const start = values.start ?? defaultStart(timeZone);
@@ -31,7 +33,7 @@ export function ScheduleFields({ plan, values, disabled, wide = false, repeating
     <div className={`grid grid-cols-1 gap-4 ${wide ? "sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)]" : ""}`}>
       <Field label="Repeat">
         <select name="schedule" defaultValue={values.schedule} disabled={disabled} className={inputClass}>
-          {SCHEDULES.filter((schedule) => !repeatingOnly || schedule !== "off").map((schedule) => (
+          {SCHEDULES.filter((schedule) => (!repeatingOnly || schedule !== "off") && (!only || only.includes(schedule))).map((schedule) => (
             <option key={schedule} value={schedule} disabled={!plan.schedules.includes(schedule)}>
               {SCHEDULE_LABEL[schedule]}
               {plan.schedules.includes(schedule) ? "" : " (upgrade)"}

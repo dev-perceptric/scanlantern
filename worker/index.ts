@@ -18,6 +18,7 @@ import { checkOwnership } from "../src/lib/verify";
 import { portRange } from "../src/lib/openvas";
 import { clearOpenvasLeftovers, scanOpenvas, type OpenvasSkip } from "./gvm";
 import { refreshCveScores } from "./cve-scores";
+import { reportTick } from "./reports";
 import { syncNessus } from "./nessus-sync";
 import { findSubdomains, scanApi, scanNuclei, scanPorts, scanSsl, scanZap } from "./tools";
 
@@ -29,6 +30,7 @@ const RECHECK_DAYS = 30;
 const MAX_ALERT_NAMES = 20;
 const NESSUS_POLL_MS = 15_000;
 const CVE_POLL_MS = 600_000;
+const REPORT_POLL_MS = 15_000;
 
 interface ClaimedScan {
   readonly id: string;
@@ -377,6 +379,15 @@ async function cveLane(): Promise<void> {
   setTimeout(() => void cveLane(), CVE_POLL_MS);
 }
 
+/** Makes PDF reports and sends scheduled ones, one at a time, apart from the scan lanes. */
+async function reportLane(): Promise<void> {
+  const worked = await reportTick().catch((error: unknown) => {
+    log(`report lane error: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  });
+  setTimeout(() => void reportLane(), worked ? 0 : REPORT_POLL_MS);
+}
+
 async function housekeeping(): Promise<void> {
   await Promise.all([queueScheduled(), failStale()]).catch((error: unknown) => log(`housekeeping error: ${error instanceof Error ? error.message : String(error)}`));
   setTimeout(() => void housekeeping(), IDLE_POLL_MS);
@@ -387,4 +398,5 @@ void clearLeftovers();
 void housekeeping();
 void nessusLane();
 void cveLane();
+void reportLane();
 Array.from({ length: CONCURRENCY }, (_, index) => void lane(index));

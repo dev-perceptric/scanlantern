@@ -49,6 +49,8 @@ services:
     image: scanlantern-worker
     restart: unless-stopped
     env_file: .env
+    environment:
+      REPORT_RENDER_URL: http://web:3000
     cap_add: [NET_ADMIN]
     volumes:
       - gvmd_socket_vol:/run/gvmd:ro

@@ -52,7 +52,11 @@
 
 @media print {
   .no-print { display: none !important; }
+  /* Keep severity colors and the brand stripe in PDFs. */
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+@page { margin: 14mm 12mm; }
 
 /* The health gauge fills once when the overview loads. */
 .sl-gauge-fill { animation: sl-gauge-fill 900ms cubic-bezier(0.22, 1, 0.36, 1) both; }

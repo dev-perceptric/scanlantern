@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { NAV_GROUPS } from "@/components/icons";
 
-const isCurrent = (pathname: string, href: string): boolean => (href === "/app" ? pathname === href : pathname.startsWith(href));
+const isCurrent = (pathname: string, href: string): boolean => pathname === href || (href !== "/app" && pathname.startsWith(`${href}/`));
 
 /** Side nav: grouped links with icons. The current page gets the lamp bar and a warm wash. */
 export function AppNav(): ReactNode {

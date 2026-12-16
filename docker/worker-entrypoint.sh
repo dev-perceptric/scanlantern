@@ -1,6 +1,7 @@
 #!/bin/bash
 # Locks down where the scanner can connect, then drops root and starts the worker.
 # Scans may only reach the public internet: private ranges, cloud metadata and this server's own IP are blocked.
+# Two inside exceptions: the database, and the web app's port on this Compose network, which the PDF report renderer opens.
 set -euo pipefail
 
 DB_HOST="${DB_HOST:-db}"
@@ -11,6 +12,11 @@ iptables -A OUTPUT -o lo -j ACCEPT
 iptables -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 if [ -n "$DB_IP" ]; then
   iptables -A OUTPUT -d "$DB_IP" -p tcp --dport 5432 -j ACCEPT
+fi
+# The whole Compose subnet on the web port, so a recreated web container with a new address still works.
+APP_SUBNET="$(ip -4 route | awk '/proto kernel/ {print $1}' | head -n1)"
+if [ -n "$APP_SUBNET" ]; then
+  iptables -A OUTPUT -d "$APP_SUBNET" -p tcp --dport "${WEB_PORT:-3000}" -j ACCEPT
 fi
 for net in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/4 240.0.0.0/4 ${SERVER_IP:-} ${BLOCKED_IPS:-}; do
   iptables -A OUTPUT -d "$net" -j REJECT
@@ -25,7 +31,7 @@ if ip6tables -L >/dev/null 2>&1; then
   done
 fi
 
-echo "egress rules set (db at ${DB_IP:-none})"
+echo "egress rules set (db at ${DB_IP:-none}, web port open on ${APP_SUBNET:-none})"
 
 # Fresh nuclei templates in the background; the image already has a copy.
 setpriv --reuid=scanner --regid=scanner --init-groups --inh-caps=-all --bounding-set=-all \

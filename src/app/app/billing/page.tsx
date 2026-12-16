@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { ArrowUpRight, CalendarClock, Check, CircleAlert, CircleCheck, Cpu, CreditCard, Minus, Network, Receipt, Server, Sparkles, Swords, Target, Upload, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, CalendarClock, Check, CircleAlert, CircleCheck, Cpu, CreditCard, Minus, Network, Palette, Receipt, Send, Server, Sparkles, Swords, Target, Upload, type LucideIcon } from "lucide-react";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { PAGE_ICON } from "@/components/icons";
 import { IconTile, Notice, SectionTitle, buttonClass, panelClass } from "@/components/ui";
@@ -134,6 +134,12 @@ function PlanCard(props: { readonly id: PlanId; readonly current: PlanId; readon
         </Row>
         <Row icon={Upload} label="Nessus import">
           <Yes on={plan.nessus} />
+        </Row>
+        <Row icon={Send} label="Emailed reports">
+          {plan.reportSchedules ? plan.reportSchedules : <Yes on={false} />}
+        </Row>
+        <Row icon={Palette} label="Your own branding">
+          <Yes on={plan.whiteLabel} />
         </Row>
       </dl>
       <div className="mt-auto">

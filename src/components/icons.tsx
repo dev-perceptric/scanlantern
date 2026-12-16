@@ -1,6 +1,7 @@
 // One place for the icons the app uses, so the same idea always gets the same picture.
 import {
   CreditCard,
+  Send,
   Scale,
   Activity,
   BellRing,
@@ -100,7 +101,8 @@ export const NAV_GROUPS: readonly { readonly heading: string; readonly items: re
     items: [
       { href: "/app", label: "Overview", icon: LayoutDashboard },
       { href: "/app/findings", label: "Findings", icon: ListChecks },
-      { href: "/app/report", label: "Report", icon: FileText },
+      { href: "/app/report", label: "Live report", icon: FileText },
+      { href: "/app/reports", label: "Reports", icon: Send },
       { href: "/app/rules", label: "Risk rules", icon: Scale },
     ],
   },
@@ -141,6 +143,7 @@ export const PAGE_ICON = {
   settings: Settings,
   billing: CreditCard,
   rules: Scale,
+  reports: Send,
   alerts: BellRing,
   activity: Activity,
 } as const satisfies Readonly<Record<string, LucideIcon>>;
