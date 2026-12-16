@@ -10,6 +10,7 @@ export const metadata: Metadata = { title: "Log in" };
 
 export default async function LogInPage({ searchParams }: { readonly searchParams: SearchParams }): Promise<ReactNode> {
   const query = await searchParams;
+  const next = param(query.next);
   return (
     <AuthShell
       title="Log in"
@@ -26,8 +27,9 @@ export default async function LogInPage({ searchParams }: { readonly searchParam
       }
     >
       <form action={logIn} className="space-y-5">
+        {next ? <input type="hidden" name="next" value={next} /> : null}
         <Field label="Email">
-          <input name="email" type="email" autoComplete="email" required className={inputClass} />
+          <input name="email" type="email" autoComplete="email" required defaultValue={param(query.email) ?? ""} className={inputClass} />
         </Field>
         <Field label="Password">
           <input name="password" type="password" autoComplete="current-password" required className={inputClass} />

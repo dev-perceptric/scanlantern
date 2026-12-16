@@ -78,12 +78,15 @@ interface BrandFields {
   readonly hideUs: boolean;
 }
 
-function Branding({ brand, fields, allowed, editable }: { readonly brand: Brand; readonly fields: BrandFields; readonly allowed: boolean; readonly editable: boolean }): ReactNode {
+function Branding({ brand, fields, allowed, editable, inheritFrom }: { readonly brand: Brand; readonly fields: BrandFields; readonly allowed: boolean; readonly editable: boolean; readonly inheritFrom: string | null }): ReactNode {
   const off = !allowed || !editable;
   return (
     <section id="branding" className={`p-6 sm:p-8 ${panelClass}`}>
       <SectionTitle icon={Palette}>Report branding</SectionTitle>
-      <p className="mb-5 text-fg-3">Put your own name, logo and color on reports, share links and report emails, so clients see your brand.</p>
+      <p className="mb-5 text-fg-3">
+        Put your own name, logo and color on reports, share links and report emails, so clients see your brand.
+        {inheritFrom ? ` Anything left blank here uses the branding of ${inheritFrom}.` : ""}
+      </p>
       {allowed ? null : (
         <div className="mb-5">
           <Notice kind="lamp">Your own branding comes with the MSP plan.</Notice>
@@ -137,7 +140,7 @@ export default async function SettingsPage({ searchParams }: { readonly searchPa
   const [brand, [row]] = await Promise.all([brandFor(workspace.id), sql`select brand_name, brand_color, brand_footer, brand_hide_us from workspaces where id = ${workspace.id}`]);
   const fields: BrandFields = {
     name: String(row?.brand_name ?? ""),
-    color: String(row?.brand_color ?? DEFAULT_COLOR),
+    color: String(row?.brand_color ?? (workspace.parentId ? brand.color : DEFAULT_COLOR)),
     footer: String(row?.brand_footer ?? ""),
     hideUs: Boolean(row?.brand_hide_us),
   };
@@ -175,7 +178,7 @@ export default async function SettingsPage({ searchParams }: { readonly searchPa
             </ButtonLink>
           </div>
         </section>
-        <Branding brand={brand} fields={fields} allowed={plan.whiteLabel} editable={canEdit(workspace)} />
+        <Branding brand={brand} fields={fields} allowed={plan.whiteLabel} editable={canEdit(workspace)} inheritFrom={workspace.parentName} />
         <section className={`p-6 sm:p-8 ${panelClass}`}>
           <SectionTitle icon={ShieldCheck}>Two-step login</SectionTitle>
           <div className="mt-2">

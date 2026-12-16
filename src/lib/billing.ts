@@ -61,13 +61,16 @@ export function planOf(subscription: Stripe.Subscription): PlanId {
 export async function applyPlanLimits(workspaceId: string, plan: PlanId): Promise<void> {
   const limits = PLANS[plan];
   const fallback = fastestSchedule(limits) ?? "off";
+  // An MSP workspace shares its plan with its clients, so the limits cover all of them.
+  const family = sql`(select id from workspaces where id = ${workspaceId} or parent_id = ${workspaceId})`;
+  await sql`update workspaces set plan = ${plan} where parent_id = ${workspaceId}`;
   await sql`
     update targets set schedule = ${fallback}
-    where workspace_id = ${workspaceId} and schedule not in ${sql([...limits.schedules])}`;
+    where workspace_id in ${family} and schedule not in ${sql([...limits.schedules])}`;
   await sql`
     update targets set schedule = 'off', next_run_at = null
-    where workspace_id = ${workspaceId} and id not in (
-      select id from targets where workspace_id = ${workspaceId} and agent_id is null order by created_at limit ${limits.maxTargets})
+    where workspace_id in ${family} and id not in (
+      select id from targets where workspace_id in ${family} and agent_id is null order by created_at limit ${limits.maxTargets})
       and agent_id is null and schedule <> 'off'`;
 }
 

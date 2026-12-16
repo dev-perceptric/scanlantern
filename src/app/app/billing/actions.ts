@@ -16,6 +16,7 @@ function back(error: string): never {
 async function billingWorkspace(): Promise<{ readonly userId: string; readonly email: string; readonly workspaceId: string; readonly name: string }> {
   const { user, workspace } = await requireWorkspace();
   if (!BILLING_ROLES.has(workspace.role)) back("Only an owner or admin can change billing.");
+  if (workspace.parentId) back(`Billing for this client is handled in ${workspace.parentName ?? "the MSP workspace"}.`);
   return { userId: user.id, email: user.email, workspaceId: workspace.id, name: workspace.name };
 }
 

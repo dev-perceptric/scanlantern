@@ -80,9 +80,15 @@ export function logoType(bytes: Uint8Array): LogoType | null {
   return null;
 }
 
-/** The workspace's branding. Plans without white-label get the plain ScanLantern look. */
+/** The workspace's branding. Plans without white-label get the plain ScanLantern look. A client workspace uses its MSP's branding for anything it hasn't set. */
 export async function brandFor(workspaceId: string): Promise<Brand> {
-  const [row] = await sql`select name, plan, brand_name, brand_color, brand_logo, brand_logo_type, brand_footer, brand_hide_us from workspaces where id = ${workspaceId}`;
+  const [row] = await sql`
+    select w.name, w.plan,
+      coalesce(w.brand_name, p.brand_name) as brand_name, coalesce(w.brand_color, p.brand_color) as brand_color,
+      case when w.brand_logo is not null then w.brand_logo else p.brand_logo end as brand_logo,
+      case when w.brand_logo is not null then w.brand_logo_type else p.brand_logo_type end as brand_logo_type,
+      coalesce(w.brand_footer, p.brand_footer) as brand_footer, w.brand_hide_us or coalesce(p.brand_hide_us, false) as brand_hide_us
+    from workspaces w left join workspaces p on p.id = w.parent_id where w.id = ${workspaceId}`;
   const workspaceName = String(row?.name ?? "");
   const whiteLabel = planFor(String(row?.plan ?? "free")).whiteLabel;
   if (!row || !whiteLabel) return { company: workspaceName, color: DEFAULT_COLOR, logo: null, footer: "", hideUs: false, whiteLabel };

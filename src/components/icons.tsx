@@ -5,6 +5,8 @@ import {
   Scale,
   Activity,
   BellRing,
+  Building2,
+  Users,
   Braces,
   Calendar,
   CalendarClock,
@@ -125,6 +127,8 @@ export const NAV_GROUPS: readonly { readonly heading: string; readonly items: re
   {
     heading: "Account",
     items: [
+      { href: "/app/clients", label: "Clients", icon: Building2 },
+      { href: "/app/team", label: "Team", icon: Users },
       { href: "/app/settings", label: "Settings", icon: Settings },
       { href: "/app/billing", label: "Billing", icon: CreditCard },
     ],
@@ -146,5 +150,7 @@ export const PAGE_ICON = {
   rules: Scale,
   reports: Send,
   alerts: BellRing,
+  team: Users,
+  clients: Building2,
   activity: Activity,
 } as const satisfies Readonly<Record<string, LucideIcon>>;

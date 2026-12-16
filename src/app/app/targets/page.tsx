@@ -8,17 +8,19 @@ import { ButtonLink, Empty, GradeBadge, panelClass, timeAgo } from "@/components
 import { requireWorkspace } from "@/lib/auth";
 import { planFor, SCHEDULE_LABEL } from "@/lib/plans";
 import { listTargets } from "@/lib/queries";
+import { familyTargetCount } from "@/lib/teams";
 
 export const metadata: Metadata = { title: "Targets" };
 
 export default async function TargetsPage(): Promise<ReactNode> {
   const { workspace } = await requireWorkspace();
-  const targets = await listTargets(workspace.id);
+  const [targets, used] = await Promise.all([listTargets(workspace.id), familyTargetCount(workspace.id)]);
   const plan = planFor(workspace.plan);
+  const shared = used !== targets.length;
   return (
     <>
       <PageTitle title="Targets" icon={PAGE_ICON.targets} action={<ButtonLink href="/app/targets/new" icon={Plus}>Add a target</ButtonLink>}>
-        {targets.length} of {plan.maxTargets} used on the {plan.name} plan.
+        {used} of {plan.maxTargets} used on the {plan.name} plan{shared ? `, counting all your client workspaces. ${targets.length} in this one` : ""}.
       </PageTitle>
       {targets.length ? (
         <div className={`overflow-x-auto ${panelClass}`}>

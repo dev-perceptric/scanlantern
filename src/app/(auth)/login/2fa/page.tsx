@@ -17,6 +17,7 @@ export default async function TwoFactorPage({ searchParams }: { readonly searchP
   return (
     <AuthShell title="Enter your code" icon={Smartphone} error={param(query.error)}>
       <form action={checkTwoFactor} className="space-y-5">
+        {param(query.next) ? <input type="hidden" name="next" value={param(query.next)} /> : null}
         <Field label="6-digit code from your authenticator app">
           <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required autoFocus className={`${inputClass} font-mono text-lg tracking-widest [font-variation-settings:normal]`} />
         </Field>

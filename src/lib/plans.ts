@@ -36,6 +36,10 @@ export interface Plan {
   readonly alertKinds: readonly ChannelKind[];
   /** How many alert channels the workspace can keep. */
   readonly alertChannels: number;
+  /** How many people can be in one workspace, counting open invites. */
+  readonly seats: number;
+  /** How many client workspaces an MSP workspace can hold. */
+  readonly clients: number;
 }
 
 const FREE_TARGETS = 1;
@@ -55,15 +59,20 @@ const FREE_CHANNELS = 2;
 const STARTER_CHANNELS = 10;
 const PRO_CHANNELS = 25;
 const MSP_CHANNELS = 100;
+const FREE_SEATS = 1;
+const STARTER_SEATS = 3;
+const PRO_SEATS = 10;
+const MSP_SEATS = 50;
+const MSP_CLIENTS = 100;
 const EMAIL_ONLY: readonly ChannelKind[] = ["email"];
 const CHAT_KINDS: readonly ChannelKind[] = ["email", "slack", "teams"];
 const ALL_KINDS: readonly ChannelKind[] = ["email", "slack", "teams", "webhook"];
 
 export const PLANS: Readonly<Record<PlanId, Plan>> = {
-  free: { name: "Free", priceMonthly: 0, maxTargets: FREE_TARGETS, schedules: ["off", "once", "monthly", "quarterly"], ports: "top", attack: false, login: false, openvas: false, agents: 0, nessus: false, reportSchedules: 0, whiteLabel: false, alertKinds: EMAIL_ONLY, alertChannels: FREE_CHANNELS },
-  starter: { name: "Starter", priceMonthly: STARTER_PRICE, maxTargets: STARTER_TARGETS, schedules: ["off", "once", "weekly", "monthly", "quarterly"], ports: "full", attack: true, login: true, openvas: true, agents: STARTER_AGENTS, nessus: true, reportSchedules: STARTER_REPORTS, whiteLabel: false, alertKinds: CHAT_KINDS, alertChannels: STARTER_CHANNELS },
-  pro: { name: "Pro", priceMonthly: PRO_PRICE, maxTargets: PRO_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true, agents: PRO_AGENTS, nessus: true, reportSchedules: PRO_REPORTS, whiteLabel: false, alertKinds: ALL_KINDS, alertChannels: PRO_CHANNELS },
-  msp: { name: "MSP", priceMonthly: MSP_PRICE, maxTargets: MSP_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true, agents: MSP_AGENTS, nessus: true, reportSchedules: MSP_REPORTS, whiteLabel: true, alertKinds: ALL_KINDS, alertChannels: MSP_CHANNELS },
+  free: { name: "Free", priceMonthly: 0, maxTargets: FREE_TARGETS, schedules: ["off", "once", "monthly", "quarterly"], ports: "top", attack: false, login: false, openvas: false, agents: 0, nessus: false, reportSchedules: 0, whiteLabel: false, alertKinds: EMAIL_ONLY, alertChannels: FREE_CHANNELS, seats: FREE_SEATS, clients: 0 },
+  starter: { name: "Starter", priceMonthly: STARTER_PRICE, maxTargets: STARTER_TARGETS, schedules: ["off", "once", "weekly", "monthly", "quarterly"], ports: "full", attack: true, login: true, openvas: true, agents: STARTER_AGENTS, nessus: true, reportSchedules: STARTER_REPORTS, whiteLabel: false, alertKinds: CHAT_KINDS, alertChannels: STARTER_CHANNELS, seats: STARTER_SEATS, clients: 0 },
+  pro: { name: "Pro", priceMonthly: PRO_PRICE, maxTargets: PRO_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true, agents: PRO_AGENTS, nessus: true, reportSchedules: PRO_REPORTS, whiteLabel: false, alertKinds: ALL_KINDS, alertChannels: PRO_CHANNELS, seats: PRO_SEATS, clients: 0 },
+  msp: { name: "MSP", priceMonthly: MSP_PRICE, maxTargets: MSP_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true, agents: MSP_AGENTS, nessus: true, reportSchedules: MSP_REPORTS, whiteLabel: true, alertKinds: ALL_KINDS, alertChannels: MSP_CHANNELS, seats: MSP_SEATS, clients: MSP_CLIENTS },
 };
 
 export const planFor = (id: string): Plan => PLANS[(PLAN_IDS as readonly string[]).includes(id) ? (id as PlanId) : "free"]; // guarded by the includes check

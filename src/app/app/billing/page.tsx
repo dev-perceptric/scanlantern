@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { ArrowUpRight, BellRing, CalendarClock, Check, CircleAlert, CircleCheck, Cpu, CreditCard, Minus, Network, Palette, Receipt, Send, Server, Sparkles, Swords, Target, Upload, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BellRing, Building2, CalendarClock, Check, CircleAlert, CircleCheck, Cpu, CreditCard, Minus, Network, Palette, Receipt, Send, Server, Sparkles, Swords, Target, Upload, Users, type LucideIcon } from "lucide-react";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { PAGE_ICON } from "@/components/icons";
 import { IconTile, Notice, SectionTitle, buttonClass, panelClass } from "@/components/ui";
@@ -150,6 +150,12 @@ function PlanCard(props: { readonly id: PlanId; readonly current: PlanId; readon
         <Row icon={Palette} label="Your own branding">
           <Yes on={plan.whiteLabel} />
         </Row>
+        <Row icon={Users} label="People per workspace">
+          {plan.seats}
+        </Row>
+        <Row icon={Building2} label="Client workspaces">
+          {plan.clients ? plan.clients : <Yes on={false} />}
+        </Row>
       </dl>
       <div className="mt-auto">
         <PlanButton {...props} />
@@ -158,9 +164,22 @@ function PlanCard(props: { readonly id: PlanId; readonly current: PlanId; readon
   );
 }
 
+/** A client workspace shares its MSP's plan, so there is nothing to pay here. */
+function ClientBilling({ name, plan }: { readonly name: string; readonly plan: string }): ReactNode {
+  return (
+    <>
+      <PageTitle title="Billing" icon={PAGE_ICON.billing}>
+        This client workspace uses the {plan} plan of {name}.
+      </PageTitle>
+      <Notice>Billing, plan changes and invoices are handled in {name}. Its targets limit counts this workspace too.</Notice>
+    </>
+  );
+}
+
 export default async function BillingPage({ searchParams }: { readonly searchParams: SearchParams }): Promise<ReactNode> {
   const query = await searchParams;
   const { workspace } = await requireWorkspace();
+  if (workspace.parentId) return <ClientBilling name={workspace.parentName ?? "your MSP workspace"} plan={planFor(workspace.plan).name} />;
   const [row] = await sql`select plan, stripe_customer_id, billing_status, billing_period_end, billing_cancel_at_end from workspaces where id = ${workspace.id}`;
   const billing: Billing = { customer: Boolean(row.stripe_customer_id), status: row.billing_status, periodEnd: row.billing_period_end, cancelAtEnd: row.billing_cancel_at_end };
   const plan = planFor(String(row.plan));

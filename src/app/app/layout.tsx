@@ -4,34 +4,35 @@ import { LogOut } from "lucide-react";
 import { AppNav } from "@/components/app/AppNav";
 import { ThemeToggle } from "@/components/Theme";
 import { Logo } from "@/components/ui";
-import { requireWorkspace } from "@/lib/auth";
+import { WorkspaceSwitcher, type WorkspaceChoice } from "@/components/app/WorkspaceSwitcher";
+import { ROLE_LABEL, requireWorkspace, workspacesFor, type Workspace } from "@/lib/auth";
 import { planFor } from "@/lib/plans";
 import { logOut } from "../(auth)/actions";
 
 export const dynamic = "force-dynamic";
 
-const initial = (name: string): string => (name.trim()[0] ?? "S").toUpperCase();
+const choiceOf = (workspace: Workspace): WorkspaceChoice => ({
+  id: workspace.id,
+  name: workspace.name,
+  detail: workspace.parentId ? `Client of ${workspace.parentName ?? "an MSP"}` : `${planFor(workspace.plan).name} plan, ${ROLE_LABEL[workspace.role].toLowerCase()}`,
+  isClient: Boolean(workspace.parentId),
+});
 
 export default async function AppLayout({ children }: { readonly children: ReactNode }): Promise<ReactNode> {
   const { user, workspace } = await requireWorkspace();
+  const all = await workspacesFor(user.id);
+  const hasClients = !workspace.parentId && planFor(workspace.plan).clients > 0;
+  const hide = workspace.parentId ? ["/app/clients"] : [];
   return (
     <div className="min-h-screen md:grid md:grid-cols-[16.5rem_1fr] print:block">
-      <aside className="no-print bg-deep shadow-[1px_0_0_var(--line)] md:sticky md:top-0 md:flex md:h-screen md:flex-col">
+      <aside className="no-print bg-deep shadow-[1px_0_0_var(--line)] md:sticky md:top-0 md:flex md:h-screen md:flex-col md:overflow-y-auto">
         <div className="flex items-center justify-between gap-4 px-5 pb-4 pt-5 md:block md:px-5 md:pb-6">
           <Link href="/app" aria-label="Overview" className="inline-flex">
             <Logo />
           </Link>
-          <div className="flex min-w-0 items-center gap-3 rounded-md md:mt-6 md:bg-bg-7 md:p-2.5 md:contour">
-            <span className="grid size-8 shrink-0 place-items-center rounded-sm bg-lamp-soft font-bold text-lamp-ink" aria-hidden="true">
-              {initial(workspace.name)}
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-fg-1">{workspace.name}</span>
-              <span className="block text-xs text-fg-4">{planFor(workspace.plan).name} plan</span>
-            </span>
-          </div>
+          <WorkspaceSwitcher current={choiceOf(workspace)} choices={all.map(choiceOf)} clientsLink={hasClients} />
         </div>
-        <AppNav />
+        <AppNav hide={hide} />
         <div className="mt-auto hidden space-y-4 px-5 py-5 shadow-[0_-1px_0_var(--line)] md:block">
           <ThemeToggle />
           <div className="flex items-center justify-between gap-2">

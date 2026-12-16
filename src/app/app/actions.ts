@@ -19,6 +19,7 @@ import { getTargetLogin, looksLikeId, saveLogin } from "@/lib/queries";
 import { applyRules } from "@/lib/risk";
 import { STEP_LABEL, isPickable, queueScan, stepAllowed, storedChecks, wantsAttack, type StepName } from "@/lib/scans";
 import { checkRule, type ScheduleRule } from "@/lib/schedule";
+import { familyTargetCount } from "@/lib/teams";
 import { checkOwnership, viaParent } from "@/lib/verify";
 
 const MANUAL_SCANS_PER_HOUR = 10;
@@ -78,8 +79,7 @@ interface NewTarget {
 async function createTarget(input: NewTarget): Promise<string> {
   const { workspaceId, userId, plan, host, path } = input;
   const limit = planFor(plan).maxTargets;
-  const [{ count }] = await sql`select count(*)::int as count from targets where workspace_id = ${workspaceId}`;
-  if (count >= limit) fail(path, `Your plan allows ${limit} target${limit === 1 ? "" : "s"}. Remove one or upgrade.`);
+  if ((await familyTargetCount(workspaceId)) >= limit) fail(path, `Your plan allows ${limit} target${limit === 1 ? "" : "s"}. Remove one or upgrade.`);
   const [target] = await sql`
     insert into targets (workspace_id, host, verify_token, consent_at, consent_ip, consent_user_id)
     values (${workspaceId}, ${host}, ${randomToken()}, now(), ${await clientIp()}, ${userId})
@@ -456,8 +456,7 @@ export async function addNetwork(form: FormData): Promise<void> {
   const checked = parseNetwork(String(form.get("network") ?? ""));
   if (!checked.ok) return fail(path, checked.error);
   const limit = planFor(plan).maxTargets;
-  const [{ count }] = await sql`select count(*)::int as count from targets where workspace_id = ${workspaceId}`;
-  if (count >= limit) fail(path, `Your plan allows ${limit} target${limit === 1 ? "" : "s"}, and networks count as targets. Remove one or upgrade.`);
+  if ((await familyTargetCount(workspaceId)) >= limit) fail(path, `Your plan allows ${limit} target${limit === 1 ? "" : "s"}, and networks count as targets. Remove one or upgrade.`);
   const [target] = await sql`
     insert into targets (workspace_id, host, verify_token, verified_at, verify_method, verify_checked_at, consent_at, consent_ip, consent_user_id, agent_id)
     values (${workspaceId}, ${checked.network}, ${randomToken()}, now(), 'agent', now(), now(), ${await clientIp()}, ${userId}, ${agent.id})

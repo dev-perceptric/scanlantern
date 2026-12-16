@@ -3,9 +3,10 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { sql } from "@/lib/db";
-import { audit, clientIp, completeTwoFactor, endSession, getSession, hashPassword, rateLimit, startSession, verifyPassword } from "@/lib/auth";
+import { audit, clientIp, completeTwoFactor, endSession, getSession, hashPassword, pickWorkspace, rateLimit, requireUser, safeNext, startSession, verifyPassword } from "@/lib/auth";
 import { randomToken, sha256 } from "@/lib/crypto";
 import { appUrl, sendMessage } from "@/lib/email";
+import { acceptInvite, findInvite } from "@/lib/teams";
 import { codeMatches } from "@/lib/totp";
 
 const MIN_PASSWORD = 10;
@@ -71,16 +72,18 @@ export async function signUp(form: FormData): Promise<void> {
 }
 
 export async function logIn(form: FormData): Promise<void> {
+  const next = safeNext(String(form.get("next") ?? ""));
+  const keep: Record<string, string> = next === "/app" ? {} : { next };
   const parsed = LogIn.safeParse(Object.fromEntries(form));
-  if (!parsed.success) back("/login", "Enter your email and password.");
+  if (!parsed.success) back("/login", "Enter your email and password.", keep);
   const email = parsed.data.email.trim().toLowerCase();
-  if (!(await rateLimit(`login:${email}`, LOGIN_TRIES, WINDOW_SECONDS))) back("/login", "Too many tries. Wait 15 minutes and try again.");
+  if (!(await rateLimit(`login:${email}`, LOGIN_TRIES, WINDOW_SECONDS))) back("/login", "Too many tries. Wait 15 minutes and try again.", keep);
   const [user] = await sql`select id, password_hash, totp_enabled from users where email = ${email}`;
   const ok = user ? await verifyPassword(user.password_hash, parsed.data.password) : false;
-  if (!user || !ok) back("/login", "That email and password don't match.");
+  if (!user || !ok) back("/login", "That email and password don't match.", keep);
   await startSession(user.id, user.totp_enabled);
   await audit(null, user.id, "user.login");
-  redirect(user.totp_enabled ? "/login/2fa" : "/app");
+  redirect(user.totp_enabled ? `/login/2fa?${new URLSearchParams(keep).toString()}` : next);
 }
 
 export async function checkTwoFactor(form: FormData): Promise<void> {
@@ -90,7 +93,7 @@ export async function checkTwoFactor(form: FormData): Promise<void> {
   const [row] = await sql`select totp_secret from users where id = ${session.user.id}`;
   if (!row?.totp_secret || !codeMatches(row.totp_secret, String(form.get("code") ?? ""))) back("/login/2fa", "That code didn't work. Check the time on your phone and try again.");
   await completeTwoFactor(session.user.id);
-  redirect("/app");
+  redirect(safeNext(String(form.get("next") ?? "")));
 }
 
 const ResetRequest = z.object({ email: z.string().trim().max(MAX_TEXT) });
@@ -142,7 +145,60 @@ export async function resetPassword(form: FormData): Promise<void> {
   redirect("/login?ok=reset");
 }
 
-export async function logOut(): Promise<void> {
+export async function logOut(form?: FormData): Promise<void> {
   await endSession();
-  redirect("/");
+  const next = form?.get("next");
+  redirect(next ? safeNext(String(next)) : "/");
+}
+
+// ---------- Invites ----------
+
+const JoinForm = z.object({ token: z.string().min(1).max(MAX_TEXT), name: z.string().trim().max(MAX_TEXT), password: z.string().min(MIN_PASSWORD).max(MAX_PASSWORD) });
+
+/** Makes an account from an invite. The invite proves the email, since only that inbox got the link. */
+export async function joinByInvite(form: FormData): Promise<void> {
+  const token = String(form.get("token") ?? "");
+  const page = `/invite/${encodeURIComponent(token)}`;
+  const parsed = JoinForm.safeParse(Object.fromEntries(form));
+  if (!parsed.success) redirect(`${page}?${new URLSearchParams({ error: `Use a password of at least ${MIN_PASSWORD} characters.` }).toString()}`);
+  if (!(await rateLimit(`signup:${await clientIp()}`, SIGNUPS_PER_IP, HOUR_SECONDS))) redirect(`${page}?${new URLSearchParams({ error: "Too many sign-ups from your network. Try again in an hour." }).toString()}`);
+  const invite = await findInvite(parsed.data.token);
+  if (!invite || invite.expired) redirect(page);
+  const [exists] = await sql`select 1 from users where email = ${invite.email}`;
+  if (exists) redirect(`/login?${new URLSearchParams({ next: page }).toString()}`);
+  const passwordHash = await hashPassword(parsed.data.password);
+  const [user] = await sql`insert into users (email, name, password_hash) values (${invite.email}, ${parsed.data.name}, ${passwordHash}) returning id`;
+  const userId = String(user.id);
+  await acceptInvite(invite, userId);
+  await audit(invite.workspaceId, userId, "team.join", { email: invite.email, role: invite.role, newAccount: true });
+  await startSession(userId, false, invite.workspaceId);
+  redirect("/app");
+}
+
+/** Accepts an invite for the signed-in person, whose email must match it. */
+export async function acceptInviteAction(form: FormData): Promise<void> {
+  const token = String(form.get("token") ?? "");
+  const user = await requireUser();
+  const invite = await findInvite(token);
+  if (!invite || invite.expired || invite.email !== user.email) redirect(`/invite/${encodeURIComponent(token)}`);
+  await acceptInvite(invite, user.id);
+  await audit(invite.workspaceId, user.id, "team.join", { email: invite.email, role: invite.role });
+  await pickWorkspace(invite.workspaceId);
+  redirect("/app");
+}
+
+/** For someone who isn't in any workspace any more: makes a new one they own. */
+export async function createOwnWorkspace(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const name = String(form.get("company") ?? "").trim().slice(0, MAX_TEXT);
+  if (!name) back("/welcome", "Give your workspace a name.");
+  const workspaceId = await sql.begin(async (tx) => {
+    const [workspace] = await tx`insert into workspaces (name, alert_email) values (${name}, ${user.email}) returning id`;
+    await tx`insert into memberships (workspace_id, user_id, role) values (${workspace.id}, ${user.id}, 'owner')`;
+    await tx`insert into alert_channels (workspace_id, kind, name, address, events, min_severity, created_by) values (${workspace.id}, 'email', 'Alert email', ${user.email}, ${["finding.new", "subdomain.new"]}, 'high', ${user.id})`;
+    return String(workspace.id);
+  });
+  await audit(workspaceId, user.id, "workspace.create");
+  await pickWorkspace(workspaceId);
+  redirect("/app");
 }
