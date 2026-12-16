@@ -11,6 +11,7 @@ import { describeService, isOpenResolver, parseGrepable, probeBytes, UDP_PORTS, 
 import { cvssScore, isSeverity, type FindingInput } from "../src/lib/findings";
 import type { ApiKind, ApiSetup } from "../src/lib/api";
 import { safeGet } from "../src/lib/checks/http";
+import { SCAN_USER_AGENT } from "../src/lib/scanner-info";
 import { loginSecrets, redact, type LoginSetup } from "../src/lib/login";
 import type { FoundName } from "../src/lib/subdomains";
 import { zapFindings, zapPlan, type ZapApi, type ZapMode, type ZapReport } from "../src/lib/zap";
@@ -25,7 +26,7 @@ const SUBFINDER_MAX_MINUTES = "3";
 const SUBFINDER_SOURCE_TIMEOUT_S = "20";
 const MAX_OUTPUT_BYTES = 20_000_000;
 const MAX_EVIDENCE = 2000;
-const USER_AGENT = "ScanLantern/1.0 (+https://scanlantern.com/scanner)";
+const USER_AGENT = SCAN_USER_AGENT;
 const TESTSSL = process.env.TESTSSL_PATH ?? "testssl.sh";
 
 interface RunResult {

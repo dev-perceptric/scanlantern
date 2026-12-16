@@ -1,13 +1,14 @@
 import http from "node:http";
 import https from "node:https";
 import { resolvePublic } from "../net";
+import { SCAN_USER_AGENT } from "../scanner-info";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_BYTES = 65_536;
 const MAX_REDIRECTS = 5;
 const HTTPS_PROTOCOL = "https:";
 const HTTP_PROTOCOL = "http:";
-const UA = "ScanLantern/1.0 (+https://scanlantern.com/scanner)";
+const UA = SCAN_USER_AGENT;
 
 export interface SafeResponse {
   readonly url: string;

@@ -4,6 +4,7 @@ import { sql } from "../src/lib/db";
 import { sendMessage, type EmailBrand } from "../src/lib/email";
 import { HostError, resolvePublic } from "../src/lib/net";
 import { brandFor } from "../src/lib/reports";
+import { ALERT_USER_AGENT } from "../src/lib/scanner-info";
 import { bodyFor, signWebhook, toEmail } from "../src/lib/alert-format";
 import { isChannelKind, type AlertEvent, type ChannelKind } from "../src/lib/alert-types";
 
@@ -71,7 +72,7 @@ async function sendHttpAlert(item: Claimed, kind: Exclude<ChannelKind, "email">)
   const signature: Readonly<Record<string, string>> = kind === "webhook" && item.secretSealed ? { "X-ScanLantern-Signature": signWebhook(decrypt(item.secretSealed), timestamp, body) } : {};
   const headers: Readonly<Record<string, string>> = {
     "Content-Type": "application/json",
-    "User-Agent": "ScanLantern-Alerts/1.0",
+    "User-Agent": ALERT_USER_AGENT,
     "X-ScanLantern-Event": item.event.type,
     "X-ScanLantern-Delivery": item.id,
     ...signature,

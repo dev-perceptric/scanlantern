@@ -282,6 +282,9 @@ export interface FindingFilter {
   /** Only these findings. */
   readonly ids?: readonly string[];
   readonly sort?: FindingSort;
+  /** For paging: at most this many, after skipping offset. */
+  readonly limit?: number;
+  readonly offset?: number;
 }
 
 /** The order for each sort. A function, so it can use SEVERITY_ORDER defined further down. */
@@ -300,7 +303,8 @@ export async function listFindings(workspaceId: string, filter: FindingFilter = 
       ${filter.targetId ? sql`and f.target_id = ${filter.targetId}` : sql``}
       ${filter.tag ? sql`and exists (select 1 from unnest(f.tags || t.tags) as tag where lower(tag) = lower(${filter.tag}))` : sql``}
       ${filter.ids ? sql`and f.id in ${sql(filter.ids.length ? [...filter.ids] : ["00000000-0000-0000-0000-000000000000"])}` : sql``}
-    order by ${sortSql(filter.sort ?? "severity")}, f.last_seen_at desc`;
+    order by ${sortSql(filter.sort ?? "severity")}, f.last_seen_at desc, f.id
+    ${filter.limit ? sql`limit ${filter.limit} offset ${filter.offset ?? 0}` : sql``}`;
   return rows.map(toFinding);
 }
 

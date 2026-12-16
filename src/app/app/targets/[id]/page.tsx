@@ -73,6 +73,9 @@ function VerifyBox({ target }: { readonly target: TargetRow }): ReactNode {
           Check now
         </button>
       </form>
+      <p className="mt-6 text-sm text-fg-3">
+        Behind a firewall or WAF? Allow <a className="sl-link font-semibold" href="/scanner" target="_blank" rel="noopener">our scanner IP addresses</a> so scans aren&apos;t blocked.
+      </p>
     </section>
   );
 }

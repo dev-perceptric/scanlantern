@@ -129,6 +129,7 @@ export const NAV_GROUPS: readonly { readonly heading: string; readonly items: re
     items: [
       { href: "/app/clients", label: "Clients", icon: Building2 },
       { href: "/app/team", label: "Team", icon: Users },
+      { href: "/app/api", label: "API", icon: Braces },
       { href: "/app/settings", label: "Settings", icon: Settings },
       { href: "/app/billing", label: "Billing", icon: CreditCard },
     ],
@@ -152,5 +153,6 @@ export const PAGE_ICON = {
   alerts: BellRing,
   team: Users,
   clients: Building2,
+  api: Braces,
   activity: Activity,
 } as const satisfies Readonly<Record<string, LucideIcon>>;
