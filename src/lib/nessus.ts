@@ -1,7 +1,7 @@
 // Reading Nessus results: the .nessus (v2) XML file that Nessus, Nessus Manager and Tenable export.
 import { isIP } from "node:net";
 import { XMLParser } from "fast-xml-parser";
-import type { FindingInput, Severity } from "./findings";
+import { cvssScore, type FindingInput, type Severity } from "./findings";
 
 /** Largest .nessus file we read, from an upload or the API. */
 export const MAX_NESSUS_BYTES = 25_165_824; // 24 MB, under the server action body limit in next.config.ts
@@ -81,6 +81,15 @@ function references(pluginId: string, item: Node): readonly string[] {
   return [`https://www.tenable.com/plugins/nessus/${encodeURIComponent(pluginId)}`, ...cves, ...seeAlso];
 }
 
+/** CVSS v3 when the plugin has it, else v2, plus the plugin's CVE ids. */
+function nessusScores(item: Node): Pick<FindingInput, "cvss" | "cves"> {
+  const v3 = cvssScore(text(item.cvss3_base_score));
+  const v2 = cvssScore(text(item.cvss_base_score));
+  const cves = texts(item.cve).slice(0, MAX_CVE_LINKS);
+  if (v3) return { cvss: { score: v3, vector: text(item.cvss3_vector) }, cves };
+  return v2 ? { cvss: { score: v2, vector: text(item.cvss_vector) }, cves } : { cves };
+}
+
 function toFinding(key: string, item: Node): FindingInput | undefined {
   const severity = SEVERITY_BY_NUMBER[attr(item, "severity")];
   const pluginId = attr(item, "pluginID");
@@ -99,6 +108,7 @@ function toFinding(key: string, item: Node): FindingInput | undefined {
     fix: { steps: fixSteps(text(item.solution)) },
     evidence: cut(output ? `${where}\n${output}` : where, MAX_EVIDENCE),
     refs: references(pluginId, item),
+    ...nessusScores(item),
   };
 }
 

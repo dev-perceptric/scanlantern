@@ -5,6 +5,7 @@ import { sql } from "./db";
 import { isLoginMethod, type LoginHeader, type LoginSetup, type LoginSummary } from "./login";
 import { isSeverity, isStatus, type FindingStatus, type Fix, type Severity } from "./findings";
 import { gradeFor, type Grade } from "./grade";
+import { allTags } from "./risk";
 import { isSchedule, type Schedule } from "./plans";
 import type { ScanStep } from "./scans";
 
@@ -30,6 +31,7 @@ export interface TargetRow {
   /** Set when this target is a private network that an internal agent scans. */
   readonly agentId: string | null;
   readonly agentName: string | null;
+  readonly tags: readonly string[];
 }
 
 export interface FindingRow {
@@ -49,6 +51,21 @@ export interface FindingRow {
   readonly firstSeenAt: Date;
   readonly lastSeenAt: Date;
   readonly fixedAt: Date | null;
+  /** The finding's own tags. */
+  readonly ownTags: readonly string[];
+  /** Its own tags plus its target's. */
+  readonly tags: readonly string[];
+  readonly cves: readonly string[];
+  readonly cvssScore: number | null;
+  readonly cvssVector: string | null;
+  /** Chance (0 to 1) of an attack in the next 30 days, from EPSS. */
+  readonly epss: number | null;
+  readonly epssPercentile: number | null;
+  /** On the CISA Known Exploited Vulnerabilities list. */
+  readonly kev: boolean;
+  /** The severity the scanner gave, before any rule. */
+  readonly scannerSeverity: Severity;
+  readonly ruleId: string | null;
 }
 
 export interface ScanRow {
@@ -78,6 +95,13 @@ export interface FindingEvent {
 type Row = Readonly<Record<string, unknown>>;
 
 const asDate = (value: unknown): Date | null => (value instanceof Date ? value : null);
+const asStrings = (value: unknown): readonly string[] => (Array.isArray(value) ? value.map(String) : []);
+/** numeric columns come back as strings from postgres. */
+const asNumber = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
 const asSeverities = (value: unknown): Severity[] => (Array.isArray(value) ? value.filter((item): item is Severity => typeof item === "string" && isSeverity(item)) : []);
 
 function toTarget(row: Row): TargetRow {
@@ -102,6 +126,7 @@ function toTarget(row: Row): TargetRow {
     hasApi: Boolean(row.has_api),
     agentId: row.agent_id ? String(row.agent_id) : null,
     agentName: row.agent_name ? String(row.agent_name) : null,
+    tags: asStrings(row.tags),
   };
 }
 
@@ -113,6 +138,7 @@ function toFix(value: unknown): Fix {
 
 function toFinding(row: Row): FindingRow {
   const severity = String(row.severity);
+  const scannerSeverity = String(row.scanner_severity);
   const status = String(row.status);
   return {
     id: String(row.id),
@@ -131,6 +157,16 @@ function toFinding(row: Row): FindingRow {
     firstSeenAt: asDate(row.first_seen_at) ?? new Date(),
     lastSeenAt: asDate(row.last_seen_at) ?? new Date(),
     fixedAt: asDate(row.fixed_at),
+    ownTags: asStrings(row.tags),
+    tags: allTags(asStrings(row.target_tags), asStrings(row.tags)),
+    cves: asStrings(row.cves),
+    cvssScore: asNumber(row.cvss_score),
+    cvssVector: row.cvss_vector ? String(row.cvss_vector) : null,
+    epss: asNumber(row.epss),
+    epssPercentile: asNumber(row.epss_percentile),
+    kev: Boolean(row.kev),
+    scannerSeverity: isSeverity(scannerSeverity) ? scannerSeverity : "info",
+    ruleId: row.rule_id ? String(row.rule_id) : null,
   };
 }
 
@@ -235,25 +271,41 @@ export async function saveLogin(targetId: string, login: LoginSetup, userId: str
       secret = excluded.secret, updated_by = excluded.updated_by, updated_at = now()`;
 }
 
+export type FindingSort = "severity" | "epss" | "cvss";
+
 export interface FindingFilter {
   readonly status?: FindingStatus;
   readonly severity?: Severity;
   readonly targetId?: string;
+  /** Matches the finding's own tags or its target's, case blind. */
+  readonly tag?: string;
+  /** Only these findings. */
+  readonly ids?: readonly string[];
+  readonly sort?: FindingSort;
+}
+
+/** The order for each sort. A function, so it can use SEVERITY_ORDER defined further down. */
+function sortSql(sort: FindingSort): typeof SEVERITY_ORDER {
+  if (sort === "epss") return sql`f.kev desc, f.epss desc nulls last, ${SEVERITY_ORDER}`;
+  if (sort === "cvss") return sql`f.cvss_score desc nulls last, ${SEVERITY_ORDER}`;
+  return SEVERITY_ORDER;
 }
 
 export async function listFindings(workspaceId: string, filter: FindingFilter = {}): Promise<readonly FindingRow[]> {
   const rows = await sql`
-    select f.*, t.host from findings f join targets t on t.id = f.target_id
+    select f.*, t.host, t.tags as target_tags from findings f join targets t on t.id = f.target_id
     where f.workspace_id = ${workspaceId}
       ${filter.status ? sql`and f.status = ${filter.status}` : sql``}
       ${filter.severity ? sql`and f.severity = ${filter.severity}` : sql``}
       ${filter.targetId ? sql`and f.target_id = ${filter.targetId}` : sql``}
-    order by case f.severity when 'critical' then 0 when 'high' then 1 when 'medium' then 2 when 'low' then 3 else 4 end, f.last_seen_at desc`;
+      ${filter.tag ? sql`and exists (select 1 from unnest(f.tags || t.tags) as tag where lower(tag) = lower(${filter.tag}))` : sql``}
+      ${filter.ids ? sql`and f.id in ${sql(filter.ids.length ? [...filter.ids] : ["00000000-0000-0000-0000-000000000000"])}` : sql``}
+    order by ${sortSql(filter.sort ?? "severity")}, f.last_seen_at desc`;
   return rows.map(toFinding);
 }
 
 export async function getFinding(workspaceId: string, id: string): Promise<FindingRow | undefined> {
-  const [row] = await sql`select f.*, t.host from findings f join targets t on t.id = f.target_id where f.workspace_id = ${workspaceId} and f.id = ${id}`;
+  const [row] = await sql`select f.*, t.host, t.tags as target_tags from findings f join targets t on t.id = f.target_id where f.workspace_id = ${workspaceId} and f.id = ${id}`;
   return row ? toFinding(row) : undefined;
 }
 
@@ -488,4 +540,25 @@ export async function getNessusLink(workspaceId: string): Promise<NessusLinkRow 
       picked: Boolean(row.picked),
     })),
   };
+}
+
+/** Every tag used in the workspace, on targets or findings, for the filter row. */
+export async function listTags(workspaceId: string): Promise<readonly string[]> {
+  const rows = await sql`
+    select min(tag) as tag from (
+      select unnest(tags) as tag from targets where workspace_id = ${workspaceId}
+      union all
+      select unnest(tags) as tag from findings where workspace_id = ${workspaceId}
+    ) all_tags group by lower(tag) order by lower(tag)`;
+  return rows.map((row) => String(row.tag));
+}
+
+/** Why each accepted finding was accepted: the note on the latest move to accepted, by a person or a rule. */
+export async function acceptedReasons(workspaceId: string): Promise<ReadonlyMap<string, string>> {
+  const rows = await sql`
+    select distinct on (e.finding_id) e.finding_id, e.note
+    from finding_events e join findings f on f.id = e.finding_id
+    where f.workspace_id = ${workspaceId} and f.status = 'accepted' and e.to_status = 'accepted'
+    order by e.finding_id, e.created_at desc`;
+  return new Map(rows.filter((row) => row.note).map((row) => [String(row.finding_id), String(row.note)]));
 }

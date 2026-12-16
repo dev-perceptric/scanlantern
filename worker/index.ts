@@ -5,6 +5,7 @@ import { checkEmail } from "../src/lib/checks/email";
 import { checkHeaders } from "../src/lib/checks/headers";
 import { appUrl, sendMessage } from "../src/lib/email";
 import { alert, autoFix, finish, saveFindings } from "../src/lib/results";
+import { applyRules } from "../src/lib/risk";
 import { SEVERITY_LABEL, type FindingInput, type Scanner } from "../src/lib/findings";
 import { resolvePublic, rootDomain } from "../src/lib/net";
 import { LOGIN_METHOD_LABEL, type LoginSetup } from "../src/lib/login";
@@ -16,6 +17,7 @@ import { cleanNames, keepBest, lookUp, pickForLookup, wildcardAddresses, type Su
 import { checkOwnership } from "../src/lib/verify";
 import { portRange } from "../src/lib/openvas";
 import { clearOpenvasLeftovers, scanOpenvas, type OpenvasSkip } from "./gvm";
+import { refreshCveScores } from "./cve-scores";
 import { syncNessus } from "./nessus-sync";
 import { findSubdomains, scanApi, scanNuclei, scanPorts, scanSsl, scanZap } from "./tools";
 
@@ -26,6 +28,7 @@ const HEARTBEAT_MS = 60_000;
 const RECHECK_DAYS = 30;
 const MAX_ALERT_NAMES = 20;
 const NESSUS_POLL_MS = 15_000;
+const CVE_POLL_MS = 600_000;
 
 interface ClaimedScan {
   readonly id: string;
@@ -315,6 +318,7 @@ async function runScan(scan: ClaimedScan): Promise<void> {
   const { steps, findings } = await runSteps(scan, ips[0]);
   const saved = await saveFindings(scan, findings);
   const fixed = await autoFix(scan, steps);
+  await applyRules(scan.workspaceId);
   await alert(scan, saved);
   // The subdomain search doesn't touch the host, so it can't tell us the host was reachable.
   const hostSteps = steps.filter((step) => step.scanner !== "subdomains");
@@ -364,6 +368,15 @@ async function nessusLane(): Promise<void> {
   setTimeout(() => void nessusLane(), worked ? 0 : NESSUS_POLL_MS);
 }
 
+/** Keeps EPSS and CISA Known Exploited scores fresh for the CVEs in findings. */
+async function cveLane(): Promise<void> {
+  await refreshCveScores().then(
+    (count) => (count ? log(`refreshed scores for ${count} CVEs`) : undefined),
+    (error: unknown) => log(`CVE score refresh error: ${error instanceof Error ? error.message : String(error)}`),
+  );
+  setTimeout(() => void cveLane(), CVE_POLL_MS);
+}
+
 async function housekeeping(): Promise<void> {
   await Promise.all([queueScheduled(), failStale()]).catch((error: unknown) => log(`housekeeping error: ${error instanceof Error ? error.message : String(error)}`));
   setTimeout(() => void housekeeping(), IDLE_POLL_MS);
@@ -373,4 +386,5 @@ log(`worker starting with ${CONCURRENCY} lanes`);
 void clearLeftovers();
 void housekeeping();
 void nessusLane();
+void cveLane();
 Array.from({ length: CONCURRENCY }, (_, index) => void lane(index));

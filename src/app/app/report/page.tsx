@@ -2,22 +2,40 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { PrintButton } from "@/components/app/PrintButton";
-import { Globe, ListChecks, Telescope } from "lucide-react";
+import { Globe, ListChecks, ShieldCheck, Telescope } from "lucide-react";
+import { cvssClass, epssText, isHot } from "@/components/app/RiskBits";
 import { PAGE_ICON } from "@/components/icons";
 import { GradeBadge, LanternMark, SectionTitle, SeverityBadge } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
 import { SEVERITIES, SEVERITY_LABEL } from "@/lib/findings";
 import { GRADE_TEXT, gradeFor } from "@/lib/grade";
 import { rootDomain } from "@/lib/net";
-import { listFindings, listSubdomains, listTargets, looksLikeId } from "@/lib/queries";
+import { acceptedReasons, listFindings, listSubdomains, listTargets, looksLikeId, type FindingRow } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Security report" };
+
+function Scores({ finding }: { readonly finding: FindingRow }): ReactNode {
+  if (finding.cvssScore === null && finding.epss === null && !finding.kev) return null;
+  return (
+    <p className="mt-2 flex flex-wrap gap-x-4 text-sm text-fg-3">
+      {finding.cvssScore !== null ? <span>CVSS <b className={`font-mono ${cvssClass(finding.cvssScore)}`}>{finding.cvssScore.toFixed(1)}</b></span> : null}
+      {finding.epss !== null ? <span>Exploit odds <b className={`font-mono ${isHot(finding.epss, finding.kev) ? "text-critical" : "text-fg-1"}`}>{epssText(finding.epss)}</b></span> : null}
+      {finding.kev ? <b className="text-critical">Known exploited (CISA)</b> : null}
+      {finding.cves.length ? <span className="font-mono">{finding.cves.join(", ")}</span> : null}
+    </p>
+  );
+}
 
 export default async function ReportPage({ searchParams }: { readonly searchParams: SearchParams }): Promise<ReactNode> {
   const { workspace } = await requireWorkspace();
   const target = param((await searchParams).target) ?? "";
   const targetId = looksLikeId(target) ? target : undefined;
-  const [allTargets, findings] = await Promise.all([listTargets(workspace.id), listFindings(workspace.id, { status: "open", targetId })]);
+  const [allTargets, findings, accepted, reasons] = await Promise.all([
+    listTargets(workspace.id),
+    listFindings(workspace.id, { status: "open", targetId }),
+    listFindings(workspace.id, { status: "accepted", targetId }),
+    acceptedReasons(workspace.id),
+  ]);
   const targets = allTargets.filter((item) => item.verifiedAt && (!targetId || item.id === targetId));
   const mains = targets.filter((item) => rootDomain(item.host) === item.host);
   const subdomains = (await Promise.all(mains.map((item) => listSubdomains(workspace.id, item.id)))).flat().filter((item) => item.addresses.length);
@@ -102,6 +120,7 @@ export default async function ReportPage({ searchParams }: { readonly searchPara
               <h3 className="font-bold text-fg-1">{finding.title}</h3>
             </div>
             <p className="mt-2 font-mono text-sm text-fg-4">{finding.host}</p>
+            <Scores finding={finding} />
             <p className="mt-2 text-fg-2">{finding.summary}</p>
             <ol className="mt-2 list-decimal pl-6 text-sm text-fg-3">
               {finding.fix.steps.map((step) => (
@@ -111,6 +130,33 @@ export default async function ReportPage({ searchParams }: { readonly searchPara
           </div>
         ))}
       </section>
+      {accepted.length ? (
+        <section className="mt-10">
+          <SectionTitle icon={ShieldCheck}>Accepted risks</SectionTitle>
+          <p className="text-sm text-fg-3">Problems the team chose to live with, and why. They don't count against the grade.</p>
+          <table className="mt-4 w-full text-left text-sm">
+            <thead className="text-fg-4">
+              <tr>
+                <th className="py-2 pr-3 font-semibold">Severity</th>
+                <th className="py-2 pr-3 font-semibold">Problem</th>
+                <th className="py-2 font-semibold">Why it's OK</th>
+              </tr>
+            </thead>
+            <tbody>
+              {accepted.map((finding) => (
+                <tr key={finding.id} className="break-inside-avoid border-t border-bg-4 align-top">
+                  <td className="py-3 pr-3">{SEVERITY_LABEL[finding.scannerSeverity]}</td>
+                  <td className="py-3 pr-3">
+                    <span className="font-semibold text-fg-1">{finding.title}</span>
+                    <span className="block font-mono text-xs text-fg-4">{finding.host}</span>
+                  </td>
+                  <td className="py-3 text-fg-2">{reasons.get(finding.id) ?? "No reason given."}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
       <p className="mt-12 flex items-start gap-3 border-t border-line pt-6 text-xs text-fg-4">
         <span className="shrink-0 text-fg-1">
           <LanternMark />

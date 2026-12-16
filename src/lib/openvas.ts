@@ -254,6 +254,8 @@ export function openvasFindings(results: readonly OpenvasResult[]): readonly Fin
         fix: { steps: steps.map((step) => clip(step, MAX_TEXT)) },
         evidence: clip([`Found on ${result.host || "the host"}, port ${result.port}. CVSS ${result.score.toFixed(1)}.`, result.description].filter(Boolean).join("\n"), MAX_EVIDENCE),
         refs: [...result.cves.map((cve) => `https://nvd.nist.gov/vuln/detail/${cve}`), ...result.urls].slice(0, MAX_REFS),
+        cvss: { score: result.score, vector: result.tags.cvss_base_vector ?? "" },
+        cves: result.cves,
       });
     });
   return [...seen.values()];

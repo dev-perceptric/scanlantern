@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { CalendarClock, CircleCheck, Clock, FileText, FileUp, Globe, KeyRound, ListChecks, Network, Play, Radar, Save, Server, ShieldCheck, Trash2 } from "lucide-react";
+import { CalendarClock, CircleCheck, Clock, FileText, FileUp, Globe, KeyRound, ListChecks, Network, Play, Radar, Save, Server, ShieldCheck, Tag, Trash2 } from "lucide-react";
 import { Flash, PageTitle, param, type IdParams, type SearchParams } from "@/components/app/PageTitle";
 import { ApiSetupForm } from "@/components/app/ApiSetupForm";
 import { LoginSetupForm } from "@/components/app/LoginSetupForm";
@@ -11,6 +11,7 @@ import { SeverityCounts } from "@/components/app/SeverityCounts";
 import { ScanChecklist } from "@/components/app/ScanPicker";
 import { ScheduleFields, ScheduleSummary } from "@/components/app/ScheduleFields";
 import { SubdomainList } from "@/components/app/SubdomainList";
+import { TagChips, TagsForm } from "@/components/app/RiskBits";
 import { ButtonLink, GradeBadge, IconTile, SectionTitle, SeverityBadge, buttonClass, panelClass, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { GRADE_TEXT } from "@/lib/grade";
@@ -19,12 +20,14 @@ import { planFor } from "@/lib/plans";
 import { getLoginSummary, getTarget, getTargetApi, listFindings, listScans, listSubdomains, looksLikeId, type TargetRow } from "@/lib/queries";
 import { VERIFY_FILE_PATH, dnsRecordName, proofValue } from "@/lib/verify";
 import { deleteTarget, scanNow, setSchedule, verifyTarget } from "../../actions";
+import { saveTargetTags } from "../../risk-actions";
 
 export const metadata: Metadata = { title: "Target" };
 
 const OK_TEXT: Readonly<Record<string, string>> = {
   verified: "Ownership confirmed. Your first scan is starting.",
   schedule: "Schedule saved.",
+  tags: "Saved the tags.",
   api: "API saved. Pick the API scan on New scan or in the schedule to run it.",
   "api-removed": "API removed.",
   login: "Login saved. The website crawl, attack and API scans will use it.",
@@ -180,6 +183,14 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
           )}
         </section>
         <aside className="space-y-8">
+          <section id="tags">
+            <SectionTitle icon={Tag}>Tags</SectionTitle>
+            {editable ? (
+              <TagsForm action={saveTargetTags} name="targetId" value={target.id} tags={target.tags} hint="Every finding on this target gets these tags, for filters, exports and rules." />
+            ) : (
+              <TagChips tags={target.tags} />
+            )}
+          </section>
           <section id="schedule">
             <SectionTitle icon={CalendarClock}>Schedule</SectionTitle>
             <form action={setSchedule} className="space-y-4">

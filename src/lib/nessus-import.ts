@@ -5,6 +5,7 @@ import { sql } from "./db";
 import type { FindingInput } from "./findings";
 import { hostPrefix, NessusError, type NessusHost, type NessusReport } from "./nessus";
 import { alert, saveFindings, type ScanRef } from "./results";
+import { applyRules } from "./risk";
 import type { ScanStep } from "./scans";
 
 const DNS_TIMEOUT_MS = 2000;
@@ -93,6 +94,7 @@ async function saveTarget(workspaceId: string, userId: string | null, source: st
       and exists (select 1 from unnest(${prefixes}::text[]) as prefix where starts_with(fingerprint, prefix))
     returning id`;
   await Promise.all(fixed.map((row) => sql`insert into finding_events (finding_id, kind, from_status, to_status) values (${row.id}, 'auto_fixed', 'open', 'fixed')`));
+  await applyRules(workspaceId);
   await alert(ref, saved);
   return { id: target.id, host: target.host, hosts: hosts.length, found: findings.length, fixed: fixed.length };
 }

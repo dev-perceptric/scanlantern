@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { nucleiFix, portEntry, sslEntry, udpEntry } from "../src/lib/fixes";
 import type { PortDepth } from "../src/lib/plans";
 import { describeService, isOpenResolver, parseGrepable, probeBytes, UDP_PORTS, type Service } from "../src/lib/ports";
-import { isSeverity, type FindingInput } from "../src/lib/findings";
+import { cvssScore, isSeverity, type FindingInput } from "../src/lib/findings";
 import type { ApiKind, ApiSetup } from "../src/lib/api";
 import { safeGet } from "../src/lib/checks/http";
 import { loginSecrets, redact, type LoginSetup } from "../src/lib/login";
@@ -324,6 +324,15 @@ function asStrings(value: unknown): string[] {
   return typeof value === "string" ? [value] : [];
 }
 
+/** CVSS and CVE ids from a nuclei template's classification block, when it has them. */
+function nucleiScores(classification: unknown): Pick<FindingInput, "cvss" | "cves"> {
+  if (typeof classification !== "object" || classification === null) return {};
+  const fields = classification as Record<string, unknown>; // nuclei's classification is a plain JSON object
+  const score = cvssScore(fields["cvss-score"]);
+  const vector = typeof fields["cvss-metrics"] === "string" ? fields["cvss-metrics"] : "";
+  return { ...(score ? { cvss: { score, vector } } : {}), cves: asStrings(fields["cve-id"]) };
+}
+
 export async function scanNuclei(host: string): Promise<readonly FindingInput[]> {
   const { stdout, stderr, code } = await run("nuclei", ["-u", `https://${host}`, "-u", `http://${host}`, ...NUCLEI_ARGS], NUCLEI_TIMEOUT_MS);
   if (code !== 0 && !stdout) throw new Error(`flaw scan failed: ${stderr.slice(0, MAX_EVIDENCE)}`);
@@ -345,6 +354,7 @@ export async function scanNuclei(host: string): Promise<readonly FindingInput[]>
       fix: nucleiFix(typeof info.remediation === "string" ? info.remediation : undefined),
       evidence: [`Found at ${String(row["matched-at"] ?? host)}`, extracted ? `Details: ${extracted}` : ""].filter(Boolean).join("\n").slice(0, MAX_EVIDENCE),
       refs: asStrings(info.reference).filter((ref) => ref.startsWith("https://")),
+      ...nucleiScores(info.classification),
     });
   });
   return [...seen.values()];

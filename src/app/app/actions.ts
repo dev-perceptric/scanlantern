@@ -16,6 +16,7 @@ import { checkLogin } from "@/lib/login";
 import { MAX_NESSUS_BYTES, NessusError, parseNessus } from "@/lib/nessus";
 import { importReport, type ImportSummary } from "@/lib/nessus-import";
 import { getTargetLogin, looksLikeId, saveLogin } from "@/lib/queries";
+import { applyRules } from "@/lib/risk";
 import { STEP_LABEL, isPickable, queueScan, stepAllowed, storedChecks, wantsAttack, type StepName } from "@/lib/scans";
 import { checkRule, type ScheduleRule } from "@/lib/schedule";
 import { checkOwnership, viaParent } from "@/lib/verify";
@@ -340,12 +341,19 @@ export async function setFindingStatus(form: FormData): Promise<void> {
   const status = String(form.get("status"));
   const note = String(form.get("note") ?? "").trim().slice(0, MAX_NOTE);
   if (!isStatus(status) || status === "fixed") fail(path, "Pick a status.");
-  const [before] = await sql`select status from findings where id = ${id} and workspace_id = ${workspaceId}`;
+  const [before] = await sql`
+    select f.status, r.action as rule_action from findings f left join risk_rules r on r.id = f.rule_id
+    where f.id = ${id} and f.workspace_id = ${workspaceId}`;
   if (!before) redirect("/app/findings");
+  const heldByAccept = before.rule_action === "accept";
+  if (heldByAccept && status === "open") fail(path, "A risk rule accepted this finding. Remove or narrow the rule on the Risk rules page to open it again.");
   await sql.begin(async (tx) => {
-    await tx`update findings set status = ${status}, fixed_at = null where id = ${id}`;
+    await (heldByAccept
+      ? tx`update findings set status = ${status}, fixed_at = null, rule_id = null, severity = scanner_severity where id = ${id}`
+      : tx`update findings set status = ${status}, fixed_at = null where id = ${id}`);
     await tx`insert into finding_events (finding_id, user_id, kind, from_status, to_status, note) values (${id}, ${userId}, 'status', ${before.status}, ${status}, ${note || null})`;
   });
+  await applyRules(workspaceId);
   revalidatePath(path);
   redirect(path);
 }
