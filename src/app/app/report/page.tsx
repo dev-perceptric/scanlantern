@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { PrintButton } from "@/components/app/PrintButton";
-import { GradeBadge, SeverityBadge } from "@/components/ui";
+import { Globe, ListChecks, Telescope } from "lucide-react";
+import { PAGE_ICON } from "@/components/icons";
+import { GradeBadge, LanternMark, SectionTitle, SeverityBadge } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
 import { SEVERITIES, SEVERITY_LABEL } from "@/lib/findings";
 import { GRADE_TEXT, gradeFor } from "@/lib/grade";
@@ -26,10 +28,10 @@ export default async function ReportPage({ searchParams }: { readonly searchPara
       <div className="no-print mb-6 flex justify-end">
         <PrintButton />
       </div>
-      <PageTitle title="Security report">
+      <PageTitle title="Security report" icon={PAGE_ICON.report}>
         {workspace.name}. Made on {today} by ScanLantern.
       </PageTitle>
-      <section className="flex items-center gap-6 border-y border-bg-4 py-6">
+      <section className="sl-glow relative flex items-center gap-6 overflow-hidden rounded-lg border border-line py-6 pl-6 [--glow-x:10%] [--glow-y:50%]">
         <GradeBadge grade={grade} size="lg" />
         <div>
           <p className="title-3 text-fg-1">{GRADE_TEXT[grade]}</p>
@@ -39,7 +41,7 @@ export default async function ReportPage({ searchParams }: { readonly searchPara
         </div>
       </section>
       <section className="mt-8">
-        <h2 className="sl-label">Targets</h2>
+        <SectionTitle icon={Globe}>Targets</SectionTitle>
         <table className="sl-table mt-3">
           <thead>
             <tr>
@@ -69,7 +71,7 @@ export default async function ReportPage({ searchParams }: { readonly searchPara
       </section>
       {subdomains.length ? (
         <section className="mt-10 break-inside-avoid">
-          <h2 className="sl-label">Subdomains found</h2>
+          <SectionTitle icon={Telescope}>Subdomains found</SectionTitle>
           <p className="mt-2 text-sm text-fg-3">Live names under your main domains, from public certificate logs and DNS data. Watched names are scanned as targets.</p>
           <table className="sl-table mt-3">
             <thead>
@@ -92,7 +94,7 @@ export default async function ReportPage({ searchParams }: { readonly searchPara
         </section>
       ) : null}
       <section className="mt-10">
-        <h2 className="sl-label">Open problems and fixes</h2>
+        <SectionTitle icon={ListChecks}>Open problems and fixes</SectionTitle>
         {findings.map((finding) => (
           <div key={finding.id} className="mt-6 break-inside-avoid border-t border-bg-4 pt-5">
             <div className="flex items-start gap-3">
@@ -109,7 +111,10 @@ export default async function ReportPage({ searchParams }: { readonly searchPara
           </div>
         ))}
       </section>
-      <p className="mt-12 text-xs text-fg-4">
+      <p className="mt-12 flex items-start gap-3 border-t border-line pt-6 text-xs text-fg-4">
+        <span className="shrink-0 text-fg-1">
+          <LanternMark />
+        </span>
         This report shows what automated scans found from the internet. It is not a penetration test or a PCI ASV scan, and it may not find every problem.
       </p>
     </article>

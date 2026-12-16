@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowRight, CalendarClock, LoaderCircle, ScanSearch } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { QuickCheckResult } from "@/app/api/quick-check/route";
 import { GradeBadge, Notice, SeverityBadge, buttonClass, panelClass } from "./ui";
@@ -52,6 +53,7 @@ export function QuickCheck(): ReactNode {
           required
         />
         <button type="submit" disabled={state.kind === "running"} className={buttonClass("primary")}>
+          {state.kind === "running" ? <LoaderCircle aria-hidden="true" className="sl-spin" /> : <ScanSearch aria-hidden="true" />}
           {state.kind === "running" ? "Checking…" : "Run free check"}
         </button>
       </form>
@@ -71,14 +73,16 @@ export function QuickCheck(): ReactNode {
 function Result({ result }: { readonly result: QuickCheckResult }): ReactNode {
   const hidden = result.findings.length - SHOWN;
   return (
-    <div className={`mt-6 p-6 ${panelClass}`}>
+    <div className={`sl-glow mt-6 overflow-hidden p-6 [--glow-x:0%] [--glow-y:0%] ${panelClass}`}>
       <div className="flex items-center gap-5">
         <GradeBadge grade={result.grade} size="lg" />
         <div>
           <p className="sl-code text-fg-1">{result.host}</p>
           <p className="title-3 mt-2 text-fg-1">{GRADE_TEXT[result.grade]}</p>
           {result.tls.ok && result.tls.daysLeft !== undefined ? (
-            <p className="mt-1 text-sm text-fg-4">SSL certificate expires in {result.tls.daysLeft} days.</p>
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-fg-4">
+              <CalendarClock size={14} aria-hidden="true" />
+              SSL certificate expires in {result.tls.daysLeft} days.</p>
           ) : null}
         </div>
       </div>
@@ -102,6 +106,7 @@ function Result({ result }: { readonly result: QuickCheckResult }): ReactNode {
         </p>
         <Link href={`/signup?domain=${encodeURIComponent(result.host)}`} className={buttonClass("primary")}>
           Get full scan free
+          <ArrowRight aria-hidden="true" className="sl-arrow" />
         </Link>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Telescope } from "lucide-react";
 import { addSubdomain } from "@/app/app/actions";
 import { SectionTitle, buttonClass, panelClass, rowsClass } from "@/components/ui";
 import type { SubdomainRow } from "@/lib/queries";
@@ -42,7 +43,7 @@ export function SubdomainList({ host, items, editable }: { readonly host: string
   return (
     <section id="subdomains" className="mt-12 scroll-mt-8">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6">
-        <SectionTitle>Subdomains</SectionTitle>
+        <SectionTitle icon={Telescope}>Subdomains</SectionTitle>
         {items.length ? (
           <p className="mb-3 text-sm text-fg-4">
             {live.length} live of {items.length} found

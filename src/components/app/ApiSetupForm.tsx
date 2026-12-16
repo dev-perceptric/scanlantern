@@ -1,3 +1,4 @@
+import { Braces, Save, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Field, SectionTitle, buttonClass, inputClass } from "@/components/ui";
 import { API_KINDS, API_KIND_LABEL, type ApiSetup } from "@/lib/api";
@@ -15,7 +16,7 @@ export function ApiSetupForm({ targetId, host, api, editable, allowed }: {
 }): ReactNode {
   return (
     <section id="api">
-      <SectionTitle>API scan</SectionTitle>
+      <SectionTitle icon={Braces}>API scan</SectionTitle>
       <p className="mb-4 text-sm text-fg-3">
         {api ? `Set up: ${API_KIND_LABEL[api.kind]} at ${api.baseUrl}` : "Tell the API scan where your API is and how to read it."}
         {allowed ? "" : " API scans come with paid plans."}
@@ -48,6 +49,7 @@ export function ApiSetupForm({ targetId, host, api, editable, allowed }: {
             </label>
           ) : null}
           <button type="submit" className={buttonClass("shade")}>
+            <Save aria-hidden="true" />
             Save API
           </button>
         </form>
@@ -55,7 +57,8 @@ export function ApiSetupForm({ targetId, host, api, editable, allowed }: {
       {editable && api ? (
         <form action={removeApi} className="mt-3">
           <input type="hidden" name="targetId" value={targetId} />
-          <button type="submit" className="sl-link text-sm">
+          <button type="submit" className="sl-link inline-flex items-center gap-1.5 text-sm">
+            <Trash2 size={14} aria-hidden="true" />
             Remove API
           </button>
         </form>

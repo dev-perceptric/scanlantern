@@ -28,15 +28,21 @@
   --color-low: var(--low);
   --color-info: var(--info);
   --color-ok: var(--ok);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-lamp-soft: var(--lamp-soft);
 }
 
 /* Tailwind radius names mapped onto the brand radii: sm = radius-s, md = radius-m, lg = radius-l, xl = radius-xl. */
 @theme {
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
 }
+
+/* Theme-aware variant for the rare spot that needs it: dark:… applies under data-theme="dark". */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @utility contour {
   box-shadow: var(--contour);

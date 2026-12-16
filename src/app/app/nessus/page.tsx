@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { AutoRefresh } from "@/components/app/AutoRefresh";
 import { NessusUpload } from "@/components/app/NessusUpload";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
+import { CircleAlert, CircleCheck, CloudDownload, FileUp, Link2, Link2Off, Lock, PlugZap, RefreshCw, Save, Sparkles } from "lucide-react";
+import { PAGE_ICON } from "@/components/icons";
 import { ButtonLink, Field, SectionTitle, buttonClass, inputClass, panelClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { planFor } from "@/lib/plans";
@@ -50,6 +52,7 @@ function ConnectForm({ link }: { readonly link?: NessusLinkRow }): ReactNode {
         upload files instead.
       </p>
       <button type="submit" className={buttonClass("primary")}>
+        {link ? <Save aria-hidden="true" /> : <PlugZap aria-hidden="true" />}
         {link ? "Save new keys" : "Connect"}
       </button>
     </form>
@@ -75,6 +78,7 @@ function ScanPicks({ link, editable }: { readonly link: NessusLinkRow; readonly 
       </ul>
       {editable ? (
         <button type="submit" className={buttonClass("primary")}>
+          <CloudDownload aria-hidden="true" />
           Import picked scans
         </button>
       ) : null}
@@ -92,8 +96,21 @@ function Account({ link, editable }: { readonly link: NessusLinkRow; readonly ed
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <span className="font-mono text-fg-1">{link.baseUrl}</span>
-        {link.error ? <span className="sl-chip sl-chip--high">Sync failed</span> : <span className="sl-chip sl-chip--ok">Connected</span>}
+        <span className="flex items-center gap-2 font-mono text-fg-1">
+          <Link2 size={15} aria-hidden="true" className="text-fg-4" />
+          {link.baseUrl}
+        </span>
+        {link.error ? (
+          <span className="sl-chip sl-chip--high">
+            <CircleAlert aria-hidden="true" />
+            Sync failed
+          </span>
+        ) : (
+          <span className="sl-chip sl-chip--ok">
+            <CircleCheck aria-hidden="true" />
+            Connected
+          </span>
+        )}
         <span className="text-fg-4">{status}. Picked scans sync every 6 hours.</span>
       </div>
       {link.error ? <p className="rounded-md bg-bg-6 p-4 text-sm text-fg-2">{link.error}</p> : null}
@@ -102,11 +119,13 @@ function Account({ link, editable }: { readonly link: NessusLinkRow; readonly ed
         <div className="flex flex-wrap items-center gap-6 text-sm">
           <form action={syncNessusNow}>
             <button type="submit" className={buttonClass("shade")}>
+              <RefreshCw aria-hidden="true" />
               Sync now
             </button>
           </form>
           <form action={disconnectNessus}>
-            <button type="submit" className="sl-link text-critical">
+            <button type="submit" className="sl-link inline-flex items-center gap-1.5 text-critical">
+              <Link2Off size={14} aria-hidden="true" />
               Disconnect and delete the keys
             </button>
           </form>
@@ -126,17 +145,17 @@ export default async function NessusPage({ searchParams }: { readonly searchPara
   return (
     <>
       {waiting ? <AutoRefresh /> : null}
-      <PageTitle title="Bring your own Nessus">
+      <PageTitle title="Bring your own Nessus" icon={PAGE_ICON.nessus}>
         Already run Nessus or Tenable? Bring the results here. Each host goes to the target it belongs to, and its problems join your other findings, reports and
         alerts. Problems Nessus stops seeing are marked fixed.
       </PageTitle>
       <Flash error={param(query.error)} ok={OK_TEXT[param(query.ok) ?? ""]} />
       {allowed ? null : (
         <section className={`mb-10 p-6 sm:p-8 ${panelClass}`}>
-          <SectionTitle>Paid plans only</SectionTitle>
+          <SectionTitle icon={Lock}>Paid plans only</SectionTitle>
           <p className="text-fg-3">Nessus imports come with every paid plan.</p>
           <div className="mt-4">
-            <ButtonLink href="/#pricing" kind="shade">
+            <ButtonLink href="/#pricing" kind="shade" icon={Sparkles}>
               See plans
             </ButtonLink>
           </div>
@@ -145,7 +164,7 @@ export default async function NessusPage({ searchParams }: { readonly searchPara
 
       <section className="mb-10 grid gap-10 lg:grid-cols-2">
         <div className={`p-6 sm:p-8 ${panelClass}`}>
-          <SectionTitle>Upload a .nessus file</SectionTitle>
+          <SectionTitle icon={FileUp}>Upload a .nessus file</SectionTitle>
           <p className="mb-5 text-sm text-fg-3">
             Works with every Nessus, including Professional and Essentials. Open a finished scan, pick Export, then Nessus. Up to 24 MB. Hosts match a target by
             name, by an address a domain points to, or by a private network an agent scans.
@@ -153,7 +172,7 @@ export default async function NessusPage({ searchParams }: { readonly searchPara
           <NessusUpload disabled={!allowed || !editable} />
         </div>
         <div className={`p-6 sm:p-8 ${panelClass}`}>
-          <SectionTitle>{link ? "Connected account" : "Connect an account"}</SectionTitle>
+          <SectionTitle icon={PlugZap}>{link ? "Connected account" : "Connect an account"}</SectionTitle>
           <p className="mb-5 text-sm text-fg-3">For Tenable Vulnerability Management or Nessus Manager. We pull the scans you pick and keep them up to date.</p>
           {link ? <Account link={link} editable={editable} /> : null}
           {editable && allowed && !link ? <ConnectForm /> : null}

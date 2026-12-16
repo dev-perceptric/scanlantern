@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { UserPlus } from "lucide-react";
 import { Field, buttonClass, inputClass } from "@/components/ui";
 import { AuthShell, param, type SearchParams } from "../AuthShell";
 import { signUp } from "../actions";
@@ -13,6 +14,7 @@ export default async function SignUpPage({ searchParams }: { readonly searchPara
   return (
     <AuthShell
       title="Make your free account"
+      icon={UserPlus}
       error={param(query.error)}
       footer={
         <>
@@ -35,6 +37,7 @@ export default async function SignUpPage({ searchParams }: { readonly searchPara
           <input name="company" autoComplete="organization" required className={inputClass} />
         </Field>
         <button type="submit" className={`${buttonClass("primary")} w-full`}>
+          <UserPlus aria-hidden="true" />
           Make account
         </button>
         <p className="text-xs text-fg-4">

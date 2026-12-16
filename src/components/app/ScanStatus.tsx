@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { SCAN_STATE_ICON } from "@/components/icons";
 
 const STYLE: Readonly<Record<string, { readonly label: string; readonly className: string }>> = {
   queued: { label: "Waiting", className: "sl-chip" },
@@ -10,5 +11,11 @@ const STYLE: Readonly<Record<string, { readonly label: string; readonly classNam
 
 export function ScanStatus({ status }: { readonly status: string }): ReactNode {
   const style = STYLE[status] ?? { label: status, className: "sl-chip" };
-  return <span className={style.className}>{style.label}</span>;
+  const Icon = SCAN_STATE_ICON[status];
+  return (
+    <span className={style.className}>
+      {Icon ? <Icon aria-hidden="true" strokeWidth={2.2} className={status === "running" ? "sl-spin" : undefined} /> : null}
+      {style.label}
+    </span>
+  );
 }

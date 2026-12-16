@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { ArrowLeft, ArrowRight, Braces, CalendarClock, Check, Globe, KeyRound, Lock, Play, Swords, Zap } from "lucide-react";
+import { STEP_ICON } from "@/components/icons";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { AttackConsent, ScanCards } from "@/components/app/ScanPicker";
 import { ScheduleFields } from "@/components/app/ScheduleFields";
@@ -72,13 +74,14 @@ function Hidden({ pairs }: { readonly pairs: readonly (readonly [string, string]
 function StepBar({ current }: { readonly current: WizardStep }): ReactNode {
   const at = WIZARD_STEPS.indexOf(current);
   return (
-    <ol className="mb-8 flex flex-wrap items-center gap-x-6 gap-y-2" aria-label="Steps">
+    <ol className={`mb-8 grid gap-px overflow-hidden sm:grid-cols-3 ${panelClass} bg-line`} aria-label="Steps">
       {WIZARD_STEPS.map((step, index) => (
-        <li key={step} aria-current={step === current ? "step" : undefined} className={`flex items-center gap-2 text-sm ${index <= at ? "text-fg-1" : "text-fg-4"}`}>
-          <span className={`grid size-6 place-items-center rounded-full font-mono text-xs ${index < at ? "bg-ok/15 text-ok" : ""} ${index === at ? "bg-lamp text-on-signal" : ""} ${index > at ? "bg-bg-6" : ""}`}>
-            {index + 1}
+        <li key={step} aria-current={step === current ? "step" : undefined} className={`relative flex items-center gap-3 bg-bg-7 px-5 py-4 text-sm font-semibold ${index <= at ? "text-fg-1" : "text-fg-4"}`}>
+          <span className={`grid size-7 place-items-center rounded-full font-mono text-xs ${index < at ? "bg-ok/15 text-ok" : ""} ${index === at ? "bg-lamp text-on-signal" : ""} ${index > at ? "bg-bg-6 text-fg-4" : ""}`}>
+            {index < at ? <Check size={15} strokeWidth={2.6} aria-hidden="true" /> : index + 1}
           </span>
           {WIZARD_LABEL[step]}
+          {index === at ? <span className="absolute inset-x-0 bottom-0 h-0.5 bg-lamp" aria-hidden="true" /> : null}
         </li>
       ))}
     </ol>
@@ -94,6 +97,7 @@ function ScansStep({ picks, plan }: { readonly picks: Picks; readonly plan: Plan
       <div className="mt-8 flex gap-3">
         <button type="submit" className={buttonClass("primary")}>
           Next: pick targets
+          <ArrowRight aria-hidden="true" />
         </button>
       </div>
     </form>
@@ -122,9 +126,12 @@ function TargetRows({ targets, picked }: { readonly targets: readonly TargetRow[
                   <input type="checkbox" name="targetId" value={target.id} defaultChecked={ready && picked.includes(target.id)} disabled={!ready} aria-label={`Scan ${target.host}`} className="size-4" />
                 </td>
                 <td className="sl-cell-host">
-                  <span className="text-fg-1">{target.host}</span>
-                  {ready ? null : <span className="sl-chip sl-chip--lamp ml-3">Needs proof</span>}
-                  {target.hasApi ? <span className="sl-chip ml-3">API</span> : null}
+                  <span className="inline-flex items-center gap-2 text-fg-1">
+                    <Globe size={15} className="text-fg-4" aria-hidden="true" />
+                    {target.host}
+                  </span>
+                  {ready ? null : <span className="sl-chip sl-chip--lamp ml-3"><KeyRound aria-hidden="true" />Needs proof</span>}
+                  {target.hasApi ? <span className="sl-chip ml-3"><Braces aria-hidden="true" />API</span> : null}
                 </td>
                 <td className="text-fg-4">{target.lastScanAt ? target.lastScanAt.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "Never"}</td>
               </tr>
@@ -143,18 +150,20 @@ function TargetsStep({ picks, targets, plan, savedZone }: { readonly picks: Pick
       <input type="hidden" name="step" value="review" />
       <Hidden pairs={picks.checks.map((name) => ["checks", name] as const)} />
       <section>
-        <SectionTitle>Targets</SectionTitle>
+        <SectionTitle icon={Globe}>Targets</SectionTitle>
         <TargetRows targets={targets} picked={picks.targetIds} />
       </section>
       <section className={`space-y-5 p-6 sm:p-8 ${panelClass}`}>
-        <SectionTitle>When</SectionTitle>
+        <SectionTitle icon={CalendarClock}>When</SectionTitle>
         <div className="flex flex-wrap gap-6">
-          <label className="flex items-center gap-2 text-fg-1">
+          <label className="flex cursor-pointer items-center gap-3 rounded-md bg-bg-6 px-4 py-3 font-semibold text-fg-1 shadow-[inset_0_0_0_1px_var(--line)] has-[:checked]:shadow-[0_0_0_1.5px_var(--lamp)]">
             <input type="radio" name="when" value="now" defaultChecked={picks.when === "now"} className="size-4" />
+            <Zap size={16} className="text-lamp-ink" aria-hidden="true" />
             Start now
           </label>
-          <label className="flex items-center gap-2 text-fg-1">
+          <label className="flex cursor-pointer items-center gap-3 rounded-md bg-bg-6 px-4 py-3 font-semibold text-fg-1 shadow-[inset_0_0_0_1px_var(--line)] has-[:checked]:shadow-[0_0_0_1.5px_var(--lamp)]">
             <input type="radio" name="when" value="schedule" defaultChecked={picks.when === "schedule"} className="size-4" />
+            <CalendarClock size={16} className="text-lamp-ink" aria-hidden="true" />
             On a schedule
           </label>
         </div>
@@ -169,10 +178,12 @@ function TargetsStep({ picks, targets, plan, savedZone }: { readonly picks: Pick
       </section>
       <div className="flex flex-wrap gap-3">
         <Link href={stepHref("scans", picks, "scans")} className={buttonClass("shade")}>
+          <ArrowLeft aria-hidden="true" />
           Back
         </Link>
         <button type="submit" className={buttonClass("primary")}>
           Next: review
+          <ArrowRight aria-hidden="true" />
         </button>
       </div>
     </form>
@@ -182,7 +193,7 @@ function TargetsStep({ picks, targets, plan, savedZone }: { readonly picks: Pick
 function ReviewRow({ label, children }: { readonly label: string; readonly children: ReactNode }): ReactNode {
   return (
     <div className="grid gap-2 px-6 py-5 sm:grid-cols-[10rem_minmax(0,1fr)]">
-      <dt className="sl-label">{label}</dt>
+      <dt className="text-sm font-bold text-fg-4">{label}</dt>
       <dd className="text-fg-2">{children}</dd>
     </div>
   );
@@ -195,14 +206,18 @@ function ReviewStep({ picks, targets, firstRun }: { readonly picks: Picks; reado
   return (
     <form action={startScans} className="space-y-8">
       <Hidden pairs={pickPairs(picks, "review")} />
-      <dl className={`divide-y divide-bg-6 ${panelClass}`}>
+      <dl className={`divide-y divide-line ${panelClass}`}>
         <ReviewRow label="Scans">
           <ul className="space-y-1">
-            {steps.map((name) => (
-              <li key={name}>
-                {STEP_LABEL[name]} <span className="text-sm text-fg-4">({SCAN_INFO[name].time.toLowerCase()})</span>
-              </li>
-            ))}
+            {steps.map((name) => {
+              const Icon = STEP_ICON[name];
+              return (
+                <li key={name} className="flex items-center gap-2">
+                  <Icon size={15} className="text-fg-4" aria-hidden="true" />
+                  {STEP_LABEL[name]} <span className="text-sm text-fg-4">({SCAN_INFO[name].time.toLowerCase()})</span>
+                </li>
+              );
+            })}
           </ul>
         </ReviewRow>
         <ReviewRow label={targets.length === 1 ? "Target" : `${targets.length} targets`}>
@@ -224,8 +239,8 @@ function ReviewStep({ picks, targets, firstRun }: { readonly picks: Picks; reado
         </ReviewRow>
       </dl>
       {wantsAttack(steps) ? (
-        <section className={`space-y-4 border-l-2 border-high p-6 sm:p-8 ${panelClass}`}>
-          <SectionTitle>Before these scans run</SectionTitle>
+        <section className={`space-y-4 p-6 shadow-[inset_3px_0_0_var(--high)] sm:p-8 ${panelClass}`}>
+          <SectionTitle icon={Swords}>Before these scans run</SectionTitle>
           <p className="text-sm text-fg-3">
             Attack and API scans send real attack requests to every form, link and endpoint they find. Run them on a staging copy if you can. On a live site,
             expect test entries in forms and databases, emails from contact forms and alerts from your firewall.
@@ -241,9 +256,11 @@ function ReviewStep({ picks, targets, firstRun }: { readonly picks: Picks; reado
       ) : null}
       <div className="flex flex-wrap gap-3">
         <Link href={stepHref("targets", picks, "review")} className={buttonClass("shade")}>
+          <ArrowLeft aria-hidden="true" />
           Back
         </Link>
         <button type="submit" className={buttonClass("primary")}>
+          {picks.when === "schedule" ? <CalendarClock aria-hidden="true" /> : <Play aria-hidden="true" />}
           {action}
         </button>
       </div>
@@ -280,8 +297,8 @@ export default async function NewScanPage({ searchParams }: { readonly searchPar
   if (!canEdit(workspace)) {
     return (
       <>
-        <PageTitle title="New scan" />
-        <Empty title="Your role can only view this workspace">
+        <PageTitle title="New scan" icon={Play} />
+        <Empty title="Your role can only view this workspace" icon={Lock}>
           <p>Ask an owner or admin to start scans.</p>
         </Empty>
       </>
@@ -290,8 +307,8 @@ export default async function NewScanPage({ searchParams }: { readonly searchPar
   if (!targets.length) {
     return (
       <>
-        <PageTitle title="New scan" />
-        <Empty title="Add a target first">
+        <PageTitle title="New scan" icon={Play} />
+        <Empty title="Add a target first" icon={Globe}>
           <p>
             <Link href="/app/targets/new" className="sl-link">
               Add a domain or server you own
@@ -304,7 +321,7 @@ export default async function NewScanPage({ searchParams }: { readonly searchPar
   }
   return (
     <>
-      <PageTitle title="New scan">{intro[step]}</PageTitle>
+      <PageTitle title="New scan" icon={Play}>{intro[step]}</PageTitle>
       <StepBar current={step} />
       <Flash error={error ?? param(query.error)} />
       {step === "scans" ? <ScansStep picks={picks} plan={plan} /> : null}

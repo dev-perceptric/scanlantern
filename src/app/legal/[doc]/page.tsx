@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { CalendarDays, Scale } from "lucide-react";
 import { PlainPage } from "@/components/SiteChrome";
 
 interface LegalDoc {
@@ -59,8 +60,11 @@ export default async function LegalPage({ params }: { readonly params: Promise<{
   const page = DOCS[doc];
   if (!page) notFound();
   return (
-    <PlainPage title={page.title}>
-      <p className="sl-label">Last updated {UPDATED}</p>
+    <PlainPage title={page.title} icon={Scale}>
+      <p className="sl-label flex items-center gap-2">
+        <CalendarDays size={15} aria-hidden="true" />
+        Last updated {UPDATED}
+      </p>
       {page.body.map(([heading, text]) => (
         <section key={heading}>
           <h2 className="title-3 pt-4">{heading}</h2>

@@ -2,13 +2,15 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { ArrowLeft, ArrowRight, CircleDashed, ListChecks, Radar, ScanSearch } from "lucide-react";
+import { SCAN_STATE_ICON, STEP_ICON } from "@/components/icons";
 import { AutoRefresh } from "@/components/app/AutoRefresh";
 import { PageTitle, type IdParams } from "@/components/app/PageTitle";
 import { ScanStatus } from "@/components/app/ScanStatus";
-import { ButtonLink, Notice, panelClass, timeAgo } from "@/components/ui";
+import { ButtonLink, IconTile, Notice, panelClass, timeAgo } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
 import { getScan, looksLikeId, scanFindingCounts } from "@/lib/queries";
-import { STEP_LABEL, stepsFor } from "@/lib/scans";
+import { STEP_LABEL, stepsFor, type StepName } from "@/lib/scans";
 
 export const metadata: Metadata = { title: "Scan" };
 
@@ -48,39 +50,55 @@ export default async function ScanPage({ params }: { readonly params: IdParams }
   return (
     <>
       {active ? <AutoRefresh /> : null}
-      <p className="mb-3 text-sm">
-        <Link href={`/app/targets/${scan.targetId}`} className="sl-link font-mono text-fg-3">
+      <p className="mb-4 text-sm">
+        <Link href={`/app/targets/${scan.targetId}`} className="inline-flex items-center gap-2 font-mono text-fg-3 hover:text-fg-1">
+          <ArrowLeft size={15} aria-hidden="true" />
           {scan.host}
         </Link>
       </p>
-      <PageTitle title={`Scan of ${scan.host}`}>
+      <PageTitle title={`Scan of ${scan.host}`} icon={Radar}>
         <span className="flex flex-wrap items-center gap-3">
           <ScanStatus status={scan.status} /> Started {timeAgo(scan.startedAt ?? scan.createdAt)}
           {scan.finishedAt ? `, finished ${timeAgo(scan.finishedAt)}` : ""}.
         </span>
       </PageTitle>
-      {scan.status === "queued" ? <p className="mb-6 text-fg-3">Your scan is in line. It will start soon.</p> : null}
-      {active ? <p className="mb-6 text-fg-3">A full scan takes 5 to 20 minutes. You can leave this page. We'll email you if we find anything serious.</p> : null}
+      {active ? (
+        <div className="mb-6">
+          <Notice kind="lamp">
+            {scan.status === "queued" ? "Your scan is in line. It will start soon. " : ""}A full scan takes 5 to 20 minutes. You can leave this page. We&apos;ll email you if we find anything serious.
+          </Notice>
+        </div>
+      ) : null}
       {scan.error ? (
         <div className="mb-6">
           <Notice kind="error">{scan.error}</Notice>
         </div>
       ) : null}
       <ol className="sl-steps">
-        {steps.map((step) => (
-          <li key={step.scanner} className="sl-step grid-cols-[minmax(0,11rem)_1fr_auto]" data-state={STEP_STATE[step.status] ?? "queued"}>
-            <span className="sl-step__name">{STEP_LABEL[step.scanner as keyof typeof STEP_LABEL] ?? step.scanner /* written by the worker */}</span>
-            <span className="sl-step__note">{stepNote(step)}</span>
-            <span className="sl-step__state">{STEP_TEXT[step.status] ?? step.status}</span>
-          </li>
-        ))}
+        {steps.map((step) => {
+          const StepIcon = STEP_ICON[step.scanner as StepName] ?? ScanSearch; // written by the worker
+          const StateIcon = SCAN_STATE_ICON[step.status] ?? CircleDashed;
+          const state = STEP_STATE[step.status] ?? "queued";
+          return (
+            <li key={step.scanner} className="sl-step" data-state={state}>
+              <IconTile icon={StepIcon} size="s" tone={state === "running" ? "lamp" : "default"} />
+              <span className="sl-step__name">{STEP_LABEL[step.scanner as StepName] ?? step.scanner /* written by the worker */}</span>
+              <span className="sl-step__note">{stepNote(step)}</span>
+              <span className="sl-step__state">
+                <StateIcon aria-hidden="true" strokeWidth={2.2} className={step.status === "running" ? "sl-spin" : undefined} />
+                {STEP_TEXT[step.status] ?? step.status}
+              </span>
+            </li>
+          );
+        })}
       </ol>
       {counts ? (
         <div className={`mt-8 flex flex-wrap items-center gap-4 p-5 ${panelClass}`}>
+          <IconTile icon={ListChecks} tone="lamp" />
           <p className="flex-1 text-fg-2">
             This scan saw {counts.seen} problem{counts.seen === 1 ? "" : "s"}, {counts.isNew} of them new.
           </p>
-          <ButtonLink href={`/app/findings?target=${scan.targetId}`}>See findings</ButtonLink>
+          <ButtonLink href={`/app/findings?target=${scan.targetId}`} icon={ArrowRight}>See findings</ButtonLink>
         </div>
       ) : null}
     </>

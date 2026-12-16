@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { CalendarClock, CircleCheck, Clock, FileText, FileUp, Globe, KeyRound, ListChecks, Network, Play, Radar, Save, Server, ShieldCheck, Trash2 } from "lucide-react";
 import { Flash, PageTitle, param, type IdParams, type SearchParams } from "@/components/app/PageTitle";
 import { ApiSetupForm } from "@/components/app/ApiSetupForm";
 import { LoginSetupForm } from "@/components/app/LoginSetupForm";
@@ -10,7 +11,7 @@ import { SeverityCounts } from "@/components/app/SeverityCounts";
 import { ScanChecklist } from "@/components/app/ScanPicker";
 import { ScheduleFields, ScheduleSummary } from "@/components/app/ScheduleFields";
 import { SubdomainList } from "@/components/app/SubdomainList";
-import { ButtonLink, GradeBadge, SectionTitle, SeverityBadge, buttonClass, panelClass, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
+import { ButtonLink, GradeBadge, IconTile, SectionTitle, SeverityBadge, buttonClass, panelClass, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { GRADE_TEXT } from "@/lib/grade";
 import { rootDomain } from "@/lib/net";
@@ -39,11 +40,14 @@ function Code({ children }: { readonly children: ReactNode }): ReactNode {
 function VerifyBox({ target }: { readonly target: TargetRow }): ReactNode {
   return (
     <section className="sl-card sl-card--featured">
-      <h2 className="title-3 text-fg-1">Prove you own {target.host}</h2>
+      <div className="flex items-center gap-3">
+        <IconTile icon={KeyRound} tone="lamp" />
+        <h2 className="title-3 text-fg-1">Prove you own {target.host}</h2>
+      </div>
       <p className="mt-2 text-fg-3">Do one of these. We'll only scan it after this check passes.</p>
       <div className="mt-8 grid gap-10 lg:grid-cols-2">
         <div>
-          <h3 className="sl-label text-lamp-ink">Option 1: add a DNS record</h3>
+          <h3 className="flex items-center gap-2 font-bold text-fg-1"><Server size={17} className="text-lamp-ink" aria-hidden="true" />Option 1: add a DNS record</h3>
           <p className="mt-3 text-sm text-fg-3">Add a TXT record in your DNS settings (Namecheap, Cloudflare, GoDaddy, and so on).</p>
           <p className="sl-label mb-2 mt-5">Name or host</p>
           <Code>{dnsRecordName(target.host)}</Code>
@@ -52,7 +56,7 @@ function VerifyBox({ target }: { readonly target: TargetRow }): ReactNode {
           <p className="mt-3 text-xs text-fg-4">Some DNS sites add your domain on their own. If so, type only the part before your domain in the name box.</p>
         </div>
         <div>
-          <h3 className="sl-label text-lamp-ink">Option 2: upload a file</h3>
+          <h3 className="flex items-center gap-2 font-bold text-fg-1"><FileUp size={17} className="text-lamp-ink" aria-hidden="true" />Option 2: upload a file</h3>
           <p className="mb-2 mt-3 text-sm text-fg-3">Put a text file on the website at this address:</p>
           <Code>{`https://${target.host}${VERIFY_FILE_PATH}`}</Code>
           <p className="sl-label mb-2 mt-5">File contents</p>
@@ -62,6 +66,7 @@ function VerifyBox({ target }: { readonly target: TargetRow }): ReactNode {
       <form action={verifyTarget} className="mt-8">
         <input type="hidden" name="targetId" value={target.id} />
         <button type="submit" className={buttonClass("primary")}>
+          <ShieldCheck aria-hidden="true" />
           Check now
         </button>
       </form>
@@ -93,7 +98,7 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
   if (!target.verifiedAt || target.verifyLapsed) {
     return (
       <>
-        <PageTitle title={target.host}>{target.verifyLapsed ? "Your ownership proof is gone, so scans are paused." : "Added " + timeAgo(target.createdAt)}</PageTitle>
+        <PageTitle title={target.host} icon={Globe}>{target.verifyLapsed ? "Your ownership proof is gone, so scans are paused." : "Added " + timeAgo(target.createdAt)}</PageTitle>
         {flash}
         {editable ? <VerifyBox target={target} /> : <p>An owner or admin needs to verify this target.</p>}
         {editable ? <DeleteForm targetId={target.id} /> : null}
@@ -105,17 +110,19 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
     <>
       <PageTitle
         title={target.host}
+        icon={network ? Network : Globe}
         action={
           editable ? (
             <div className="flex flex-wrap items-center gap-3">
               {network ? null : (
-                <ButtonLink href={`/app/scans/new?target=${target.id}`} kind="shade">
+                <ButtonLink href={`/app/scans/new?target=${target.id}`} kind="shade" icon={ListChecks}>
                   Pick scans
                 </ButtonLink>
               )}
               <form action={scanNow}>
                 <input type="hidden" name="targetId" value={target.id} />
                 <button type="submit" className={buttonClass("primary")}>
+                  <Play aria-hidden="true" />
                   Scan now
                 </button>
               </form>
@@ -137,9 +144,12 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
         Last scan {timeAgo(target.lastScanAt)}.
       </PageTitle>
       {flash}
-      <section className="flex items-center gap-6">
+      <section className={`sl-glow flex items-center gap-6 overflow-hidden p-5 [--glow-x:8%] [--glow-y:50%] ${panelClass}`}>
         <GradeBadge grade={target.grade} size="lg" />
-        <p className="title-3 text-fg-1">{GRADE_TEXT[target.grade]}</p>
+        <div>
+          <p className="text-sm font-semibold text-fg-4">Security grade</p>
+          <p className="title-3 mt-1 text-fg-1">{GRADE_TEXT[target.grade]}</p>
+        </div>
       </section>
       <section className="mt-6">
         <SeverityCounts severities={target.openSeverities} />
@@ -148,8 +158,9 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
       <div className="mt-10 grid gap-10 lg:grid-cols-[2fr_1fr]">
         <section>
           <div className="flex items-baseline justify-between">
-            <SectionTitle>Open problems</SectionTitle>
-            <Link href={`/app/report?target=${target.id}`} className="sl-link mb-3 text-sm">
+            <SectionTitle icon={ListChecks}>Open problems</SectionTitle>
+            <Link href={`/app/report?target=${target.id}`} className="sl-link mb-3 inline-flex items-center gap-1.5 text-sm">
+              <FileText size={15} aria-hidden="true" />
               Printable report
             </Link>
           </div>
@@ -165,12 +176,12 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
               ))}
             </ul>
           ) : (
-            <p className={`px-4 py-6 text-fg-3 ${panelClass}`}>No open problems. Nice work.</p>
+            <p className={`flex items-center gap-3 px-4 py-6 text-fg-3 ${panelClass}`}><CircleCheck size={18} className="text-ok" aria-hidden="true" />No open problems. Nice work.</p>
           )}
         </section>
         <aside className="space-y-8">
           <section id="schedule">
-            <SectionTitle>Schedule</SectionTitle>
+            <SectionTitle icon={CalendarClock}>Schedule</SectionTitle>
             <form action={setSchedule} className="space-y-4">
               <input type="hidden" name="targetId" value={target.id} />
               <ScheduleFields plan={plan} values={schedule} disabled={!editable} />
@@ -181,6 +192,7 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
               )}
               {editable ? (
                 <button type="submit" className={buttonClass("shade")}>
+                  <Save aria-hidden="true" />
                   Save schedule
                 </button>
               ) : null}
@@ -192,12 +204,12 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
           {network ? null : <ApiSetupForm targetId={target.id} host={target.host} api={api} editable={editable} allowed={plan.attack} />}
           {network ? null : <LoginSetupForm targetId={target.id} host={target.host} login={login} editable={editable} allowed={plan.login} />}
           <section>
-            <SectionTitle>Scans</SectionTitle>
+            <SectionTitle icon={Radar}>Scans</SectionTitle>
             <ul className={`text-sm ${rowsClass}`}>
               {scans.map((scan) => (
                 <li key={scan.id}>
                   <Link href={`/app/scans/${scan.id}`} className={`flex items-center justify-between px-4 py-3 ${rowLinkClass}`}>
-                    <span className="text-fg-2">{timeAgo(scan.createdAt)}</span>
+                    <span className="flex items-center gap-2.5 text-fg-2"><Clock size={15} className="text-fg-4" aria-hidden="true" />{timeAgo(scan.createdAt)}</span>
                     <ScanStatus status={scan.status} />
                   </Link>
                 </li>
@@ -217,6 +229,7 @@ function DeleteForm({ targetId }: { readonly targetId: string }): ReactNode {
     <form action={deleteTarget} className="mt-8">
       <input type="hidden" name="targetId" value={targetId} />
       <button type="submit" className={buttonClass("danger")}>
+        <Trash2 aria-hidden="true" />
         Remove target and its history
       </button>
     </form>

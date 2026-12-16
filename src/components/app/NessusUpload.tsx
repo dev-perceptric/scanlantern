@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, type ReactNode } from "react";
+import { FileUp, LoaderCircle } from "lucide-react";
 import { Notice, buttonClass } from "@/components/ui";
 import { importNessusFile, type NessusImportState } from "@/app/app/actions";
 import type { ImportSummary } from "@/lib/nessus-import";
@@ -64,9 +65,10 @@ export function NessusUpload({ disabled }: { readonly disabled: boolean }): Reac
           required
           disabled={disabled}
           aria-label=".nessus file"
-          className="block w-full text-sm text-fg-3 file:mr-4 file:rounded-sm file:border-0 file:bg-bg-6 file:px-4 file:py-2 file:text-fg-1"
+          className="block w-full text-sm text-fg-3 rounded-md border border-dashed border-line-strong bg-bg-6/50 p-3 file:mr-4 file:rounded-sm file:border-0 file:bg-bg-5 file:px-4 file:py-2 file:font-semibold file:text-fg-1"
         />
         <button type="submit" disabled={disabled || pending} className={buttonClass("primary")}>
+          {pending ? <LoaderCircle aria-hidden="true" className="sl-spin" /> : <FileUp aria-hidden="true" />}
           {pending ? "Importing…" : "Import file"}
         </button>
       </form>

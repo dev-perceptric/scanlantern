@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { ArrowLeft, BookOpen, CircleDashed, ExternalLink, Eye, History, Lightbulb, MessageSquarePlus, RefreshCw, Save, ScanSearch, Terminal, Wrench } from "lucide-react";
+import { SEVERITY_ICON, STEP_ICON } from "@/components/icons";
 import { Flash, PageTitle, param, type IdParams, type SearchParams } from "@/components/app/PageTitle";
 import { SectionTitle, SeverityBadge, StatusBadge, buttonClass, inputClass, panelClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
@@ -28,18 +30,21 @@ export default async function FindingPage({ params, searchParams }: { readonly p
   const events = await findingEvents(id);
   const editable = canEdit(workspace);
   const scanner = SCANNER_LABEL[finding.scanner as Scanner] ?? finding.scanner; // unknown scanners fall back to the raw name
+  const ScannerIcon = STEP_ICON[finding.scanner as Scanner] ?? ScanSearch; // same fallback as the label
   return (
     <>
-      <p className="mb-3 text-sm">
-        <Link href={`/app/targets/${finding.targetId}`} className="sl-link font-mono text-fg-3">
+      <p className="mb-4 text-sm">
+        <Link href={`/app/targets/${finding.targetId}`} className="inline-flex items-center gap-2 font-mono text-fg-3 hover:text-fg-1">
+          <ArrowLeft size={15} aria-hidden="true" />
           {finding.host}
         </Link>
       </p>
-      <PageTitle title={finding.title}>
+      <PageTitle title={finding.title} icon={SEVERITY_ICON[finding.severity]}>
         <span className="flex flex-wrap items-center gap-3">
           <SeverityBadge severity={finding.severity} />
           <StatusBadge status={finding.status} />
-          <span className="text-sm text-fg-4">
+          <span className="inline-flex items-center gap-2 text-sm text-fg-4">
+            <ScannerIcon size={15} aria-hidden="true" />
             Found by {scanner}. First seen {timeAgo(finding.firstSeenAt)}, last seen {timeAgo(finding.lastSeenAt)}.
           </span>
         </span>
@@ -49,20 +54,23 @@ export default async function FindingPage({ params, searchParams }: { readonly p
       <div className="grid gap-10 lg:grid-cols-[2fr_1fr]">
         <div className="space-y-10">
           <section>
-            <SectionTitle>Why it matters</SectionTitle>
+            <SectionTitle icon={Lightbulb}>Why it matters</SectionTitle>
             <p className="body-l text-fg-2">{finding.summary}</p>
           </section>
           <section>
-            <SectionTitle>How to fix it</SectionTitle>
-            <ol className="prose-fix body-l list-decimal space-y-1 pl-6 text-fg-2 marker:font-mono marker:text-lamp-ink">
-              {finding.fix.steps.map((step) => (
-                <li key={step}>{step}</li>
+            <SectionTitle icon={Wrench}>How to fix it</SectionTitle>
+            <ol className={`divide-y divide-line ${panelClass}`}>
+              {finding.fix.steps.map((step, index) => (
+                <li key={step} className="flex gap-4 px-5 py-4 text-fg-2">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-lamp-soft font-mono text-xs font-semibold text-lamp-ink">{index + 1}</span>
+                  <span className="pt-0.5">{step}</span>
+                </li>
               ))}
             </ol>
             {finding.fix.by
               ? Object.entries(finding.fix.by).map(([setup, steps]) => (
                   <details key={setup} className={`mt-4 px-4 py-3 ${panelClass}`}>
-                    <summary className="cursor-pointer font-semibold text-fg-1">{setup}</summary>
+                    <summary className="flex cursor-pointer items-center gap-2 font-semibold text-fg-1"><Terminal size={16} className="text-fg-4" aria-hidden="true" />{setup}</summary>
                     <ol className="mt-3 list-decimal space-y-1 pl-6 text-fg-2">
                       {steps.map((step) => (
                         <li key={step} className="sl-code">
@@ -76,16 +84,17 @@ export default async function FindingPage({ params, searchParams }: { readonly p
           </section>
           {finding.evidence ? (
             <section>
-              <SectionTitle>What we saw</SectionTitle>
-              <pre className="sl-code max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md bg-bg-6 p-4">{finding.evidence}</pre>
+              <SectionTitle icon={Eye}>What we saw</SectionTitle>
+              <pre className="sl-code max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md bg-ground-deep p-4 shadow-[inset_0_0_0_1px_var(--line)]">{finding.evidence}</pre>
             </section>
           ) : null}
           {finding.refs.length ? (
             <section>
-              <SectionTitle>Learn more</SectionTitle>
+              <SectionTitle icon={BookOpen}>Learn more</SectionTitle>
               <ul className="space-y-2">
                 {finding.refs.map((ref) => (
-                  <li key={ref}>
+                  <li key={ref} className="flex items-start gap-2">
+                    <ExternalLink size={14} className="mt-1 shrink-0 text-fg-4" aria-hidden="true" />
                     <a href={ref} target="_blank" rel="noreferrer noopener" className="sl-link break-all text-sm">
                       {ref}
                     </a>
@@ -103,12 +112,14 @@ export default async function FindingPage({ params, searchParams }: { readonly p
                 <input type="hidden" name="targetId" value={finding.targetId} />
                 <input type="hidden" name="trigger" value="rescan" />
                 <button type="submit" className={`${buttonClass("primary")} w-full`}>
+                  <RefreshCw aria-hidden="true" />
                   Rescan to check my fix
                 </button>
               </form>
               <form action={setFindingStatus} className={`space-y-3 p-5 ${panelClass}`}>
                 <input type="hidden" name="findingId" value={finding.id} />
-                <label htmlFor="status" className="sl-label block">
+                <label htmlFor="status" className="flex items-center gap-2 font-bold text-fg-1">
+                  <CircleDashed size={16} className="text-fg-4" aria-hidden="true" />
                   Change status
                 </label>
                 <select id="status" name="status" defaultValue={finding.status === "fixed" ? "open" : finding.status} className={inputClass}>
@@ -120,6 +131,7 @@ export default async function FindingPage({ params, searchParams }: { readonly p
                 </select>
                 <textarea name="note" rows={2} placeholder="Why? (optional)" className={inputClass} />
                 <button type="submit" className={buttonClass("shade")}>
+                  <Save aria-hidden="true" />
                   Save status
                 </button>
                 <p className="text-xs text-fg-4">Accepted and false positive problems don't count against your grade.</p>
@@ -127,10 +139,10 @@ export default async function FindingPage({ params, searchParams }: { readonly p
             </>
           ) : null}
           <section>
-            <SectionTitle>History</SectionTitle>
+            <SectionTitle icon={History}>History</SectionTitle>
             <ul className="space-y-4 text-sm text-fg-3">
               {events.map((event) => (
-                <li key={`${event.kind}-${event.createdAt.toISOString()}`} className="relative pl-5 before:absolute before:left-0 before:top-[7px] before:size-2 before:rounded-[2px] before:bg-bg-3">
+                <li key={`${event.kind}-${event.createdAt.toISOString()}`} className="relative pl-6 before:absolute before:left-[3px] before:top-[7px] before:size-2.5 before:rounded-full before:bg-bg-7 before:shadow-[0_0_0_2px_var(--fg-5)]">
                   <p>
                     {event.kind === "status" ? `${event.who ?? "Someone"} changed status to ${STATUS_LABEL[event.toStatus as keyof typeof STATUS_LABEL] ?? event.toStatus}.` : null /* to_status is checked by the database */}
                     {event.kind === "comment" ? `${event.who ?? "Someone"} commented.` : null}
@@ -140,13 +152,14 @@ export default async function FindingPage({ params, searchParams }: { readonly p
                   <p className="mt-1 text-xs text-fg-4">{timeAgo(event.createdAt)}</p>
                 </li>
               ))}
-              <li className="relative pl-5 text-fg-4 before:absolute before:left-0 before:top-[7px] before:size-2 before:rounded-[2px] before:bg-bg-3">First found {timeAgo(finding.firstSeenAt)}.</li>
+              <li className="relative pl-6 text-fg-4 before:absolute before:left-[3px] before:top-[7px] before:size-2.5 before:rounded-full before:bg-lamp">First found {timeAgo(finding.firstSeenAt)}.</li>
             </ul>
             {editable ? (
               <form action={addComment} className="mt-4 space-y-2">
                 <input type="hidden" name="findingId" value={finding.id} />
                 <textarea name="note" rows={2} required placeholder="Add a note for your team" className={inputClass} />
                 <button type="submit" className={buttonClass("shade")}>
+                  <MessageSquarePlus aria-hidden="true" />
                   Add note
                 </button>
               </form>

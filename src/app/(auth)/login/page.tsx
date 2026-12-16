@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { LogIn } from "lucide-react";
 import { Field, buttonClass, inputClass } from "@/components/ui";
 import { AuthShell, param, type SearchParams } from "../AuthShell";
 import { logIn } from "../actions";
@@ -12,6 +13,7 @@ export default async function LogInPage({ searchParams }: { readonly searchParam
   return (
     <AuthShell
       title="Log in"
+      icon={LogIn}
       error={param(query.error)}
       footer={
         <>
@@ -30,6 +32,7 @@ export default async function LogInPage({ searchParams }: { readonly searchParam
           <input name="password" type="password" autoComplete="current-password" required className={inputClass} />
         </Field>
         <button type="submit" className={`${buttonClass("primary")} w-full`}>
+          <LogIn aria-hidden="true" />
           Log in
         </button>
       </form>

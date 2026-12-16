@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { CircleAlert, Cpu, Globe, KeyRound, Network, Plus } from "lucide-react";
+import { PAGE_ICON } from "@/components/icons";
 import { PageTitle } from "@/components/app/PageTitle";
 import { ButtonLink, Empty, GradeBadge, panelClass, timeAgo } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
@@ -15,7 +17,7 @@ export default async function TargetsPage(): Promise<ReactNode> {
   const plan = planFor(workspace.plan);
   return (
     <>
-      <PageTitle title="Targets" action={<ButtonLink href="/app/targets/new">Add a target</ButtonLink>}>
+      <PageTitle title="Targets" icon={PAGE_ICON.targets} action={<ButtonLink href="/app/targets/new" icon={Plus}>Add a target</ButtonLink>}>
         {targets.length} of {plan.maxTargets} used on the {plan.name} plan.
       </PageTitle>
       {targets.length ? (
@@ -37,14 +39,17 @@ export default async function TargetsPage(): Promise<ReactNode> {
                     <GradeBadge grade={target.grade} />
                   </td>
                   <td className="sl-cell-host">
-                    <Link href={`/app/targets/${target.id}`} className="text-fg-1">
-                      {target.host}
-                    </Link>
-                    {target.agentId ? <span className="sl-chip ml-3">Network via {target.agentName}</span> : null}
-                    {target.verifiedAt ? null : <span className="sl-chip sl-chip--lamp ml-3">Needs proof</span>}
-                    {target.verifyLapsed ? <span className="sl-chip sl-chip--critical ml-3">Proof missing</span> : null}
+                    <span className="flex flex-wrap items-center gap-3">
+                      <Link href={`/app/targets/${target.id}`} className="inline-flex items-center gap-2.5 text-fg-1">
+                        {target.agentId ? <Network size={16} className="text-fg-4" aria-hidden="true" /> : <Globe size={16} className="text-fg-4" aria-hidden="true" />}
+                        {target.host}
+                      </Link>
+                      {target.agentId ? <span className="sl-chip"><Cpu aria-hidden="true" />Via {target.agentName}</span> : null}
+                      {target.verifiedAt ? null : <span className="sl-chip sl-chip--lamp"><KeyRound aria-hidden="true" />Needs proof</span>}
+                      {target.verifyLapsed ? <span className="sl-chip sl-chip--critical"><CircleAlert aria-hidden="true" />Proof missing</span> : null}
+                    </span>
                   </td>
-                  <td className="tabular-nums">{target.openSeverities.length}</td>
+                  <td className="sl-num">{target.openSeverities.length}</td>
                   <td>
                     <Link href="/app/schedules" className="text-fg-3">
                       {SCHEDULE_LABEL[target.schedule]}
@@ -57,8 +62,11 @@ export default async function TargetsPage(): Promise<ReactNode> {
           </table>
         </div>
       ) : (
-        <Empty title="No targets yet">
+        <Empty title="No targets yet" icon={Globe}>
           <p>Add a domain or server you own to start scanning it.</p>
+          <div className="mt-6">
+            <ButtonLink href="/app/targets/new" icon={Plus}>Add a target</ButtonLink>
+          </div>
         </Empty>
       )}
     </>

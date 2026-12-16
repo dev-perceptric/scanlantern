@@ -1,4 +1,4 @@
-ScanLantern scans the domains a company puts online and tells it what to fix first. The look is a dark workbench lit by one warm light: a warm near-black ground, wide grotesque type, mono labels in caps, thin contour lines, and the lamp yellow saved for the one thing that matters on each screen.
+ScanLantern scans the domains a company puts online and tells it what to fix first. The look is a lantern at night: an ink-navy ground (Night) or cool paper with white surfaces (Day), wide grotesque type, soft rounded panels, lucide line icons, and one warm lamp light that glows behind the thing that matters most on each screen.
 
 ## Voice
 
@@ -19,17 +19,17 @@ Write like a calm engineer talking to a busy owner. Short sentences, plain words
 
 ## Color
 
-Dark is the main theme. Light exists for reports, print and people who ask for it. Set the theme with `data-theme="dark"` or `data-theme="light"` on `<html>`.
+There are two themes. **Night** is dark ink-navy. **Day** is cool paper (`#f1f3f8`) with white cards. People pick Auto, Day or Night with the theme switch in the sidebar, the site header and the login pages. Auto follows the device. The choice is saved in `localStorage` under `sl-theme`, and a small script in `<head>` sets `data-theme` on `<html>` before the page paints, so there is no flash. Printing always uses Day.
 
-**Ground and ramps.** `ground` is the page. `ground-deep` sits one step below it for header strips, card heads and the hero band. Raised surfaces come from the `bg-1` to `bg-7` ramp, which mixes ink into the ground: `bg-7` is the faintest lift (cards), `bg-6` is shade fills (buttons, bars, code), and `bg-5` to `bg-1` are hover, active and pressed fills. Text comes from the `fg-1` to `fg-8` ramp.
+**Ground and ramps.** `ground` is the page. `ground-deep` sits one step below it for the sidebar, hero bands, card heads and window bars. Raised surfaces come from the `bg-1` to `bg-7` ramp: `bg-7` is cards (white in Day), `bg-6` is shade fills, and `bg-5` to `bg-1` are hover, active and pressed fills. Lines are `line` and `line-strong`. Text comes from the `fg-1` to `fg-8` ramp.
 
 - `fg-1` for titles and anything the eye should hit first.
 - `fg-2` for strong body text.
 - `fg-3` for body text.
-- `fg-4` for labels, captions and table heads. In light, text on `bg-6` uses `fg-3` instead.
-- `fg-5` to `fg-8` are for lines and decoration only. They fail 4.5:1 and never carry text.
+- `fg-4` for labels, captions, table heads and resting icons.
+- `fg-5` to `fg-8` are for lines and decoration only. They never carry text.
 
-**The lamp.** `lamp` (#ffc857) is the brand. Give it to one thing per view: the primary button, the running scan bar, the featured card line. Text on a lamp fill is `on-signal`. When the lamp is text or a thin line, use `lamp-ink`, which turns brown in light so it still passes (5.2:1).
+**The lamp.** `lamp` (#ffc857) is the brand and the only accent. Give it to the primary button, the current nav item, page icons and the featured card. `lamp-soft` is its tint for icon tiles and highlighted rows. When the lamp is text or a thin line, use `lamp-ink`, which turns brown in Day so it still passes.
 
 **Severity.** Each level has a text color and a fill.
 
@@ -44,24 +44,24 @@ Dark is the main theme. Light exists for reports, print and people who ask for i
 
 Fills are the same in both themes; text on any fill is `on-signal` (5:1 or better). Text colors change per theme so they pass 4.5:1 on `ground`, `bg-6` and `bg-7`. Always print the severity word next to its color.
 
-`grid-line` draws the 8px grid behind hero bands (`.sl-grid-bg`). Keep it out from under paragraphs.
+**The glow.** `.sl-glow` paints a soft radial lamp light behind its box. Move it with `--glow-x` and `--glow-y`. `.sl-rings` adds faint rings around the same point, like light spreading from a lantern. Use them once per view: the landing hero, the login card, the health gauge, the top of each app page, empty states. The glow is hidden in print.
 
 ## Type
 
 Two families, both free under the SIL Open Font License.
 
-- **DINish** (variable, 300 to 900) for everything people read. Set it wide with `font-variation-settings: "wdth" 125` on `body`. Titles are 700, the grade letter is 800, body is 400, subtitles are 600.
-- **Ioskeley Mono** (400, 600, 800) for labels, buttons, hosts, ports, headers and commands. Labels and buttons are caps at 12px with 0.01em tracking. Mono text turns the width axis off (`font-variation-settings: normal`).
+- **DINish** (variable, 300 to 900) for everything people read, set wide (`wdth` 118). Titles are 700, body is 400, labels are 650. Labels, buttons and nav are sentence case. There are no all-caps labels.
+- **Ioskeley Mono** for machine data only: hosts, ports, IPs, tokens, commands and big counts. Mono text turns the width axis off.
 
-Use the type styles by name: `display` (landing hero only), `title-1`, `title-2`, `title-3`, `grade`, `subtitle`, `body-l`, `body`, `small`, `label`, `label-strong`, `code`. Titles use tight leading (0.9 to 1.15) and negative tracking. Keep body lines under 70 characters (`width-l`). Use tabular numbers in counts and tables.
+Use the type styles by name: `display` (landing hero only), `title-1`, `title-2`, `title-3`, `grade`, `subtitle`, `body-l`, `body`, `small`, `label`, `code`. Keep body lines under 70 characters. Use tabular numbers in counts and tables.
 
 ## Space, size and shape
 
 - Spacing runs on a 4px base with an 8px grid: `space-1` (4px) to `space-32` (128px). Card padding is `space-6` on phones and `space-8` from 700px up. Sections on marketing pages get `space-32`.
-- Controls are `ui-height` (48px) tall, or `ui-compact` (32px) in tables and toolbars. The landing scan bar is `field-height`.
+- Controls are `ui-height` (44px) tall, or `ui-compact` (32px) in tables and toolbars. The landing scan bar is `field-height`.
 - Content tops out at `width-xxl` (928px). The smaller widths are fractions of it.
-- Corners: `radius-s` on buttons, inputs and badges; `radius-m` on code bars, windows and notices; `radius-l` on cards; `radius-xl` on the grade tile only.
-- Edges are drawn with `contour`, a 1px ring in the `bg-6` color. Hover raises it to `contour-strong`. No drop shadows anywhere.
+- Corners: `radius-xs` (3px) on tiny marks, `radius-s` (6px) on buttons and inputs, `radius-m` (10px) on icon tiles, code and notices, `radius-l` (14px) on cards and windows, `radius-xl` (20px) on the grade tile. Badges and chips are full pills.
+- Edges are drawn with `contour`, a 1px ring. Hover raises it to `contour-strong`. Only windows, the login card and the featured plan get the `lift` shadow.
 - Keyboard focus is `focus-ring`: a 2px ground gap, then a 2px lamp ring.
 - Breakpoints: `bp-s` 700px, `bp-m` 900px, `bp-l` 1200px.
 
@@ -77,16 +77,23 @@ Motion only answers something the person did.
 
 ## Icons and logo
 
-There is no icon set yet. Use words in mono caps, the `→` arrow from the mono font, and the square `.sl-dot` for severity. If icons are added later, draw them as 1.5px strokes on a 16px grid in `currentColor`.
+Icons come from **lucide-react**, drawn at 2px stroke in `currentColor`. Use them generously: every nav item, page title, section title, button, badge and chip gets one. The shared maps live in `src/components/icons.tsx`:
 
-There is no logo file yet. Until one is drawn, the wordmark is "ScanLantern" in DINish 800, wide, in `fg-1`, after a 12px lamp square with `radius-xs` corners (see Nav).
+- `SEVERITY_ICON`: critical `OctagonAlert`, high `TriangleAlert`, medium `CircleAlert`, low `CircleDot`, info `Info`.
+- `STATUS_ICON`, `SCAN_STATE_ICON`, `STEP_ICON` (one per scanner), `TRIGGER_ICON`, `PAGE_ICON` and `NAV_GROUPS`.
+
+Sizes: 17px in buttons and section titles, 15px in chips and rows, 14px inline in text. Put a bigger icon in an `IconTile` (`.sl-icon-tile`, sizes s, m, l, tones default, lamp, the severities and ok). Page titles use a lamp tile.
+
+The logo is `LanternMark`: a small lantern with a handle, a lamp body and a dark flame, followed by "ScanLantern" in DINish 800, wide, in `fg-1`.
 
 ## Components
 
-All classes start with `sl-` and live in `components/bundle.css`. Each needs only tokens.css and the fonts.
+All classes start with `sl-` and live in `brand/scanlantern.css`. React wrappers live in `src/components/ui.tsx`.
 
-- **Button**: primary (lamp), shade, outline, beam, compact.
-- **Segmented**: filter one list by one value.
+- **Button**: primary (lamp), shade, outline, ghost, icon-only, beam, compact. Icon first, then a verb.
+- **Segmented** (`.sl-seg`): filter one list by one value, and the theme switch.
+- **Sidebar** (`.sl-side-group`, `.sl-side-link`): grouped nav; the current item gets a lamp bar and a lamp icon.
+- **IconTile**, **Chip**, **Notice** (info, lamp, ok, error), **Empty** (icon, glow and rings).
 - **Field**: label, input, help, error, and the landing scan bar.
 - **Command**: one copyable line with a copy button.
 - **Window**: frames scanner output on marketing pages.
@@ -97,4 +104,4 @@ All classes start with `sl-` and live in `components/bundle.css`. Each needs onl
 
 ## Using it in the app
 
-This folder holds `scanlantern.css` and the fonts in `fonts/`. Load it once, set `data-theme` on `<html>`, and build pages from the `sl-` classes and the tokens. Use token names in pages so a theme change reaches every screen.
+This folder holds `scanlantern.css` and the fonts in `fonts/`. Load it once, let the theme script set `data-theme` on `<html>`, and build pages from the `sl-` classes, the Tailwind token utilities (`bg-bg-7`, `text-fg-3`, `border-line`) and the icon maps. Use token names in pages so a theme change reaches every screen.

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SEVERITY_ICON, type LucideIcon } from "@/components/icons";
+import { IconTile } from "@/components/ui";
 import { SEVERITY_LABEL, type Severity } from "@/lib/findings";
 import { MAX_SCORE, healthBand, type HealthTone } from "@/lib/health";
 
@@ -50,28 +52,28 @@ export function HealthGauge({ score }: { readonly score: number }): ReactNode {
 type TileSeverity = Exclude<Severity, "info">;
 const TILES: readonly TileSeverity[] = ["critical", "high", "medium", "low"];
 
-const TILE_STYLE: Readonly<Record<TileSeverity, { readonly box: string; readonly text: string }>> = {
-  critical: { box: "bg-critical/15 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--critical)_35%,transparent)]", text: "text-critical" },
-  high: { box: "bg-high/15 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--high)_35%,transparent)]", text: "text-high" },
-  medium: { box: "bg-medium/15 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--medium)_35%,transparent)]", text: "text-medium" },
-  low: { box: "bg-low/15 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--low)_35%,transparent)]", text: "text-low" },
+const TILE_TEXT: Readonly<Record<TileSeverity, string>> = {
+  critical: "text-critical", high: "text-high", medium: "text-medium", low: "text-low",
 };
 
-/** One tall colored tile per severity with the open count. Empty ones go grey. */
+/** One tile per severity: its shape icon, the open count in its color, and a thin bar in that color along the bottom. Empty ones go quiet. */
 export function RiskTiles({ counts }: { readonly counts: Readonly<Partial<Record<Severity, number>>> }): ReactNode {
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {TILES.map((severity) => {
         const count = counts[severity] ?? 0;
-        const style = count ? TILE_STYLE[severity] : { box: "bg-bg-7 contour", text: "text-fg-5" };
         return (
           <Link
             key={severity}
             href={`/app/findings?status=open&severity=${severity}`}
-            className={`flex h-36 flex-col justify-between rounded-lg p-4 transition-[filter] duration-[var(--dur-out)] hover:brightness-125 hover:duration-0 sm:h-44 ${style.box}`}
+            className="group relative flex h-40 flex-col justify-between overflow-hidden rounded-lg bg-bg-7 p-4 contour transition-colors duration-[var(--dur-out)] hover:bg-bg-6 hover:duration-0 sm:h-44"
           >
-            <span className={`sl-label ${count ? style.text : ""}`}>{SEVERITY_LABEL[severity]}</span>
-            <span className={`text-6xl font-bold tabular-nums leading-none ${style.text}`}>{count}</span>
+            <span className="flex items-center justify-between">
+              <span className={`text-sm font-semibold ${count ? TILE_TEXT[severity] : "text-fg-4"}`}>{SEVERITY_LABEL[severity]}</span>
+              <IconTile icon={SEVERITY_ICON[severity]} tone={count ? severity : "default"} size="s" />
+            </span>
+            <span className={`font-mono text-6xl font-semibold tabular-nums leading-none ${count ? TILE_TEXT[severity] : "text-fg-6"}`}>{count}</span>
+            {count ? <span className={`absolute inset-x-0 bottom-0 h-1 bg-current ${TILE_TEXT[severity]}`} aria-hidden="true" /> : null}
           </Link>
         );
       })}
@@ -80,13 +82,16 @@ export function RiskTiles({ counts }: { readonly counts: Readonly<Partial<Record
 }
 
 /** A slim bar with a label on the left and a number on the right. */
-export function StatBar({ href, label, value, good = false }: { readonly href: string; readonly label: string; readonly value: number; readonly good?: boolean }): ReactNode {
+export function StatBar({ href, label, value, icon: Icon, good = false }: { readonly href: string; readonly label: string; readonly value: number; readonly icon: LucideIcon; readonly good?: boolean }): ReactNode {
   return (
     <Link
       href={href}
-      className={`flex items-center justify-between rounded-lg px-4 py-3 text-sm transition-colors duration-[var(--dur-out)] hover:duration-0 ${good && value ? "bg-ok/10 text-ok hover:bg-ok/15" : "bg-bg-7 text-fg-2 contour hover:bg-bg-6"}`}
+      className={`flex items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm contour transition-colors duration-[var(--dur-out)] hover:duration-0 ${good && value ? "bg-ok/10 text-ok hover:bg-ok/15" : "bg-bg-7 text-fg-2 hover:bg-bg-6"}`}
     >
-      <span>{label}</span>
+      <span className="flex items-center gap-2.5">
+        <Icon size={17} strokeWidth={2} aria-hidden="true" className={good && value ? "" : "text-fg-4"} />
+        {label}
+      </span>
       <span className="font-mono tabular-nums">{value}</span>
     </Link>
   );

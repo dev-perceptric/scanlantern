@@ -1,3 +1,4 @@
+import { LogIn, Save, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Field, SectionTitle, buttonClass, inputClass } from "@/components/ui";
 import { LOGIN_METHODS, LOGIN_METHOD_LABEL, type LoginSummary } from "@/lib/login";
@@ -19,7 +20,7 @@ export function LoginSetupForm({ targetId, host, login, editable, allowed }: {
   const keepHint = login ? " Leave empty to keep the saved one." : "";
   return (
     <section id="login">
-      <SectionTitle>Login for scans</SectionTitle>
+      <SectionTitle icon={LogIn}>Login for scans</SectionTitle>
       <p className="mb-4 text-sm text-fg-3">
         {login ? describe(login) : "Let the website crawl, attack and API scans see pages behind your login. Use a test account."}
         {allowed ? "" : " Login scans come with paid plans."}
@@ -37,13 +38,13 @@ export function LoginSetupForm({ targetId, host, login, editable, allowed }: {
             </select>
           </Field>
           <fieldset className="space-y-4 rounded-md bg-bg-7 p-4">
-            <legend className="sl-label px-1">Headers or cookie</legend>
+            <legend className="px-1 text-sm font-bold text-fg-2">Headers or cookie</legend>
             <Field label="Headers" hint={`One per line, up to 5. For a session, copy the Cookie header from your browser.${login?.method === "headers" ? keepHint : ""}`}>
               <textarea name="headers" rows={3} placeholder={"Authorization: Bearer your-token\nCookie: session=abc123"} className={`${inputClass} font-mono text-sm`} />
             </Field>
           </fieldset>
           <fieldset className="space-y-4 rounded-md bg-bg-7 p-4">
-            <legend className="sl-label px-1">Login form</legend>
+            <legend className="px-1 text-sm font-bold text-fg-2">Login form</legend>
             <Field label="Login address" hint={`Where the form sends the username and password. Must be on ${host}.`}>
               <input name="loginUrl" type="url" defaultValue={login?.loginUrl ?? ""} placeholder={`https://${host}/login`} className={inputClass} />
             </Field>
@@ -66,6 +67,7 @@ export function LoginSetupForm({ targetId, host, login, editable, allowed }: {
             </Field>
           </fieldset>
           <button type="submit" className={buttonClass("shade")}>
+            <Save aria-hidden="true" />
             Save login
           </button>
         </form>
@@ -73,7 +75,8 @@ export function LoginSetupForm({ targetId, host, login, editable, allowed }: {
       {editable && login ? (
         <form action={removeLogin} className="mt-3">
           <input type="hidden" name="targetId" value={targetId} />
-          <button type="submit" className="sl-link text-sm">
+          <button type="submit" className="sl-link inline-flex items-center gap-1.5 text-sm">
+            <Trash2 size={14} aria-hidden="true" />
             Remove login
           </button>
         </form>

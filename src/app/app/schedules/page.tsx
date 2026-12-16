@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { CalendarClock, Globe, KeyRound, Save } from "lucide-react";
+import { PAGE_ICON } from "@/components/icons";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { ScanChecklist } from "@/components/app/ScanPicker";
 import { ScheduleFields } from "@/components/app/ScheduleFields";
@@ -36,7 +38,7 @@ function Repeats({ target }: { readonly target: TargetRow }): ReactNode {
 
 function NextScan({ target }: { readonly target: TargetRow }): ReactNode {
   if (!target.nextRunAt) return <span className="text-fg-4">None</span>;
-  if (!target.verifiedAt || target.verifyLapsed) return <span className="sl-chip sl-chip--lamp">Needs proof</span>;
+  if (!target.verifiedAt || target.verifyLapsed) return <span className="sl-chip sl-chip--lamp"><KeyRound aria-hidden="true" />Needs proof</span>;
   return (
     <>
       <span className="text-fg-2">{formatRun(target.nextRunAt, target.scheduleTz ?? DEFAULT_TIME_ZONE)}</span>
@@ -56,7 +58,7 @@ export default async function SchedulesPage({ searchParams }: { readonly searchP
   const ok = param(query.ok) === "saved" ? `Schedule saved for ${count} target${count === 1 ? "" : "s"}.` : undefined;
   return (
     <>
-      <PageTitle title="Schedules">
+      <PageTitle title="Schedules" icon={PAGE_ICON.schedules}>
         {scheduled} of {targets.length} target{targets.length === 1 ? "" : "s"} scan on their own. Scans start at the time you pick and run one after another.
       </PageTitle>
       <Flash error={param(query.error)} ok={ok} />
@@ -64,13 +66,14 @@ export default async function SchedulesPage({ searchParams }: { readonly searchP
         <form action={setSchedules} className="space-y-6">
           {editable ? (
             <section className={`p-6 sm:p-8 ${panelClass}`}>
-              <SectionTitle>Set a schedule</SectionTitle>
+              <SectionTitle icon={CalendarClock}>Set a schedule</SectionTitle>
               <p className="-mt-1 mb-5 text-sm text-fg-3">Check the targets below, pick when to scan them, then save. Weekly scans repeat on the start day&apos;s weekday. Monthly scans repeat on its date.</p>
               <ScheduleFields plan={plan} values={{ schedule: firstPick(plan), start: null, timeZone: workspace.timeZone }} disabled={false} wide />
               <div className="mt-5">
                 <ScanChecklist checks={null} disabled={false} plan={plan} />
               </div>
               <button type="submit" className={`mt-6 ${buttonClass("primary")}`}>
+                <Save aria-hidden="true" />
                 Save for checked targets
               </button>
             </section>
@@ -95,7 +98,8 @@ export default async function SchedulesPage({ searchParams }: { readonly searchP
                       <input type="checkbox" name="targetId" value={target.id} disabled={!editable} aria-label={`Check ${target.host}`} className="size-4" />
                     </td>
                     <td className="sl-cell-host">
-                      <Link href={`/app/targets/${target.id}#schedule`} className="text-fg-1">
+                      <Link href={`/app/targets/${target.id}#schedule`} className="inline-flex items-center gap-2 text-fg-1">
+                        <Globe size={15} className="text-fg-4" aria-hidden="true" />
                         {target.host}
                       </Link>
                     </td>
@@ -113,7 +117,7 @@ export default async function SchedulesPage({ searchParams }: { readonly searchP
           </div>
         </form>
       ) : (
-        <Empty title="No targets yet">
+        <Empty title="No targets yet" icon={CalendarClock}>
           <p>
             <Link href="/app/targets/new" className="sl-link">
               Add a target

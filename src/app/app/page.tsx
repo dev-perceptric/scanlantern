@@ -4,7 +4,9 @@ import type { ReactNode } from "react";
 import { HealthGauge, RiskTiles, StatBar } from "@/components/app/Dashboard";
 import { PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { ScanStatus } from "@/components/app/ScanStatus";
-import { ButtonLink, Empty, SectionTitle, SeverityBadge, panelClass, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
+import { CalendarClock, CircleCheck, Gauge, Globe, ListChecks, Play, Plus, Radar, ShieldAlert, ShieldCheck, Telescope, TrendingDown, TrendingUp } from "lucide-react";
+import { PAGE_ICON, TRIGGER_ICON } from "@/components/icons";
+import { ButtonLink, Empty, IconTile, SectionTitle, SeverityBadge, panelClass, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
 import type { Severity } from "@/lib/findings";
 import { RANGES, RANGE_DAYS, RANGE_LABEL, RANGE_SINCE, SEVERITY_WEIGHT, healthScore, isRange, type Range } from "@/lib/health";
@@ -19,13 +21,11 @@ const TRIGGER_LABEL: Readonly<Record<string, string>> = {
   manual: "Started by hand", schedule: "Scheduled", verify: "First scan", rescan: "Rescan", import: "Imported",
 };
 
-const RANGE_LINK = "sl-label rounded-sm px-3 py-1.5 transition-colors duration-[var(--dur-out)] hover:text-fg-1 hover:duration-0";
-
 function RangePicker({ current }: { readonly current: Range }): ReactNode {
   return (
-    <nav aria-label="Time range" className="inline-flex gap-1 rounded-md bg-bg-7 p-1 contour">
+    <nav aria-label="Time range" className="sl-seg mt-1">
       {RANGES.map((range) => (
-        <Link key={range} href={`/app?range=${range}`} aria-current={range === current ? "true" : undefined} className={`${RANGE_LINK} ${range === current ? "bg-bg-5 text-fg-1" : ""}`}>
+        <Link key={range} href={`/app?range=${range}`} aria-current={range === current ? "true" : undefined}>
           {RANGE_LABEL[range]}
         </Link>
       ))}
@@ -35,13 +35,14 @@ function RangePicker({ current }: { readonly current: Range }): ReactNode {
 
 function ScanCounters({ data }: { readonly data: DashboardData }): ReactNode {
   return (
-    <div className="flex items-center gap-4 rounded-md bg-bg-7 px-4 py-2.5 text-sm contour">
-      <Link href="/app/scans" className={`hover:text-fg-1 ${data.running ? "text-lamp-ink" : "text-fg-4"}`}>
-        <span className={`mr-2 inline-block size-2 rounded-full ${data.running ? "bg-lamp" : "bg-bg-4"}`} aria-hidden="true" />
+    <div className="flex h-11 items-center gap-4 rounded-md bg-bg-7 px-4 text-sm contour">
+      <Link href="/app/scans" className={`inline-flex items-center gap-2 hover:text-fg-1 ${data.running ? "text-lamp-ink" : "text-fg-3"}`}>
+        <Radar size={16} strokeWidth={2} aria-hidden="true" className={data.running ? "sl-spin" : "text-fg-4"} />
         {data.running} running
       </Link>
-      <span className="h-4 w-px bg-bg-5" aria-hidden="true" />
-      <Link href="/app/schedules" className="text-fg-2 hover:text-fg-1">
+      <span className="h-4 w-px bg-line-strong" aria-hidden="true" />
+      <Link href="/app/schedules" className="inline-flex items-center gap-2 text-fg-3 hover:text-fg-1">
+        <CalendarClock size={16} strokeWidth={2} aria-hidden="true" className="text-fg-4" />
         {data.scheduled} scheduled
       </Link>
     </div>
@@ -51,33 +52,36 @@ function ScanCounters({ data }: { readonly data: DashboardData }): ReactNode {
 function ScoreChange({ now, then, range }: { readonly now: number; readonly then: number; readonly range: Range }): ReactNode {
   const change = now - then;
   if (!change) return <p className="text-fg-3">Same as {RANGE_SINCE[range]}.</p>;
+  const Icon = change > 0 ? TrendingUp : TrendingDown;
   return (
-    <p className={change > 0 ? "text-ok" : "text-high"}>
-      {change > 0 ? "Up" : "Down"} {Math.abs(change)} from {RANGE_SINCE[range]}.
+    <p className={`flex items-center gap-2 font-semibold ${change > 0 ? "text-ok" : "text-high"}`}>
+      <Icon size={17} strokeWidth={2.2} aria-hidden="true" />
+      {change > 0 ? "Up" : "Down"} {Math.abs(change)} from {RANGE_SINCE[range]}
     </p>
   );
 }
 
 function HealthCard({ score, data, range }: { readonly score: number; readonly data: DashboardData; readonly range: Range }): ReactNode {
   return (
-    <section className={`grid gap-8 p-6 sm:grid-cols-2 sm:p-8 ${panelClass}`}>
-      <div className="self-center">
+    <section className={`grid gap-8 overflow-hidden p-6 sm:grid-cols-2 sm:p-8 ${panelClass}`}>
+      <div className="sl-glow relative -m-6 grid place-items-center self-stretch p-6 [--glow-x:50%] [--glow-y:55%] sm:-m-8 sm:mr-0 sm:p-8">
+        <div className="sl-rings pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />
         <HealthGauge score={score} />
       </div>
       <div className="space-y-5 text-sm">
         <div>
-          <h2 className="sl-label mb-2">About your score</h2>
+          <h2 className="mb-2 text-sm font-bold text-fg-1">About your score</h2>
           <ScoreChange now={score} then={healthScore(data.openThen)} range={range} />
           <p className="mt-1 text-fg-4">It starts at 100. Each open problem takes points off: critical 25, high 10, medium 4, low 1.</p>
         </div>
         <div>
-          <h2 className="sl-label mb-2">{data.topIssues.length ? "Costing you the most points" : "Nothing is costing you points"}</h2>
+          <h2 className="mb-2 text-sm font-bold text-fg-1">{data.topIssues.length ? "Costing you the most points" : "Nothing is costing you points"}</h2>
           {data.topIssues.length ? (
             <ul className="space-y-2">
               {data.topIssues.map((issue) => (
                 <li key={issue.id}>
                   <Link href={`/app/findings/${issue.id}`} className="group flex items-start gap-3">
-                    <span className="mt-0.5 w-8 shrink-0 text-right font-mono text-xs text-fg-4">-{SEVERITY_WEIGHT[issue.severity]}</span>
+                    <span className="mt-0.5 w-9 shrink-0 rounded-sm bg-bg-6 py-0.5 text-center font-mono text-xs text-fg-2">-{SEVERITY_WEIGHT[issue.severity]}</span>
                     <span className="min-w-0 text-fg-2 group-hover:text-fg-1 group-hover:underline group-hover:underline-offset-3">
                       {issue.title}
                       <span className="block truncate font-mono text-xs text-fg-4">{issue.host}</span>
@@ -99,8 +103,11 @@ function RecentScans({ scans }: { readonly scans: readonly ScanRow[] }): ReactNo
   if (!scans.length) return <p className={`px-4 py-6 text-sm text-fg-3 ${panelClass}`}>No scans yet.</p>;
   return (
     <ul className={rowsClass}>
-      {scans.map((scan) => (
+      {scans.map((scan) => {
+        const Trigger = TRIGGER_ICON[scan.trigger] ?? Radar;
+        return (
         <li key={scan.id} className="flex items-center gap-3 px-4 py-3">
+          <IconTile icon={Trigger} size="s" />
           <Link href={`/app/scans/${scan.id}`} className="min-w-0 flex-1 hover:underline hover:underline-offset-3">
             <span className="block truncate font-mono text-sm text-fg-1">{scan.host}</span>
             <span className="block text-xs text-fg-4">
@@ -114,7 +121,8 @@ function RecentScans({ scans }: { readonly scans: readonly ScanRow[] }): ReactNo
             </Link>
           ) : null}
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }
@@ -153,11 +161,11 @@ export default async function Overview({ searchParams }: { readonly searchParams
   if (!targets.length) {
     return (
       <>
-        <PageTitle title="Welcome to ScanLantern" />
-        <Empty title="Add your first target to start">
+        <PageTitle title="Welcome to ScanLantern" icon={PAGE_ICON.overview} />
+        <Empty title="Add your first target to start" icon={Globe}>
           <p>A target is a domain or server you own, like yourcompany.com.</p>
           <div className="mt-6">
-            <ButtonLink href="/app/targets/new">Add a target</ButtonLink>
+            <ButtonLink href="/app/targets/new" icon={Plus}>Add a target</ButtonLink>
           </div>
         </Empty>
       </>
@@ -170,13 +178,14 @@ export default async function Overview({ searchParams }: { readonly searchParams
     <>
       <PageTitle
         title="Overview"
+        icon={PAGE_ICON.overview}
         action={
           <div className="flex flex-wrap items-center gap-3">
             <ScanCounters data={data} />
-            <ButtonLink href="/app/targets/new" kind="shade">
+            <ButtonLink href="/app/targets/new" kind="shade" icon={Plus}>
               Add a target
             </ButtonLink>
-            <ButtonLink href="/app/scans/new">New scan</ButtonLink>
+            <ButtonLink href="/app/scans/new" icon={Play}>New scan</ButtonLink>
           </div>
         }
       >
@@ -186,19 +195,19 @@ export default async function Overview({ searchParams }: { readonly searchParams
       <div className="grid gap-8 xl:grid-cols-2">
         <div>
           <div className="flex items-baseline justify-between">
-            <SectionTitle>Health score</SectionTitle>
+            <SectionTitle icon={Gauge}>Health score</SectionTitle>
           </div>
           <HealthCard score={healthScore(open)} data={data} range={range} />
         </div>
         <div>
           <div className="flex items-baseline justify-between">
-            <SectionTitle>Open risks</SectionTitle>
+            <SectionTitle icon={ShieldAlert}>Open risks</SectionTitle>
             <p className="mb-3 text-sm text-fg-4">{riskTotal} in all</p>
           </div>
           <RiskTiles counts={counts} />
           <div className="mt-3 grid grid-cols-2 gap-3">
-            <StatBar href="/app/findings?status=accepted" label="Accepted" value={data.accepted} />
-            <StatBar href="/app/findings?status=fixed" label={`Fixed, last ${RANGE_LABEL[range].toLowerCase()}`} value={data.closedInRange} good />
+            <StatBar href="/app/findings?status=accepted" label="Accepted" value={data.accepted} icon={ShieldCheck} />
+            <StatBar href="/app/findings?status=fixed" label={`Fixed, last ${RANGE_LABEL[range].toLowerCase()}`} value={data.closedInRange} icon={CircleCheck} good />
           </div>
         </div>
       </div>
@@ -206,7 +215,7 @@ export default async function Overview({ searchParams }: { readonly searchParams
       <div className="mt-10 grid gap-8 lg:grid-cols-3">
         <section>
           <div className="flex items-baseline justify-between">
-            <SectionTitle>Recent scans</SectionTitle>
+            <SectionTitle icon={Radar}>Recent scans</SectionTitle>
             <Link href="/app/targets" className="sl-link mb-3 text-sm">
               All targets
             </Link>
@@ -215,7 +224,7 @@ export default async function Overview({ searchParams }: { readonly searchParams
         </section>
         <section>
           <div className="flex items-baseline justify-between">
-            <SectionTitle>New risks</SectionTitle>
+            <SectionTitle icon={ListChecks}>New risks</SectionTitle>
             <Link href="/app/findings" className="sl-link mb-3 text-sm">
               All risks
             </Link>
@@ -224,7 +233,7 @@ export default async function Overview({ searchParams }: { readonly searchParams
         </section>
         <section>
           <div className="flex items-baseline justify-between">
-            <SectionTitle>Subdomains found</SectionTitle>
+            <SectionTitle icon={Telescope}>Subdomains found</SectionTitle>
             <p className="mb-3 text-sm text-fg-4">{subdomains.live} live</p>
           </div>
           {subdomains.rows.length ? (
@@ -232,6 +241,7 @@ export default async function Overview({ searchParams }: { readonly searchParams
               {subdomains.rows.map((item) => (
                 <li key={item.id}>
                   <Link href={`/app/targets/${item.targetId}#subdomains`} className={`flex items-center gap-3 px-4 py-3 ${rowLinkClass}`}>
+                    <IconTile icon={Telescope} size="s" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-mono text-sm text-fg-1">{item.host}</span>
                       <span className="block truncate text-xs text-fg-4">
