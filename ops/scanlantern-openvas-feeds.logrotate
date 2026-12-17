@@ -1,4 +1,5 @@
 /var/log/scanlantern-openvas-feeds.log {
+  su root syslog
   monthly
   rotate 6
   compress
