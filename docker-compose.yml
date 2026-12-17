@@ -88,7 +88,7 @@ services:
   # ---------- OpenVAS (Greenbone Community Edition) ----------
   # On only with COMPOSE_PROFILES=openvas in .env. Based on Greenbone's community compose file, without the web UI
   # or the SCAP and CERT data. Memory caps add up to about 6 GB; gvmd needs 2.5 GB while it imports new tests. The worker talks to gvmd through its socket.
-  # Feed data comes with the images: "docker compose pull" then "up -d" updates the tests.
+  # Feed data comes with the images. ops/update-openvas-feeds.sh pulls new ones every Sunday (cron on srv1).
 
   vulnerability-tests:
     profiles: [openvas]

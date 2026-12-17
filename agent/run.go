@@ -16,10 +16,15 @@ const (
 	maxBackoff     = 5 * time.Minute
 )
 
-// run says hello, then asks for work until it is stopped.
+// run says hello, then asks for work until Ctrl+C or SIGTERM.
 func run(cfg config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	return runContext(ctx, cfg)
+}
+
+// runContext says hello, then asks for work until ctx ends. The Windows service calls it directly.
+func runContext(ctx context.Context, cfg config) error {
 	c := newClient(cfg)
 	reply, err := helloUntilReady(ctx, c)
 	if err != nil {

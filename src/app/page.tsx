@@ -4,11 +4,13 @@ import { QuickCheck } from "@/components/QuickCheck";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import {
   ArrowRight,
+  Braces,
   Bug,
   CalendarClock,
   Check,
   Cpu,
   CreditCard,
+  FileScan,
   Flame,
   Globe,
   KeyRound,
@@ -57,6 +59,8 @@ const CHECKS = [
   { icon: Telescope, name: "Forgotten subdomains", text: "Test sites and old servers you stopped watching but are still online." },
   { icon: Swords, name: "Attack and API scans", text: "A ZAP active scan of your web app and its API, logged in as a real user if you want." },
   { icon: Cpu, name: "Inside your network", text: "A small agent scans private networks from the inside and only connects out over HTTPS." },
+  { icon: FileScan, name: "Files", text: "Viruses, malware, Office macros, PDF scripts and programs hiding as documents, in any file you upload." },
+  { icon: Braces, name: "API", text: "Add targets, start scans, scan files and pull findings into your own tools and tickets." },
 ] as const;
 
 const PLAN_NOTES: Readonly<Record<PlanId, string>> = {
@@ -187,6 +191,44 @@ function WhatWeCheck(): ReactNode {
   );
 }
 
+function FileScanBand(): ReactNode {
+  return (
+    <section className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-5 py-24 lg:grid-cols-[1fr_1.2fr] lg:py-32">
+      <div>
+        <IconTile icon={FileScan} tone="lamp" size="l" />
+        <h2 className="title-2 mt-6 text-fg-1">Scan files before anyone opens them</h2>
+        <p className="mt-4 text-fg-3">
+          Drop a file in the app, or send every customer upload to our API. ClamAV, thousands of YARA malware rules and our own checks look inside it, and you get a clear answer: clean, risky or malicious.
+        </p>
+        <p className="mt-4 text-fg-3">We throw the file away after the scan. Only the result is kept.</p>
+      </div>
+      <div className="sl-window" aria-label="Example file scan with the API">
+        <div className="sl-window__bar">
+          <span className="sl-window__dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="sl-window__title text-sm font-semibold text-fg-3">POST /api/v1/files</span>
+        </div>
+        <div className="sl-window__body">
+          <span className="k-dim">$ curl -H &quot;Authorization: Bearer $KEY&quot; -F &quot;file=@invoice.pdf.exe&quot; \</span>
+          {"\n"}
+          <span className="k-dim">    https://scanlantern.com/api/v1/files</span>
+          {"\n\n"}
+          {"{ \"verdict\": "}
+          <span className="k-crit">&quot;malicious&quot;</span>
+          {",\n  \"findings\": [\n    { \"level\": "}
+          <span className="k-crit">&quot;malicious&quot;</span>
+          {", \"name\": \"Win.Trojan.Agent\" },\n    { \"level\": "}
+          <span className="k-high">&quot;risky&quot;</span>
+          {", \"name\": \"Hidden program extension\" }\n  ],\n  \"file\": { \"size\": 48128, \"sha256\": \"9f2c…\" } }"}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Yes({ on }: { readonly on: boolean }): ReactNode {
   return on ? <Check size={17} aria-label="Yes" className="text-ok" /> : <Minus size={17} aria-label="No" className="text-fg-6" />;
 }
@@ -245,6 +287,12 @@ function PlanCard({ id }: { readonly id: PlanId }): ReactNode {
         <PlanRow icon={Upload} label="Nessus import">
           <Yes on={plan.nessus} />
         </PlanRow>
+        <PlanRow icon={FileScan} label="File scans">
+          {plan.fileScans.toLocaleString("en-US")} a month
+        </PlanRow>
+        <PlanRow icon={Braces} label="API">
+          <Yes on={plan.api} />
+        </PlanRow>
       </dl>
     </div>
   );
@@ -281,6 +329,7 @@ export default function Home(): ReactNode {
       <main>
         <HowItWorks />
         <WhatWeCheck />
+        <FileScanBand />
         <Pricing />
       </main>
       <SiteFooter />

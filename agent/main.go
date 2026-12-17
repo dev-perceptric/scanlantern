@@ -31,8 +31,9 @@ func usage() {
 
 Usage:
   scanlantern-agent run --token TOKEN        Run in the foreground
-  scanlantern-agent install --token TOKEN    Install as a Linux service (systemd) and start it
-  scanlantern-agent uninstall                Stop and remove the Linux service
+  scanlantern-agent install --token TOKEN    Install as a service that starts on boot, and start it
+                                             (systemd on Linux; a Windows service on Windows)
+  scanlantern-agent uninstall                Stop and remove the service
   scanlantern-agent version                  Print the version
 
 The token can also come from the SCANLANTERN_TOKEN environment variable.
@@ -41,6 +42,13 @@ The token can also come from the SCANLANTERN_TOKEN environment variable.
 
 func main() {
 	log.SetFlags(log.LstdFlags)
+	if handled, err := runIfService(); handled {
+		if err != nil {
+			log.Printf("error: %v", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) < 2 {
 		usage()
 		os.Exit(2)

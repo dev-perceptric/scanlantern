@@ -1,10 +1,11 @@
+//go:build !windows
+
 package main
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -43,7 +44,7 @@ WantedBy=multi-user.target
 // install checks the token, copies the agent to /usr/local/bin, and starts it as a systemd service.
 func install(cfg config) error {
 	if runtime.GOOS != "linux" {
-		return errors.New("install only works on Linux with systemd; use 'run' on other systems")
+		return errors.New("install works on Linux (systemd) and Windows; on macOS use 'run'")
 	}
 	if os.Geteuid() != 0 {
 		return errors.New("install needs root: run it with sudo")
@@ -63,7 +64,7 @@ func install(cfg config) error {
 			return fmt.Errorf("copying the agent to %s: %w", binPath, err)
 		}
 	}
-	env := fmt.Sprintf("SCANLANTERN_TOKEN=%s\nSCANLANTERN_URL=%s\n", cfg.token, cfg.baseURL)
+	env := settingsText(cfg)
 	if err := os.WriteFile(envPath, []byte(env), 0o600); err != nil {
 		return err
 	}
@@ -92,25 +93,4 @@ func uninstall() error {
 	_ = exec.Command("systemctl", "daemon-reload").Run()
 	fmt.Println("Removed the ScanLantern agent.")
 	return nil
-}
-
-func copyFile(from, to string, mode os.FileMode) error {
-	in, err := os.Open(from)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	tmp := to + ".new"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	if err := out.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, to)
 }

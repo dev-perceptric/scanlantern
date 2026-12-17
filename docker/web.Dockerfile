@@ -1,6 +1,6 @@
 # ScanLantern web app (Next.js standalone). Also builds the internal agent for download from /downloads/agent.
 FROM golang:1.24-bookworm AS agent
-ARG AGENT_VERSION=0.1.0
+ARG AGENT_VERSION=0.2.0
 WORKDIR /src
 COPY agent/ ./
 RUN go vet ./... && go test ./... \

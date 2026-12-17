@@ -1,0 +1,4 @@
+# Weekly Greenbone feed update for ScanLantern's OpenVAS scans. Sundays at 04:17 UTC.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+17 4 * * 0 root /docker/scanlantern/ops/update-openvas-feeds.sh >> /var/log/scanlantern-openvas-feeds.log 2>&1

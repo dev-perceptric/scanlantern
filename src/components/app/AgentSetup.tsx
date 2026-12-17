@@ -26,11 +26,18 @@ export function InstallSteps({ baseUrl, token }: { readonly baseUrl: string; rea
       <div>
         <p className="sl-label mb-2 flex items-center gap-2">
           <Monitor size={15} aria-hidden="true" />
-          <Apple size={15} aria-hidden="true" />
-          Windows (PowerShell) or macOS, to try it
+          Windows, as a service that starts on boot
         </p>
-        <Code>{`Invoke-WebRequest ${windows} -OutFile scanlantern-agent.exe\n.\\scanlantern-agent.exe run --token ${token}`}</Code>
-        <p className="mt-2 text-xs text-fg-4">It runs until you close the window. On macOS, download the macOS file and run ./scanlantern-agent run --token with your token.</p>
+        <Code>{`Invoke-WebRequest ${windows} -OutFile scanlantern-agent.exe\n.\\scanlantern-agent.exe install --token ${token}`}</Code>
+        <p className="mt-2 text-xs text-fg-4">Run it in PowerShell opened with Run as administrator. Check it with: Get-Service ScanLanternAgent. Remove it with: .\scanlantern-agent.exe uninstall</p>
+      </div>
+      <div>
+        <p className="sl-label mb-2 flex items-center gap-2">
+          <Apple size={15} aria-hidden="true" />
+          macOS, to try it
+        </p>
+        <Code>{`curl -fsSLo scanlantern-agent ${baseUrl}/downloads/agent/scanlantern-agent-darwin-arm64\nchmod +x scanlantern-agent\n./scanlantern-agent run --token ${token}`}</Code>
+        <p className="mt-2 text-xs text-fg-4">It runs until you close the window. Use the darwin-amd64 file on an Intel Mac.</p>
       </div>
     </div>
   );
