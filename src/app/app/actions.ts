@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as OTPAuth from "otpauth";
 import { sql } from "@/lib/db";
+import { archiveAndDeleteTarget } from "@/lib/evidence";
 import { audit, canEdit, clientIp, rateLimit, requireUser, requireWorkspace } from "@/lib/auth";
 import { MAX_API_FILE_BYTES, checkApiSetup } from "@/lib/api";
 import { agentToken, parseNetwork } from "@/lib/agent";
@@ -328,7 +329,7 @@ export async function removeLogin(form: FormData): Promise<void> {
 export async function deleteTarget(form: FormData): Promise<void> {
   const { userId, workspaceId } = await editableWorkspace("/app/targets");
   const target = await ownTarget(workspaceId, String(form.get("targetId")));
-  await sql`delete from targets where id = ${target.id}`;
+  await archiveAndDeleteTarget(workspaceId, target.id, userId);
   await audit(workspaceId, userId, "target.delete", { host: target.host });
   redirect("/app/targets");
 }

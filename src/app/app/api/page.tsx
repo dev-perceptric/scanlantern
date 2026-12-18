@@ -39,6 +39,9 @@ const ENDPOINTS: readonly Endpoint[] = [
   { method: "GET", path: "/scans/{id}", what: "One scan and each step's state. Poll until status is done or failed." },
   { method: "GET", path: "/findings", what: "Problems, worst first. Filters: status, severity, target_id, tag. Paging: limit and offset; next_offset is null on the last page." },
   { method: "GET", path: "/findings/{id}", what: "One problem with its fix steps, evidence, CVEs and scores." },
+  { method: "POST", path: "/evidence", what: "Make a SOC 2 evidence pack. Body: { \"months\": 12 } or { \"start\": \"2026-01-01\", \"end\": \"2026-12-31\" }. Answers 202. Gives 409 if a pack is already being made." },
+  { method: "GET", path: "/evidence/{id}", what: "One evidence pack. Poll until status is ready or failed, then get download_url with the same key." },
+  { method: "GET", path: "/evidence/{id}/download", what: "The pack's ZIP. Gives 410 after it expires." },
 ];
 
 const FILE_ENDPOINTS: readonly Endpoint[] = [

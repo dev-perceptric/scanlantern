@@ -31,6 +31,9 @@ if ip6tables -L >/dev/null 2>&1; then
   done
 fi
 
+# Evidence packs are written here and read by the web container.
+mkdir -p "${EVIDENCE_DIR:-/data/evidence}" && chown scanner:scanner "${EVIDENCE_DIR:-/data/evidence}" && chmod 755 "${EVIDENCE_DIR:-/data/evidence}"
+
 echo "egress rules set (db at ${DB_IP:-none}, web port open on ${APP_SUBNET:-none})"
 
 # Fresh nuclei templates in the background; the image already has a copy.

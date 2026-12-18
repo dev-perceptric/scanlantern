@@ -244,8 +244,9 @@ function DeleteForm({ targetId }: { readonly targetId: string }): ReactNode {
       <input type="hidden" name="targetId" value={targetId} />
       <button type="submit" className={buttonClass("danger")}>
         <Trash2 aria-hidden="true" />
-        Remove target and its history
+        Remove target
       </button>
+      <p className="mt-2 text-sm text-fg-4">Scans stop and it leaves every page. Its scan history stays in evidence packs for 400 days.</p>
     </form>
   );
 }

@@ -21,6 +21,8 @@ import { portRange } from "../src/lib/openvas";
 import { clearOpenvasLeftovers, scanOpenvas, type OpenvasSkip } from "./gvm";
 import { refreshCveScores } from "./cve-scores";
 import { reportTick } from "./reports";
+import { evidenceHousekeeping, evidenceTick, failInterruptedPacks } from "./evidence";
+import { purgeArchivedTargets } from "../src/lib/evidence";
 import { syncNessus } from "./nessus-sync";
 import { findSubdomains, scanApi, scanNuclei, scanPorts, scanSsl, scanZap } from "./tools";
 
@@ -33,6 +35,8 @@ const NESSUS_POLL_MS = 15_000;
 const CVE_POLL_MS = 600_000;
 const REPORT_POLL_MS = 15_000;
 const ALERT_POLL_MS = 5_000;
+const EVIDENCE_POLL_MS = 10_000;
+const HOURLY_CHORES_MS = 3_600_000;
 
 interface ClaimedScan {
   readonly id: string;
@@ -396,6 +400,21 @@ async function fileLane(): Promise<void> {
   setTimeout(() => void fileLane(), worked ? 0 : ALERT_POLL_MS);
 }
 
+/** Builds SOC 2 evidence packs, one at a time, apart from the scan lanes. */
+async function evidenceLane(): Promise<void> {
+  const worked = await evidenceTick().catch((error: unknown) => {
+    log(`evidence lane error: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  });
+  setTimeout(() => void evidenceLane(), worked ? 0 : EVIDENCE_POLL_MS);
+}
+
+/** Slow chores: stuck and expired evidence packs, and removed-target history past its keep time. Runs hourly. */
+async function hourlyChores(): Promise<void> {
+  await Promise.all([evidenceHousekeeping(), purgeArchivedTargets()]).catch((error: unknown) => log(`hourly chores error: ${error instanceof Error ? error.message : String(error)}`));
+  setTimeout(() => void hourlyChores(), HOURLY_CHORES_MS);
+}
+
 async function housekeeping(): Promise<void> {
   await Promise.all([queueScheduled(), failStale(), fileHousekeeping(), badHashTick()]).catch((error: unknown) => log(`housekeeping error: ${error instanceof Error ? error.message : String(error)}`));
   setTimeout(() => void housekeeping(), IDLE_POLL_MS);
@@ -409,4 +428,9 @@ void cveLane();
 void reportLane();
 void alertLane();
 void fileLane();
+void failInterruptedPacks().then(
+  () => evidenceLane(),
+  (error: unknown) => log(`evidence start-up error: ${error instanceof Error ? error.message : String(error)}`),
+);
+void hourlyChores();
 Array.from({ length: CONCURRENCY }, (_, index) => void lane(index));
