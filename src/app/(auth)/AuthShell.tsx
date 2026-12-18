@@ -20,8 +20,7 @@ export function AuthShell({
   readonly footer?: ReactNode;
 }): ReactNode {
   return (
-    <div className="sl-glow relative flex min-h-screen flex-col items-center overflow-hidden bg-[var(--ground-deep)] px-5 py-10 [--glow-x:50%] [--glow-y:0%]">
-      <div aria-hidden="true" className="sl-rings pointer-events-none absolute inset-0" />
+    <div className="sl-tech relative flex min-h-screen flex-col items-center overflow-hidden bg-[var(--ground-deep)] px-5 py-10">
       <div className="relative flex w-full max-w-md items-center justify-between">
         <Link href="/" aria-label="ScanLantern home">
           <Logo />

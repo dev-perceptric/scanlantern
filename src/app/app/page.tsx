@@ -67,8 +67,7 @@ function ScoreChange({ now, then, range }: { readonly now: number; readonly then
 function HealthCard({ score, data, range }: { readonly score: number; readonly data: DashboardData; readonly range: Range }): ReactNode {
   return (
     <section className={`grid gap-8 overflow-hidden p-6 sm:grid-cols-2 sm:p-8 ${panelClass}`}>
-      <div className="sl-glow relative -m-6 grid place-items-center self-stretch p-6 [--glow-x:50%] [--glow-y:55%] sm:-m-8 sm:mr-0 sm:p-8">
-        <div className="sl-rings pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />
+      <div className="relative -m-6 grid place-items-center self-stretch p-6 sm:-m-8 sm:mr-0 sm:p-8">
         <HealthGauge score={score} />
       </div>
       <div className="space-y-5 text-sm">

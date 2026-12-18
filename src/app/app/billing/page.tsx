@@ -210,7 +210,7 @@ export default async function BillingPage({ searchParams }: { readonly searchPar
         </div>
       )}
 
-      <section className={`sl-glow mb-10 flex flex-wrap items-center gap-6 overflow-hidden p-6 [--glow-x:0%] [--glow-y:0%] sm:p-8 ${panelClass}`}>
+      <section className={`mb-10 flex flex-wrap items-center gap-6 overflow-hidden p-6 sm:p-8 ${panelClass}`}>
         <IconTile icon={CreditCard} tone="lamp" size="l" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">

@@ -150,7 +150,7 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
         Last scan {timeAgo(target.lastScanAt)}.
       </PageTitle>
       {flash}
-      <section className={`sl-glow flex items-center gap-6 overflow-hidden p-5 [--glow-x:8%] [--glow-y:50%] ${panelClass}`}>
+      <section className={`flex items-center gap-6 overflow-hidden p-5 ${panelClass}`}>
         <GradeBadge grade={target.grade} size="lg" />
         <div>
           <p className="text-sm font-semibold text-fg-4">Security grade</p>

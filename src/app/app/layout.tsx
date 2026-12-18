@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { LogOut } from "lucide-react";
 import { AppNav } from "@/components/app/AppNav";
+import { PathBar } from "@/components/app/PathBar";
 import { ThemeToggle } from "@/components/Theme";
 import { Logo } from "@/components/ui";
 import { WorkspaceSwitcher, type WorkspaceChoice } from "@/components/app/WorkspaceSwitcher";
@@ -24,7 +25,7 @@ export default async function AppLayout({ children }: { readonly children: React
   const hasClients = !workspace.parentId && planFor(workspace.plan).clients > 0;
   const hide = workspace.parentId ? ["/app/clients"] : [];
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[16.5rem_1fr] print:block">
+    <div className="sl-tech min-h-screen md:grid md:grid-cols-[16.5rem_1fr] print:block">
       <aside className="no-print bg-deep shadow-[1px_0_0_var(--line)] md:sticky md:top-0 md:flex md:h-screen md:flex-col md:overflow-y-auto">
         <div className="flex items-center justify-between gap-4 px-5 pb-4 pt-5 md:block md:px-5 md:pb-6">
           <Link href="/app" aria-label="Overview" className="inline-flex">
@@ -47,7 +48,10 @@ export default async function AppLayout({ children }: { readonly children: React
           </div>
         </div>
       </aside>
-      <main className="sl-glow mx-auto w-full max-w-6xl px-5 py-8 [--glow-x:15%] [--glow-y:0%] before:h-72 md:px-10 md:py-11">{children}</main>
+      <main className="mx-auto w-full max-w-6xl px-5 py-6 md:px-10 md:py-8">
+        <PathBar workspace={workspace.name} />
+        {children}
+      </main>
     </div>
   );
 }

@@ -130,8 +130,7 @@ export function Notice({ kind = "info", children }: { readonly kind?: keyof type
 /** An empty state: the icon under a small pool of lamp light, a title, and what to do next. */
 export function Empty({ title, icon, children }: { readonly title: string; readonly icon?: LucideIcon; readonly children?: ReactNode }): ReactNode {
   return (
-    <div className="sl-glow overflow-hidden rounded-lg bg-bg-7 px-6 py-14 text-center contour [--glow-y:0%]">
-      <div className="sl-rings pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />
+    <div className="overflow-hidden rounded-lg bg-bg-7 px-6 py-14 text-center contour">
       {icon ? (
         <div className="mb-5 flex justify-center">
           <IconTile icon={icon} tone="lamp" size="l" />
@@ -154,7 +153,7 @@ export const rowLinkClass = "transition-colors duration-[var(--dur-out)] hover:b
 
 export function SectionTitle({ icon: Icon, children }: { readonly icon?: LucideIcon; readonly children: ReactNode }): ReactNode {
   return (
-    <h2 className="mb-3 flex items-center gap-2 text-[15px] font-bold leading-6 text-fg-1">
+    <h2 className="sl-section-title mb-3 flex items-center gap-2 text-[15px] font-bold leading-6 text-fg-1">
       {Icon ? <Icon size={17} strokeWidth={2} className="shrink-0 text-fg-4" aria-hidden="true" /> : null}
       {children}
     </h2>
