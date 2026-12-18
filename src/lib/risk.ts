@@ -1,6 +1,7 @@
 // Risk tools: tags, CVE ids, and risk rules that accept a risk or change its severity wherever they match.
 import { sql } from "./db";
 import { isSeverity, type Severity } from "./findings";
+import { queueSeverityComment } from "./tickets";
 
 export const MAX_TAGS = 10;
 export const MAX_TAG_LENGTH = 32;
@@ -157,6 +158,8 @@ export async function applyRules(workspaceId: string): Promise<number> {
   await Promise.all(
     changes.map(async ({ id, current, next }) => {
       await sql`update findings set status = ${next.status}, severity = ${next.severity}, rule_id = ${next.ruleId} where id = ${id}`;
+      const reason = rules.find((item) => item.id === (next.ruleId ?? current.ruleId))?.reason ?? null;
+      if (current.severity !== next.severity) await queueSeverityComment(id, current.severity, next.severity, reason);
       const kind = current.status === next.status ? "rule_severity" : EVENT_FOR[next.status];
       if (!kind) return;
       const rule = rules.find((item) => item.id === (next.ruleId ?? current.ruleId));

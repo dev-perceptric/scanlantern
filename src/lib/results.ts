@@ -5,6 +5,7 @@ import { appUrl } from "./email";
 import type { AlertItem } from "./alert-types";
 import { SEVERITIES, cvssScore, type FindingInput, type Severity } from "./findings";
 import { applyRules, cvesIn } from "./risk";
+import { queueScanTickets } from "./tickets";
 import { PORT_DEPTH_LABEL } from "./plans";
 import type { ScanStep } from "./scans";
 
@@ -106,6 +107,11 @@ export async function alertFixed(scan: ScanRef, ids: readonly string[]): Promise
   if (items.length) await notify(scan.workspaceId, await targetEvent("finding.fixed", scan.targetId, items, `/app/findings?target=${scan.targetId}&status=fixed`));
 }
 
+/** Queues ticket work for connected trackers: new tickets, closes for fixes, reopens, and weekly checks. */
+export async function syncTickets(scan: ScanRef, saved: readonly Saved[], fixed: readonly string[]): Promise<void> {
+  await queueScanTickets({ workspaceId: scan.workspaceId, seen: saved, fixed });
+}
+
 /** Closes a scan. A failed scan alerts the channels that want to know. */
 export async function finish(scanId: string, status: "done" | "failed", error: string | null): Promise<void> {
   const [row] = await sql`update scans set status = ${status}, error = ${error}, finished_at = now() where id = ${scanId} returning workspace_id, target_id`;
@@ -123,6 +129,7 @@ export async function saveResults(scan: ScanRef, steps: readonly ScanStep[], fin
   await applyRules(scan.workspaceId);
   await alert(scan, saved);
   await alertFixed(scan, fixed);
+  await syncTickets(scan, saved, fixed);
   await finish(scan.id, error ? "failed" : "done", error);
   return fixed.length;
 }

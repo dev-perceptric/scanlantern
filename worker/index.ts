@@ -3,7 +3,7 @@ import { API_KIND_LABEL } from "../src/lib/api";
 import { sql } from "../src/lib/db";
 import { checkEmail } from "../src/lib/checks/email";
 import { checkHeaders } from "../src/lib/checks/headers";
-import { alert, alertFailed, alertFixed, autoFix, finish, saveFindings } from "../src/lib/results";
+import { alert, alertFailed, alertFixed, autoFix, finish, saveFindings, syncTickets } from "../src/lib/results";
 import { notify, targetEvent } from "../src/lib/alerts";
 import { alertTick } from "./alerts";
 import { badHashTick, fileCallbackTick, fileHousekeeping } from "./files";
@@ -22,6 +22,7 @@ import { clearOpenvasLeftovers, scanOpenvas, type OpenvasSkip } from "./gvm";
 import { refreshCveScores } from "./cve-scores";
 import { reportTick } from "./reports";
 import { evidenceHousekeeping, evidenceTick, failInterruptedPacks } from "./evidence";
+import { ticketHousekeeping, ticketTick } from "./tickets";
 import { purgeArchivedTargets } from "../src/lib/evidence";
 import { syncNessus } from "./nessus-sync";
 import { findSubdomains, scanApi, scanNuclei, scanPorts, scanSsl, scanZap } from "./tools";
@@ -316,6 +317,7 @@ async function runScan(scan: ClaimedScan): Promise<void> {
   await applyRules(scan.workspaceId);
   await alert(scan, saved);
   await alertFixed(scan, fixed);
+  await syncTickets(scan, saved, fixed);
   // The subdomain search doesn't touch the host, so it can't tell us the host was reachable.
   const hostSteps = steps.filter((step) => step.scanner !== "subdomains");
   const allFailed = (hostSteps.length ? hostSteps : steps).every((step) => step.status === "failed" || step.status === "skipped");
@@ -409,9 +411,18 @@ async function evidenceLane(): Promise<void> {
   setTimeout(() => void evidenceLane(), worked ? 0 : EVIDENCE_POLL_MS);
 }
 
+/** Works the ticket queue: Jira, Linear and GitHub calls, one job per link at a time. */
+async function ticketLane(): Promise<void> {
+  const worked = await ticketTick().catch((error: unknown) => {
+    log(`ticket lane error: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  });
+  setTimeout(() => void ticketLane(), worked ? 0 : ALERT_POLL_MS);
+}
+
 /** Slow chores: stuck and expired evidence packs, and removed-target history past its keep time. Runs hourly. */
 async function hourlyChores(): Promise<void> {
-  await Promise.all([evidenceHousekeeping(), purgeArchivedTargets()]).catch((error: unknown) => log(`hourly chores error: ${error instanceof Error ? error.message : String(error)}`));
+  await Promise.all([evidenceHousekeeping(), purgeArchivedTargets(), ticketHousekeeping()]).catch((error: unknown) => log(`hourly chores error: ${error instanceof Error ? error.message : String(error)}`));
   setTimeout(() => void hourlyChores(), HOURLY_CHORES_MS);
 }
 
@@ -428,6 +439,7 @@ void cveLane();
 void reportLane();
 void alertLane();
 void fileLane();
+void ticketLane();
 void failInterruptedPacks().then(
   () => evidenceLane(),
   (error: unknown) => log(`evidence start-up error: ${error instanceof Error ? error.message : String(error)}`),

@@ -11,6 +11,8 @@ import { canEdit, requireWorkspace } from "@/lib/auth";
 import { SCANNER_LABEL, SEVERITY_LABEL, STATUS_LABEL, type Scanner } from "@/lib/findings";
 import { findingEvents, getFinding, looksLikeId } from "@/lib/queries";
 import { listRules } from "@/lib/risk";
+import { listLinks, ticketsForFinding } from "@/lib/tickets";
+import { FindingTickets } from "@/components/app/FindingTickets";
 import { addComment, scanNow, setFindingStatus } from "../../actions";
 import { saveFindingTags } from "../../risk-actions";
 
@@ -43,7 +45,7 @@ function ScoreCard({ icon, tone, label, value, valueClass, children }: { readonl
   );
 }
 
-const OK_TEXT: Readonly<Record<string, string>> = { tags: "Saved the tags." };
+const OK_TEXT: Readonly<Record<string, string>> = { tags: "Saved the tags.", ticket: "Ticket on its way. It shows here in a few seconds." };
 
 export default async function FindingPage({ params, searchParams }: { readonly params: IdParams; readonly searchParams: SearchParams }): Promise<ReactNode> {
   const { id } = await params;
@@ -52,7 +54,7 @@ export default async function FindingPage({ params, searchParams }: { readonly p
   if (!looksLikeId(id)) notFound();
   const finding = await getFinding(workspace.id, id);
   if (!finding) notFound();
-  const [events, rules] = await Promise.all([findingEvents(id), listRules(workspace.id)]);
+  const [events, rules, links, tickets] = await Promise.all([findingEvents(id), listRules(workspace.id), listLinks(workspace.id), ticketsForFinding(id)]);
   const rule = rules.find((item) => item.id === finding.ruleId);
   const ownTags = new Set(finding.ownTags.map((tag) => tag.toLowerCase()));
   const targetTags = finding.tags.filter((tag) => !ownTags.has(tag.toLowerCase()));
@@ -211,6 +213,7 @@ export default async function FindingPage({ params, searchParams }: { readonly p
               </form>
             </>
           ) : null}
+          <FindingTickets findingId={finding.id} links={links} tickets={tickets} editable={editable} open={finding.status === "open"} />
           <section>
             <SectionTitle icon={Tag}>Tags</SectionTitle>
             {targetTags.length ? (

@@ -4,7 +4,7 @@ import { ipInNetwork } from "./agent";
 import { sql } from "./db";
 import type { FindingInput } from "./findings";
 import { hostPrefix, NessusError, type NessusHost, type NessusReport } from "./nessus";
-import { alert, alertFixed, saveFindings, type ScanRef } from "./results";
+import { alert, alertFixed, saveFindings, syncTickets, type ScanRef } from "./results";
 import { applyRules } from "./risk";
 import type { ScanStep } from "./scans";
 
@@ -97,6 +97,7 @@ async function saveTarget(workspaceId: string, userId: string | null, source: st
   await applyRules(workspaceId);
   await alert(ref, saved);
   await alertFixed(ref, fixed.map((row) => String(row.id)));
+  await syncTickets(ref, saved, fixed.map((row) => String(row.id)));
   return { id: target.id, host: target.host, hosts: hosts.length, found: findings.length, fixed: fixed.length };
 }
 

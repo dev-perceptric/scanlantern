@@ -46,6 +46,8 @@ export interface Plan {
   readonly fileScans: number;
   /** Whether the workspace can make SOC 2 evidence packs. */
   readonly evidence: boolean;
+  /** Whether findings can sync to Jira, Linear or GitHub Issues. */
+  readonly tickets: boolean;
   /** The largest file a scan takes, in MB. */
   readonly fileMb: number;
 }
@@ -83,10 +85,10 @@ const CHAT_KINDS: readonly ChannelKind[] = ["email", "slack", "teams"];
 const ALL_KINDS: readonly ChannelKind[] = ["email", "slack", "teams", "webhook"];
 
 export const PLANS: Readonly<Record<PlanId, Plan>> = {
-  free: { name: "Free", priceMonthly: 0, maxTargets: FREE_TARGETS, schedules: ["off", "once", "monthly", "quarterly"], ports: "top", attack: false, login: false, openvas: false, agents: 0, nessus: false, reportSchedules: 0, whiteLabel: false, alertKinds: EMAIL_ONLY, alertChannels: FREE_CHANNELS, seats: FREE_SEATS, clients: 0, api: false, fileScans: FREE_FILE_SCANS, fileMb: FREE_FILE_MB, evidence: false },
-  starter: { name: "Starter", priceMonthly: STARTER_PRICE, maxTargets: STARTER_TARGETS, schedules: ["off", "once", "weekly", "monthly", "quarterly"], ports: "full", attack: true, login: true, openvas: true, agents: STARTER_AGENTS, nessus: true, reportSchedules: STARTER_REPORTS, whiteLabel: false, alertKinds: CHAT_KINDS, alertChannels: STARTER_CHANNELS, seats: STARTER_SEATS, clients: 0, api: true, fileScans: STARTER_FILE_SCANS, fileMb: PAID_FILE_MB, evidence: true },
-  pro: { name: "Pro", priceMonthly: PRO_PRICE, maxTargets: PRO_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true, agents: PRO_AGENTS, nessus: true, reportSchedules: PRO_REPORTS, whiteLabel: false, alertKinds: ALL_KINDS, alertChannels: PRO_CHANNELS, seats: PRO_SEATS, clients: 0, api: true, fileScans: PRO_FILE_SCANS, fileMb: PAID_FILE_MB, evidence: true },
-  msp: { name: "MSP", priceMonthly: MSP_PRICE, maxTargets: MSP_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true, agents: MSP_AGENTS, nessus: true, reportSchedules: MSP_REPORTS, whiteLabel: true, alertKinds: ALL_KINDS, alertChannels: MSP_CHANNELS, seats: MSP_SEATS, clients: MSP_CLIENTS, api: true, fileScans: MSP_FILE_SCANS, fileMb: PAID_FILE_MB, evidence: true },
+  free: { name: "Free", priceMonthly: 0, maxTargets: FREE_TARGETS, schedules: ["off", "once", "monthly", "quarterly"], ports: "top", attack: false, login: false, openvas: false, agents: 0, nessus: false, reportSchedules: 0, whiteLabel: false, alertKinds: EMAIL_ONLY, alertChannels: FREE_CHANNELS, seats: FREE_SEATS, clients: 0, api: false, fileScans: FREE_FILE_SCANS, fileMb: FREE_FILE_MB, evidence: false, tickets: false },
+  starter: { name: "Starter", priceMonthly: STARTER_PRICE, maxTargets: STARTER_TARGETS, schedules: ["off", "once", "weekly", "monthly", "quarterly"], ports: "full", attack: true, login: true, openvas: true, agents: STARTER_AGENTS, nessus: true, reportSchedules: STARTER_REPORTS, whiteLabel: false, alertKinds: CHAT_KINDS, alertChannels: STARTER_CHANNELS, seats: STARTER_SEATS, clients: 0, api: true, fileScans: STARTER_FILE_SCANS, fileMb: PAID_FILE_MB, evidence: true, tickets: true },
+  pro: { name: "Pro", priceMonthly: PRO_PRICE, maxTargets: PRO_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true, agents: PRO_AGENTS, nessus: true, reportSchedules: PRO_REPORTS, whiteLabel: false, alertKinds: ALL_KINDS, alertChannels: PRO_CHANNELS, seats: PRO_SEATS, clients: 0, api: true, fileScans: PRO_FILE_SCANS, fileMb: PAID_FILE_MB, evidence: true, tickets: true },
+  msp: { name: "MSP", priceMonthly: MSP_PRICE, maxTargets: MSP_TARGETS, schedules: SCHEDULES, ports: "full", attack: true, login: true, openvas: true, agents: MSP_AGENTS, nessus: true, reportSchedules: MSP_REPORTS, whiteLabel: true, alertKinds: ALL_KINDS, alertChannels: MSP_CHANNELS, seats: MSP_SEATS, clients: MSP_CLIENTS, api: true, fileScans: MSP_FILE_SCANS, fileMb: PAID_FILE_MB, evidence: true, tickets: true },
 };
 
 export const planFor = (id: string): Plan => PLANS[(PLAN_IDS as readonly string[]).includes(id) ? (id as PlanId) : "free"]; // guarded by the includes check

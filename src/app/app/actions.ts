@@ -10,7 +10,7 @@ import { MAX_API_FILE_BYTES, checkApiSetup } from "@/lib/api";
 import { agentToken, parseNetwork } from "@/lib/agent";
 import { encrypt, randomToken, sha256 } from "@/lib/crypto";
 import { codeMatches } from "@/lib/totp";
-import { isStatus } from "@/lib/findings";
+import { STATUS_LABEL, isStatus } from "@/lib/findings";
 import { HostError, normalizeHost, resolvePublic } from "@/lib/net";
 import { SCHEDULE_LABEL, isSchedule, planFor } from "@/lib/plans";
 import { checkLogin } from "@/lib/login";
@@ -21,6 +21,7 @@ import { applyRules } from "@/lib/risk";
 import { STEP_LABEL, isPickable, queueScan, stepAllowed, storedChecks, wantsAttack, type StepName } from "@/lib/scans";
 import { checkRule, type ScheduleRule } from "@/lib/schedule";
 import { familyTargetCount } from "@/lib/teams";
+import { queueFindingComment, queueTargetRemoved } from "@/lib/tickets";
 import { checkOwnership, viaParent } from "@/lib/verify";
 
 const MANUAL_SCANS_PER_HOUR = 10;
@@ -329,6 +330,7 @@ export async function removeLogin(form: FormData): Promise<void> {
 export async function deleteTarget(form: FormData): Promise<void> {
   const { userId, workspaceId } = await editableWorkspace("/app/targets");
   const target = await ownTarget(workspaceId, String(form.get("targetId")));
+  await queueTargetRemoved(workspaceId, target.id, target.host);
   await archiveAndDeleteTarget(workspaceId, target.id, userId);
   await audit(workspaceId, userId, "target.delete", { host: target.host });
   redirect("/app/targets");
@@ -354,6 +356,7 @@ export async function setFindingStatus(form: FormData): Promise<void> {
       : tx`update findings set status = ${status}, fixed_at = null where id = ${id}`);
     await tx`insert into finding_events (finding_id, user_id, kind, from_status, to_status, note) values (${id}, ${userId}, 'status', ${before.status}, ${status}, ${note || null})`;
   });
+  await queueFindingComment(id, `Marked as ${STATUS_LABEL[status].toLowerCase()} in ScanLantern${note ? `: ${note}` : "."}`);
   await applyRules(workspaceId);
   revalidatePath(path);
   redirect(path);
