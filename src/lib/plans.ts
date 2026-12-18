@@ -79,7 +79,7 @@ const STARTER_FILE_SCANS = 5_000;
 const PRO_FILE_SCANS = 25_000;
 const MSP_FILE_SCANS = 100_000;
 const FREE_FILE_MB = 10;
-const PAID_FILE_MB = 100;
+const PAID_FILE_MB = 2048;
 const EMAIL_ONLY: readonly ChannelKind[] = ["email"];
 const CHAT_KINDS: readonly ChannelKind[] = ["email", "slack", "teams"];
 const ALL_KINDS: readonly ChannelKind[] = ["email", "slack", "teams", "webhook"];
@@ -106,3 +106,8 @@ export const SCHEDULE_LABEL: Readonly<Record<Schedule, string>> = {
 export const fastestSchedule = (plan: Plan): Schedule | undefined => REPEATING.find((schedule) => plan.schedules.includes(schedule));
 
 export const isSchedule = (value: string): value is Schedule => (SCHEDULES as readonly string[]).includes(value);
+
+const MB_PER_GB = 1024;
+
+/** A plan's file size limit in words, like "10 MB" or "2 GB". */
+export const fileSizeLabel = (mb: number): string => (mb >= MB_PER_GB ? `${mb / MB_PER_GB} GB` : `${mb} MB`);

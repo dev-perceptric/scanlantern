@@ -16,13 +16,14 @@ log = logging.getLogger("filescan")
 
 CLAMD_HOST = os.environ.get("CLAMD_HOST", "clamav")
 CLAMD_PORT = int(os.environ.get("CLAMD_PORT", "3310"))
-CLAMD_TIMEOUT = 180
+CLAMD_TIMEOUT = 900
 CHUNK = 1024 * 1024
 
 RULES_DIR = os.environ.get("RULES_DIR", "/rules")
 RULES_URL = os.environ.get("YARA_RULES_URL", "https://github.com/YARAHQ/yara-forge/releases/latest/download/yara-forge-rules-core.zip")
 RULES_EVERY = 7 * 24 * 3600
 YARA_TIMEOUT = 60
+YARA_SECONDS_PER_10MB = 1
 MAX_YARA_MATCHES = 20
 
 MODEL_PATH = os.environ.get("NSFW_MODEL", "/models/nsfw.onnx")
@@ -37,14 +38,13 @@ class EngineDown(Exception):
 
 # ---------- ClamAV ----------
 
-def _clamd(command: bytes, payload: bytes = b"") -> str:
+def _clamd(command: bytes, path: str = "") -> str:
     with socket.create_connection((CLAMD_HOST, CLAMD_PORT), timeout=CLAMD_TIMEOUT) as sock:
         sock.sendall(b"z" + command + b"\0")
         if command == b"INSTREAM":
-            view = memoryview(payload)
-            for start in range(0, len(view), CHUNK):
-                piece = view[start:start + CHUNK]
-                sock.sendall(struct.pack("!L", len(piece)) + piece)
+            with open(path, "rb") as handle:
+                for piece in iter(lambda: handle.read(CHUNK), b""):
+                    sock.sendall(struct.pack("!L", len(piece)) + piece)
             sock.sendall(struct.pack("!L", 0))
         reply = b""
         while not reply.endswith(b"\0"):
@@ -62,9 +62,10 @@ def clam_version() -> str:
         return f"down: {error}"
 
 
-def clam_scan(data: bytes) -> list:
+def clam_scan(path: str) -> list:
+    """Streams the file at path to clamd in 1 MB pieces, so big files never sit in memory."""
     try:
-        reply = _clamd(b"INSTREAM", data)
+        reply = _clamd(b"INSTREAM", path)
     except OSError as error:
         raise EngineDown(f"virus engine is not reachable ({error})") from error
     if reply.endswith("OK"):
@@ -130,12 +131,20 @@ class Yara:
             time.sleep(RULES_EVERY)
             self.refresh()
 
-    def scan(self, data: bytes) -> list:
+    def scan(self, path: str, size: int) -> list:
+        """Matches the rules against the file on disk. Big files get more time."""
+        import yara
+
         rules = self.rules
         if rules is None:
             return []
+        timeout = YARA_TIMEOUT + (size // (10 * CHUNK)) * YARA_SECONDS_PER_10MB
+        try:
+            matches = rules.match(filepath=path, timeout=timeout)
+        except yara.TimeoutError:
+            return [Finding("yara.timeout", "yara", "info", "Rule check ran out of time", f"The YARA rules didn't finish within {timeout} seconds.")]
         found = []
-        for match in rules.match(data=data, timeout=YARA_TIMEOUT)[:MAX_YARA_MATCHES]:
+        for match in matches[:MAX_YARA_MATCHES]:
             score = int(match.meta.get("score", 60) or 60)
             about = str(match.meta.get("description", ""))[:300]
             found.append(Finding(f"yara.{match.rule}", "yara", yara_level(score), match.rule, about))

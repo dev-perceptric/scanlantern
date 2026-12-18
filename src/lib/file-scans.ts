@@ -1,12 +1,13 @@
 // File scanning: send a file to the internal scan service, save the result, and queue the callback.
-// Files are held in memory only while they are scanned. Only the result is saved.
-import { safeGet } from "./checks/http";
+// Files wait in a temp file on disk while they are scanned, then are removed. Only the result is saved.
+import { safeDownload } from "./checks/http";
 import { decrypt, encrypt, randomToken } from "./crypto";
 import { sql } from "./db";
 import { appUrl } from "./email";
 import { checkHookUrl } from "./alert-format";
 import { HostError, resolvePublic } from "./net";
 import type { Plan } from "./plans";
+import { newTempPath, postFile, removeTemp, type TempFile } from "./upload-stream";
 
 export const FILE_VERDICTS = ["clean", "risky", "malicious"] as const;
 export type FileVerdict = (typeof FILE_VERDICTS)[number];
@@ -19,7 +20,9 @@ export const FINDING_LEVELS = ["malicious", "risky", "info"] as const;
 export type FindingLevel = (typeof FINDING_LEVELS)[number];
 
 const SERVICE_URL = process.env.FILESCAN_URL ?? "http://filescan:8080";
+// Base wait for a scan, plus time per megabyte: a 2 GB file can take several minutes.
 const SCAN_TIMEOUT_MS = 300_000;
+const SCAN_MS_PER_MB = 400;
 const FETCH_TIMEOUT_MS = 60_000;
 const BYTES_PER_MB = 1_048_576;
 const MAX_NAME = 255;
@@ -209,14 +212,10 @@ export async function createFileScan(input: NewFileScan): Promise<string> {
   return String(row.id);
 }
 
-async function callService(data: Uint8Array<ArrayBuffer>, name: string): Promise<ServiceReply> {
-  const response = await fetch(`${SERVICE_URL}/scan`, {
-    method: "POST",
-    headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(name) },
-    body: data,
-    signal: AbortSignal.timeout(SCAN_TIMEOUT_MS),
-  });
-  const body: unknown = await response.json().catch(() => ({}));
+async function callService(file: TempFile, name: string): Promise<ServiceReply> {
+  const timeoutMs = SCAN_TIMEOUT_MS + Math.ceil(file.size / BYTES_PER_MB) * SCAN_MS_PER_MB;
+  const response = await postFile(`${SERVICE_URL}/scan`, file, { "x-file-name": encodeURIComponent(name) }, timeoutMs);
+  const body = parseJson(response.body);
   const reply = body && typeof body === "object" ? (body as Record<string, unknown>) : {}; // checked to be an object
   if (response.status === SERVICE_DOWN) throw new Error("The virus engine is starting or busy. Try again in a minute.");
   if (response.status !== HTTP_OK) throw new Error(String(reply.error ?? `The scan service answered ${response.status}.`));
@@ -233,11 +232,12 @@ async function knownBad(sha256: string): Promise<readonly FileFinding[]> {
 const worstOf = (findings: readonly FileFinding[], fallback: FileVerdict): FileVerdict =>
   findings.some((finding) => finding.level === "malicious") ? "malicious" : fallback;
 
-/** Scans the bytes and saves the result. Never throws: a failure is saved on the row. */
-export async function runFileScan(id: string, data: Uint8Array<ArrayBuffer>, name: string): Promise<void> {
+/** Scans the temp file, saves the result, and removes the file. Never throws: a failure is saved on the row. */
+export async function runFileScan(id: string, file: TempFile): Promise<void> {
+  const name = file.name;
   await sql`update file_scans set status = 'scanning' where id = ${id}`;
   try {
-    const reply = await callService(data, cleanName(name));
+    const reply = await callService(file, cleanName(name));
     const findings = [...(await knownBad(reply.file.sha256)), ...reply.findings];
     await sql`
       update file_scans set status = 'done', file_name = coalesce(nullif(file_name, ''), ${cleanName(name)}), verdict = ${worstOf(findings, reply.verdict)}, findings = ${sql.json(findings.map((finding) => ({ ...finding })))},
@@ -247,6 +247,8 @@ export async function runFileScan(id: string, data: Uint8Array<ArrayBuffer>, nam
       where id = ${id}`;
   } catch (error) {
     await failFileScan(id, error instanceof Error ? error.message : String(error));
+  } finally {
+    await removeTemp(file.path);
   }
 }
 
@@ -257,13 +259,31 @@ export async function failFileScan(id: string, message: string): Promise<void> {
     where id = ${id}`;
 }
 
-/** Downloads a file to scan, from a public address only, up to the plan's size. */
-export async function downloadForScan(url: string, limit: number): Promise<{ readonly name: string; readonly bytes: Uint8Array<ArrayBuffer> }> {
-  const response = await safeGet(url, { timeoutMs: FETCH_TIMEOUT_MS, maxBytes: limit });
-  if (response.status >= HTTP_ERROR_FROM || response.status === 0) throw new Error(`The url answered ${response.status}.`);
-  if (response.truncated) throw new Error(`The file is bigger than ${Math.round(limit / BYTES_PER_MB)} MB.`);
-  const finalPath = new URL(response.url).pathname;
-  return { name: cleanName(decodeURIComponent(finalPath.split("/").pop() ?? "")) || "download", bytes: response.bytes };
+const lastPart = (url: string): string => {
+  const part = new URL(url).pathname.split("/").pop() ?? "";
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+};
+
+/** Downloads a file to a temp file, from a public address only, up to the plan's size. The caller scans it, which removes it. */
+export async function downloadForScan(url: string, limit: number): Promise<TempFile> {
+  const path = await newTempPath();
+  const response = await safeDownload(url, path, { timeoutMs: FETCH_TIMEOUT_MS, maxBytes: limit }).catch(async (error: unknown) => {
+    await removeTemp(path);
+    throw error;
+  });
+  if (response.status >= HTTP_ERROR_FROM || response.status === 0) {
+    await removeTemp(path);
+    throw new Error(`The url answered ${response.status}.`);
+  }
+  if (response.truncated) {
+    await removeTemp(path);
+    throw new Error(`The file is bigger than ${Math.round(limit / BYTES_PER_MB)} MB.`);
+  }
+  return { path, size: response.size, name: cleanName(lastPart(response.url)) || "download" };
 }
 
 // ---------- Reading ----------

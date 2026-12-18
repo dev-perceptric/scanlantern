@@ -27,7 +27,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       await failFileScan(id, `Couldn't download the file: ${download.message}`);
       return;
     }
-    await runFileScan(id, download.bytes, download.name);
+    await runFileScan(id, download);
     await audit(caller.workspaceId, caller.userId, "file.scan", { id, url: source.value, key: caller.keyId });
   });
   const scan = await getFileScan(caller.workspaceId, id);

@@ -1,15 +1,16 @@
 // The checks shared by the file scan API routes: quota, size, and reading the upload.
 import type { NextResponse } from "next/server";
 import { cleanCallback, cleanMetadata, cleanName, fileQuota, maxBytes } from "./file-scans";
+import { fileSizeLabel } from "./plans";
 import { HTTP, apiError, type ApiCaller } from "./public-api";
+import { receiveMultipart, removeTemp, sweepOldUploads, type TempFile } from "./upload-stream";
 
 const BYTES_PER_MB = 1_048_576;
 // Room for the multipart boundaries and the other form fields around the file.
 const FORM_OVERHEAD = 65_536;
 
 export interface Upload {
-  readonly name: string;
-  readonly data: Uint8Array<ArrayBuffer>;
+  readonly file: TempFile;
   readonly callbackUrl: string | null;
   readonly metadata: Readonly<Record<string, string>>;
 }
@@ -22,7 +23,7 @@ export async function quotaError(caller: ApiCaller): Promise<NextResponse | null
 }
 
 const tooBig = (caller: ApiCaller): NextResponse =>
-  apiError(HTTP.tooLarge, "too_large", `Files can be up to ${caller.plan.fileMb} MB on the ${caller.plan.name} plan.`);
+  apiError(HTTP.tooLarge, "too_large", `Files can be up to ${fileSizeLabel(caller.plan.fileMb)} on the ${caller.plan.name} plan.`);
 
 /** Reads a multipart upload: the file in "file", and optional "callback" and "metadata" fields. */
 export async function readUpload(request: Request, caller: ApiCaller): Promise<Upload | NextResponse> {
@@ -32,15 +33,22 @@ export async function readUpload(request: Request, caller: ApiCaller): Promise<U
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("multipart/form-data")) {
     return apiError(HTTP.badRequest, "bad_upload", "Send the file as multipart/form-data in a field called \"file\".");
   }
-  const form = await request.formData().catch(() => null);
-  const file = form?.get("file");
-  if (!form || !(file instanceof File)) return apiError(HTTP.badRequest, "bad_upload", "Send the file as multipart/form-data in a field called \"file\".");
-  if (file.size > limit) return tooBig(caller);
-  const metadata = cleanMetadata(form.get("metadata"));
-  if (!metadata.ok) return apiError(HTTP.badRequest, "bad_metadata", metadata.error);
-  const callback = await cleanCallback(form.get("callback"));
-  if (!callback.ok) return apiError(HTTP.badRequest, "bad_callback", callback.error);
-  return { name: cleanName(file.name) || "upload", data: new Uint8Array(await file.arrayBuffer()), callbackUrl: callback.value, metadata: metadata.value };
+  await sweepOldUploads();
+  const received = await receiveMultipart(request, limit);
+  if (!received.ok) return received.reason === "too_large" ? tooBig(caller) : apiError(HTTP.badRequest, "bad_upload", "Send the file as multipart/form-data in a field called \"file\".");
+  if (!received.file) return apiError(HTTP.badRequest, "bad_upload", "Send the file as multipart/form-data in a field called \"file\".");
+  const file: TempFile = { ...received.file, name: cleanName(received.file.name) || "upload" };
+  const metadata = cleanMetadata(received.fields.get("metadata") ?? null);
+  const callback = await cleanCallback(received.fields.get("callback") ?? null);
+  if (!metadata.ok) {
+    await removeTemp(file.path);
+    return apiError(HTTP.badRequest, "bad_metadata", metadata.error);
+  }
+  if (!callback.ok) {
+    await removeTemp(file.path);
+    return apiError(HTTP.badRequest, "bad_callback", callback.error);
+  }
+  return { file, callbackUrl: callback.value, metadata: metadata.value };
 }
 
 export const megabytes = (bytes: number): number => Math.round(bytes / BYTES_PER_MB);

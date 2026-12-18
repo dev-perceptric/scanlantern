@@ -23,9 +23,9 @@ export async function POST(request: Request): Promise<NextResponse> {
   const over = await quotaError(caller);
   if (over) return over;
   const upload = await readUpload(request, caller);
-  if (!("data" in upload)) return upload;
-  const id = await createFileScan({ workspaceId: caller.workspaceId, source: "api", fileName: upload.name, callbackUrl: upload.callbackUrl, metadata: upload.metadata, apiKeyId: caller.keyId, userId: caller.userId });
-  await runFileScan(id, upload.data, upload.name);
+  if (!("file" in upload)) return upload;
+  const id = await createFileScan({ workspaceId: caller.workspaceId, source: "api", fileName: upload.file.name, callbackUrl: upload.callbackUrl, metadata: upload.metadata, apiKeyId: caller.keyId, userId: caller.userId });
+  await runFileScan(id, upload.file);
   const scan = await getFileScan(caller.workspaceId, id);
   await audit(caller.workspaceId, caller.userId, "file.scan", { id, verdict: scan?.verdict ?? null, key: caller.keyId });
   if (!scan || scan.status === "failed") return ok({ data: scan ? fileScanJson(scan) : { id }, error: { code: "scan_failed", message: scan?.error ?? "The scan failed." } }, HTTP.unavailable);

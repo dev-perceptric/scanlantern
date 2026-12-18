@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { fileSizeLabel } from "@/lib/plans";
 import { useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
 import { FileScan, LoaderCircle, Upload } from "lucide-react";
 import { Notice, buttonClass } from "../ui";
@@ -55,7 +56,7 @@ export function FileScanForm({ maxMb }: { readonly maxMb: number }): ReactNode {
       >
         <Upload size={28} aria-hidden="true" className="text-lamp-ink" />
         <span className="font-semibold text-fg-1">{file ? file.name : "Drop a file here, or click to pick one"}</span>
-        <span className="text-sm text-fg-4">Any file type, up to {maxMb} MB. We scan it and throw the file away. Only the result is kept.</span>
+        <span className="text-sm text-fg-4">Any file type, up to {fileSizeLabel(maxMb)}. We scan it and throw the file away. Only the result is kept.</span>
         <input type="file" className="sr-only" onChange={(event: ChangeEvent<HTMLInputElement>) => pick(event.target.files?.[0])} />
       </label>
       {error ? <Notice kind="error">{error}</Notice> : null}

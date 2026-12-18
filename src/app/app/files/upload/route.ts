@@ -2,7 +2,8 @@
 import { NextResponse } from "next/server";
 import { audit, canEdit, getSession, rateLimit, workspaceFor } from "@/lib/auth";
 import { cleanName, createFileScan, fileQuota, getFileScan, maxBytes, runFileScan } from "@/lib/file-scans";
-import { planFor } from "@/lib/plans";
+import { fileSizeLabel, planFor } from "@/lib/plans";
+import { receiveMultipart, sweepOldUploads } from "@/lib/upload-stream";
 
 const STATUS_BAD = 400;
 const STATUS_UNAUTHORIZED = 401;
@@ -31,13 +32,13 @@ export async function POST(request: Request): Promise<NextResponse> {
   const plan = planFor(workspace.plan);
   const quota = await fileQuota(workspace.id, plan);
   if (quota.used >= quota.limit) return refuse(STATUS_TOO_MANY, `You used all ${quota.limit.toLocaleString("en-US")} file scans for this month.`);
-  const form = await request.formData().catch(() => null);
-  const file = form?.get("file");
-  if (!(file instanceof File)) return refuse(STATUS_BAD, "Pick a file to scan.");
-  if (file.size > maxBytes(plan)) return refuse(STATUS_TOO_LARGE, `Files can be up to ${plan.fileMb} MB on the ${plan.name} plan.`);
-  const name = cleanName(file.name) || "upload";
+  await sweepOldUploads();
+  const received = await receiveMultipart(request, maxBytes(plan));
+  if (!received.ok && received.reason === "too_large") return refuse(STATUS_TOO_LARGE, `Files can be up to ${fileSizeLabel(plan.fileMb)} on the ${plan.name} plan.`);
+  if (!received.ok || !received.file) return refuse(STATUS_BAD, "Pick a file to scan.");
+  const name = cleanName(received.file.name) || "upload";
   const id = await createFileScan({ workspaceId: workspace.id, source: "app", fileName: name, userId: session.user.id });
-  await runFileScan(id, new Uint8Array(await file.arrayBuffer()), name);
+  await runFileScan(id, { ...received.file, name });
   const scan = await getFileScan(workspace.id, id);
   await audit(workspace.id, session.user.id, "file.scan", { id, verdict: scan?.verdict ?? null });
   return NextResponse.json({ id, status: scan?.status ?? "failed", error: scan?.error ?? null }, { headers: { "Cache-Control": "no-store" } });

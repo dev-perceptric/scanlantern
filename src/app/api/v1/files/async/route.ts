@@ -12,10 +12,10 @@ export async function POST(request: Request): Promise<NextResponse> {
   const over = await quotaError(caller);
   if (over) return over;
   const upload = await readUpload(request, caller);
-  if (!("data" in upload)) return upload;
-  const id = await createFileScan({ workspaceId: caller.workspaceId, source: "api", fileName: upload.name, callbackUrl: upload.callbackUrl, metadata: upload.metadata, apiKeyId: caller.keyId, userId: caller.userId });
+  if (!("file" in upload)) return upload;
+  const id = await createFileScan({ workspaceId: caller.workspaceId, source: "api", fileName: upload.file.name, callbackUrl: upload.callbackUrl, metadata: upload.metadata, apiKeyId: caller.keyId, userId: caller.userId });
   after(async () => {
-    await runFileScan(id, upload.data, upload.name);
+    await runFileScan(id, upload.file);
     await audit(caller.workspaceId, caller.userId, "file.scan", { id, async: true, key: caller.keyId });
   });
   const scan = await getFileScan(caller.workspaceId, id);

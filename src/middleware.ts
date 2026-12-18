@@ -12,4 +12,5 @@ export function middleware(request: NextRequest): NextResponse {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/((?!_next/|favicon.ico|api/).*)"] };
+// Uploads skip middleware: Next would otherwise buffer the request body, which breaks big files.
+export const config = { matcher: ["/((?!_next/|favicon.ico|api/|app/files/upload).*)"] };

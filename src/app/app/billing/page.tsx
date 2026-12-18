@@ -7,7 +7,7 @@ import { IconTile, Notice, SectionTitle, buttonClass, panelClass } from "@/compo
 import { requireWorkspace } from "@/lib/auth";
 import { billingReady } from "@/lib/billing";
 import { sql } from "@/lib/db";
-import { PLANS, PLAN_IDS, PORT_DEPTH_LABEL, SCHEDULE_LABEL, fastestSchedule, planFor, type PlanId } from "@/lib/plans";
+import { PLANS, PLAN_IDS, PORT_DEPTH_LABEL, SCHEDULE_LABEL, fastestSchedule, fileSizeLabel, planFor, type PlanId } from "@/lib/plans";
 import { choosePlan, openPortal } from "./actions";
 
 /** Where a plan's alerts can go, in a few words. */
@@ -145,7 +145,7 @@ function PlanCard(props: { readonly id: PlanId; readonly current: PlanId; readon
           {alertReach(plan.alertKinds)}
         </Row>
         <Row icon={FileScan} label="File scans a month">
-          {plan.fileScans.toLocaleString("en-US")}, up to {plan.fileMb} MB each
+          {plan.fileScans.toLocaleString("en-US")}, up to {fileSizeLabel(plan.fileMb)} each
         </Row>
         <Row icon={Braces} label="API">
           <Yes on={plan.api} />

@@ -87,7 +87,7 @@ services:
       - filescan-rules:/rules
     networks: [default, files]
     depends_on: [clamav]
-    deploy: { resources: { limits: { cpus: "4", memory: 2g } } }
+    deploy: { resources: { limits: { cpus: "4", memory: 4g } } }
 
   # ---------- OpenVAS (Greenbone Community Edition) ----------
   # On only with COMPOSE_PROFILES=openvas in .env. Based on Greenbone's community compose file, without the web UI
