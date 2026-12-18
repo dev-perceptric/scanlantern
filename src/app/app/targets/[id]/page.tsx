@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { CalendarClock, CircleCheck, Clock, FileText, FileUp, Globe, KeyRound, ListChecks, Network, Play, Radar, Save, Server, ShieldCheck, Tag, Trash2 } from "lucide-react";
+import { CalendarClock, CircleCheck, Clock, FileText, FileUp, Globe, KeyRound, ListChecks, Network, Play, Radar, Save, Server, Settings2, ShieldCheck, Tag, Trash2 } from "lucide-react";
 import { Flash, PageTitle, param, type IdParams, type SearchParams } from "@/components/app/PageTitle";
 import { ApiSetupForm } from "@/components/app/ApiSetupForm";
 import { LoginSetupForm } from "@/components/app/LoginSetupForm";
@@ -164,7 +164,7 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
       <div className="mt-10 grid gap-10 lg:grid-cols-[2fr_1fr]">
         <section>
           <div className="flex items-baseline justify-between">
-            <SectionTitle icon={ListChecks}>Open problems</SectionTitle>
+            <SectionTitle icon={ListChecks}>Open findings</SectionTitle>
             <Link href={`/app/report?target=${target.id}`} className="sl-link mb-3 inline-flex items-center gap-1.5 text-sm">
               <FileText size={15} aria-hidden="true" />
               Printable report
@@ -182,8 +182,25 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
               ))}
             </ul>
           ) : (
-            <p className={`flex items-center gap-3 px-4 py-6 text-fg-3 ${panelClass}`}><CircleCheck size={18} className="text-ok" aria-hidden="true" />No open problems. Nice work.</p>
+            <p className={`flex items-center gap-3 px-4 py-6 text-fg-3 ${panelClass}`}><CircleCheck size={18} className="text-ok" aria-hidden="true" />No open findings. Nice work.</p>
           )}
+          <section className="mt-10">
+            <SectionTitle icon={Radar}>Scan history</SectionTitle>
+            {scans.length ? (
+              <ul className={`text-sm ${rowsClass}`}>
+                {scans.map((scan) => (
+                  <li key={scan.id}>
+                    <Link href={`/app/scans/${scan.id}`} className={`flex items-center justify-between px-4 py-3 ${rowLinkClass}`}>
+                      <span className="flex items-center gap-2.5 text-fg-2"><Clock size={15} className="text-fg-4" aria-hidden="true" />{timeAgo(scan.createdAt)}</span>
+                      <ScanStatus status={scan.status} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={`px-4 py-6 text-fg-3 ${panelClass}`}>No scans yet. Press Scan now to run the first one.</p>
+            )}
+          </section>
         </section>
         <aside className="space-y-8">
           <section id="tags">
@@ -215,21 +232,18 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
               <ScheduleSummary values={schedule} checks={target.scheduleChecks} nextRunAt={target.nextRunAt} verified />
             </div>
           </section>
-          {network ? null : <ApiSetupForm targetId={target.id} host={target.host} api={api} editable={editable} allowed={plan.attack} />}
-          {network ? null : <LoginSetupForm targetId={target.id} host={target.host} login={login} editable={editable} allowed={plan.login} />}
-          <section>
-            <SectionTitle icon={Radar}>Scans</SectionTitle>
-            <ul className={`text-sm ${rowsClass}`}>
-              {scans.map((scan) => (
-                <li key={scan.id}>
-                  <Link href={`/app/scans/${scan.id}`} className={`flex items-center justify-between px-4 py-3 ${rowLinkClass}`}>
-                    <span className="flex items-center gap-2.5 text-fg-2"><Clock size={15} className="text-fg-4" aria-hidden="true" />{timeAgo(scan.createdAt)}</span>
-                    <ScanStatus status={scan.status} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
+          {network ? null : (
+            <details className="rounded-lg bg-bg-6/40 p-4" open={Boolean(api || login)}>
+              <summary className="flex cursor-pointer items-center gap-2 font-semibold text-fg-1">
+                <Settings2 size={15} aria-hidden="true" /> API and login settings
+              </summary>
+              <p className="mt-2 text-sm text-fg-3">Only needed to scan an API or pages behind a login.</p>
+              <div className="mt-6 space-y-8">
+                <ApiSetupForm targetId={target.id} host={target.host} api={api} editable={editable} allowed={plan.attack} />
+                <LoginSetupForm targetId={target.id} host={target.host} login={login} editable={editable} allowed={plan.login} />
+              </div>
+            </details>
+          )}
           {editable ? <DeleteForm targetId={target.id} /> : null}
         </aside>
       </div>

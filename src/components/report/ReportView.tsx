@@ -107,7 +107,7 @@ function TopRisks({ data }: { readonly data: ReportData }): ReactNode {
           ))}
         </ol>
       ) : (
-        <p className="mt-3 text-fg-3">No open problems. Nice work.</p>
+        <p className="mt-3 text-fg-3">No open findings. Nice work.</p>
       )}
       {data.open.length > data.topRisks.length ? <p className="mt-3 text-sm text-fg-4">Plus {plural(data.open.length - data.topRisks.length, "more open problem")}, listed in the technical report.</p> : null}
     </section>
@@ -178,7 +178,7 @@ function AllProblems({ data }: { readonly data: ReportData }): ReactNode {
   return (
     <section className="mt-10">
       <SectionTitle icon={ListChecks}>Open problems and fixes</SectionTitle>
-      {data.open.length ? null : <p className="mt-3 text-fg-3">No open problems. Nice work.</p>}
+      {data.open.length ? null : <p className="mt-3 text-fg-3">No open findings. Nice work.</p>}
       {data.open.map((finding) => (
         <div key={finding.id} className="mt-6 break-inside-avoid border-t border-bg-4 pt-5">
           <div className="flex items-start gap-3">

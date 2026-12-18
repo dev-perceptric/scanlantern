@@ -597,19 +597,21 @@ input[type="file"]::file-selector-button {
 
 /* ---------- App side nav ---------- */
 /* On phones the groups melt into one scrolling row; from 768px they stack with headings. */
-.sl-side-group { display: contents; }
-.sl-side-heading { display: none; padding: 0 var(--space-3) var(--space-2); font-size: 12px; font-weight: 650; color: var(--fg-4); font-variation-settings: "wdth" 112; }
+/* Phones: the nav folds behind the menu button and opens as a full list. */
+.sl-side-nav { display: none; padding: 0 var(--space-2) var(--space-4); }
+.sl-side-nav[data-open="true"] { display: block; }
+.sl-side-group { padding: 0 var(--space-3); }
+.sl-side-group + .sl-side-group { margin-top: var(--space-4); }
+.sl-side-heading { padding: 0 var(--space-3) var(--space-1); font-size: 12px; font-weight: 650; color: var(--fg-4); font-variation-settings: "wdth" 112; }
 @media (min-width: 768px) {
-  .sl-side-group { display: block; padding: 0 var(--space-3); }
-  .sl-side-group + .sl-side-group { margin-top: var(--space-5); }
-  .sl-side-heading { display: block; }
+  .sl-side-nav, .sl-side-nav[data-open="false"] { display: block; padding: 0; }
 }
 .sl-side-link {
   position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  height: 38px;
+  height: 34px;
   padding: 0 var(--space-3);
   border-radius: var(--radius-m);
   color: var(--fg-3);
@@ -632,8 +634,8 @@ input[type="file"]::file-selector-button {
   content: "";
   position: absolute;
   left: -12px;
-  top: 9px;
-  bottom: 9px;
+  top: 8px;
+  bottom: 8px;
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--lamp);

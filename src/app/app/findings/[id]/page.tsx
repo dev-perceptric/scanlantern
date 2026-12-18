@@ -115,11 +115,17 @@ export default async function FindingPage({ params, searchParams }: { readonly p
         <div className="space-y-10">
           <section>
             <SectionTitle icon={Lightbulb}>Why it matters</SectionTitle>
-            <p className="body-l text-fg-2">{finding.summary}</p>
+            {/* finding.scanner is a Scanner name; an unknown one reads as undefined and falls back to "scanner" */}
+            <p className="body-l text-fg-2">{finding.summary || `The ${SCANNER_LABEL[finding.scanner as Scanner] ?? "scanner"} flagged this but didn't say more. The evidence below shows what it saw.`}</p>
           </section>
           <section>
             <SectionTitle icon={Wrench}>How to fix it</SectionTitle>
-            <ol className={`divide-y divide-line ${panelClass}`}>
+            {finding.fix.steps.length ? null : (
+              <p className={`px-5 py-4 text-fg-3 ${panelClass}`}>
+                We don&apos;t have fix steps for this one yet. Search its title or CVE with your software&apos;s name, apply the fix, then click Rescan to check my fix.
+              </p>
+            )}
+            <ol className={`divide-y divide-line ${finding.fix.steps.length ? panelClass : "hidden"}`}>
               {finding.fix.steps.map((step, index) => (
                 <li key={step} className="flex gap-4 px-5 py-4 text-fg-2">
                   <span className="grid size-7 shrink-0 place-items-center rounded-full bg-lamp-soft font-mono text-xs font-semibold text-lamp-ink">{index + 1}</span>

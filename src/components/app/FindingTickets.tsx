@@ -60,7 +60,7 @@ export function FindingTickets({ findingId, links, tickets, editable, open }: { 
             </form>
           ))
         : null}
-      {!tickets.length && !open ? <p className="text-sm text-fg-4">Tickets are made for open problems only.</p> : null}
+      {!tickets.length && !open ? <p className="text-sm text-fg-4">Tickets are made for open findings only.</p> : null}
     </section>
   );
 }

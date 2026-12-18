@@ -7,7 +7,10 @@ import { ScanStatus } from "@/components/app/ScanStatus";
 import { CalendarClock, CircleCheck, Gauge, Globe, ListChecks, Play, Plus, Radar, ShieldAlert, ShieldCheck, Telescope, TrendingDown, TrendingUp } from "lucide-react";
 import { PAGE_ICON, TRIGGER_ICON } from "@/components/icons";
 import { ButtonLink, Empty, IconTile, SectionTitle, SeverityBadge, panelClass, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
+import { GettingStarted, type StartStep } from "@/components/app/GettingStarted";
+import { countChannels } from "@/lib/alerts";
 import { requireWorkspace } from "@/lib/auth";
+import { REPEATING } from "@/lib/plans";
 import type { Severity } from "@/lib/findings";
 import { RANGES, RANGE_DAYS, RANGE_LABEL, RANGE_SINCE, SEVERITY_WEIGHT, healthScore, isRange, type Range } from "@/lib/health";
 import { dashboardData, listScans, listTargets, recentSubdomains, type DashboardData, type ScanRow } from "@/lib/queries";
@@ -72,7 +75,7 @@ function HealthCard({ score, data, range }: { readonly score: number; readonly d
         <div>
           <h2 className="mb-2 text-sm font-bold text-fg-1">About your score</h2>
           <ScoreChange now={score} then={healthScore(data.openThen)} range={range} />
-          <p className="mt-1 text-fg-4">It starts at 100. Each open problem takes points off: critical 25, high 10, medium 4, low 1.</p>
+          <p className="mt-1 text-fg-4">It starts at 100. Each open finding takes points off: critical 25, high 10, medium 4, low 1.</p>
         </div>
         <div>
           <h2 className="mb-2 text-sm font-bold text-fg-1">{data.topIssues.length ? "Costing you the most points" : "Nothing is costing you points"}</h2>
@@ -152,11 +155,12 @@ export default async function Overview({ searchParams }: { readonly searchParams
   const picked = param(query.range) ?? "";
   const range: Range = isRange(picked) ? picked : "30d";
   const since = new Date(Date.now() - RANGE_DAYS[range] * DAY_MS);
-  const [targets, scans, subdomains, data] = await Promise.all([
+  const [targets, scans, subdomains, data, channels] = await Promise.all([
     listTargets(workspace.id),
     listScans(workspace.id, undefined, RECENT_SCANS),
     recentSubdomains(workspace.id),
     dashboardData(workspace.id, since),
+    countChannels(workspace.id),
   ]);
   if (!targets.length) {
     return (
@@ -171,6 +175,14 @@ export default async function Overview({ searchParams }: { readonly searchParams
       </>
     );
   }
+  const unverified = targets.find((target) => !target.verifiedAt);
+  const steps: readonly StartStep[] = [
+    { done: true, title: "Add a target", detail: "A domain or server you own.", href: "/app/targets", action: "Add one" },
+    { done: !unverified, title: "Prove you own it", detail: "A DNS record or a file. Scans start after this.", href: unverified ? `/app/targets/${unverified.id}` : "/app/targets", action: "Show me how" },
+    { done: scans.some((scan) => scan.status === "done"), title: "Run your first scan", detail: "Takes 5 to 20 minutes.", href: "/app/scans/new", action: "Start a scan" },
+    { done: targets.some((target) => REPEATING.includes(target.schedule)), title: "Scan on a schedule", detail: "New problems get caught without you asking.", href: "/app/schedules", action: "Pick a schedule" },
+    { done: channels > 0, title: "Get alerts", detail: "Email, Slack or Teams when something new shows up.", href: "/app/alerts", action: "Add an alert" },
+  ];
   const open: readonly Severity[] = targets.flatMap((target) => target.openSeverities);
   const counts = open.reduce<Partial<Record<Severity, number>>>((acc, severity) => ({ ...acc, [severity]: (acc[severity] ?? 0) + 1 }), {});
   const riskTotal = open.filter((severity) => severity !== "info").length;
@@ -191,6 +203,7 @@ export default async function Overview({ searchParams }: { readonly searchParams
       >
         <RangePicker current={range} />
       </PageTitle>
+      <GettingStarted steps={steps} />
 
       <div className="grid gap-8 xl:grid-cols-2">
         <div>
@@ -201,7 +214,7 @@ export default async function Overview({ searchParams }: { readonly searchParams
         </div>
         <div>
           <div className="flex items-baseline justify-between">
-            <SectionTitle icon={ShieldAlert}>Open risks</SectionTitle>
+            <SectionTitle icon={ShieldAlert}>Open findings</SectionTitle>
             <p className="mb-3 text-sm text-fg-4">{riskTotal} in all</p>
           </div>
           <RiskTiles counts={counts} />
@@ -224,9 +237,9 @@ export default async function Overview({ searchParams }: { readonly searchParams
         </section>
         <section>
           <div className="flex items-baseline justify-between">
-            <SectionTitle icon={ListChecks}>New risks</SectionTitle>
+            <SectionTitle icon={ListChecks}>New findings</SectionTitle>
             <Link href="/app/findings" className="sl-link mb-3 text-sm">
-              All risks
+              All findings
             </Link>
           </div>
           <RecentRisks data={data} range={range} />

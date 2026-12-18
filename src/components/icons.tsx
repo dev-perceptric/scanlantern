@@ -99,34 +99,39 @@ export const TRIGGER_ICON: Readonly<Record<string, LucideIcon>> = {
   import: Upload,
 };
 
-/** Side nav, grouped the way people think about the work. */
+/** Side nav, grouped by job: the daily four first, then reports, automation, other sources and account. A group without a heading shows none. */
 export const NAV_GROUPS: readonly { readonly heading: string; readonly items: readonly { readonly href: string; readonly label: string; readonly icon: LucideIcon }[] }[] = [
   {
-    heading: "Watch",
+    heading: "",
     items: [
       { href: "/app", label: "Overview", icon: LayoutDashboard },
       { href: "/app/findings", label: "Findings", icon: ListChecks },
+      { href: "/app/targets", label: "Targets", icon: Globe },
+      { href: "/app/scans", label: "Scans", icon: Radar },
+    ],
+  },
+  {
+    heading: "Reports",
+    items: [
       { href: "/app/report", label: "Live report", icon: FileText },
-      { href: "/app/reports", label: "Reports", icon: Send },
-      { href: "/app/alerts", label: "Alerts", icon: BellRing },
-      { href: "/app/integrations", label: "Ticket sync", icon: Ticket },
-      { href: "/app/rules", label: "Risk rules", icon: Scale },
+      { href: "/app/reports", label: "Report emails", icon: Send },
       { href: "/app/evidence", label: "SOC 2 evidence", icon: FileCheck2 },
     ],
   },
   {
-    heading: "Assets",
+    heading: "Automate",
     items: [
-      { href: "/app/targets", label: "Targets", icon: Globe },
-      { href: "/app/agents", label: "Agents", icon: Network },
-      { href: "/app/nessus", label: "Nessus", icon: Upload },
+      { href: "/app/schedules", label: "Schedules", icon: Calendar },
+      { href: "/app/alerts", label: "Alerts", icon: BellRing },
+      { href: "/app/integrations", label: "Ticket sync", icon: Ticket },
+      { href: "/app/rules", label: "Risk rules", icon: Scale },
     ],
   },
   {
-    heading: "Scanning",
+    heading: "More ways to scan",
     items: [
-      { href: "/app/scans", label: "Scans", icon: Radar },
-      { href: "/app/schedules", label: "Schedules", icon: Calendar },
+      { href: "/app/agents", label: "Internal agents", icon: Network },
+      { href: "/app/nessus", label: "Nessus import", icon: Upload },
       { href: "/app/files", label: "File scan", icon: FileScan },
     ],
   },
@@ -141,6 +146,10 @@ export const NAV_GROUPS: readonly { readonly heading: string; readonly items: re
     ],
   },
 ];
+
+/** The nav label for a path, for the phone menu button. */
+export const navLabelFor = (pathname: string): string =>
+  NAV_GROUPS.flatMap((group) => group.items).filter((item) => pathname === item.href || (item.href !== "/app" && pathname.startsWith(`${item.href}/`)))[0]?.label ?? "Menu";
 
 /** Page header icons, by page. */
 export const PAGE_ICON = {

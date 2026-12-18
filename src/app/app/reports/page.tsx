@@ -123,7 +123,7 @@ export default async function ReportsPage({ searchParams }: { readonly searchPar
   return (
     <>
       {working ? <AutoRefresh /> : null}
-      <PageTitle title="Reports" icon={PAGE_ICON.reports}>
+      <PageTitle title="Report emails" icon={PAGE_ICON.reports}>
         Email reports to clients on a schedule, keep PDFs, and share live reports by link. Build and preview a report on the <Link href="/app/report" className="sl-link">Live report</Link> page.
       </PageTitle>
       <Flash error={param(raw.error)} ok={OK_TEXT[param(raw.ok) ?? ""]} />

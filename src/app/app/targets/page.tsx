@@ -29,7 +29,7 @@ export default async function TargetsPage(): Promise<ReactNode> {
               <tr>
                 <th>Grade</th>
                 <th>Host</th>
-                <th>Open problems</th>
+                <th>Open findings</th>
                 <th>Schedule</th>
                 <th>Last scan</th>
               </tr>

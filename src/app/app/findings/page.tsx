@@ -75,6 +75,7 @@ export default async function FindingsPage({ searchParams }: { readonly searchPa
   const count = Number(param(raw.count) ?? "0");
   const ok = okWord ? `${okWord} ${count} finding${count === 1 ? "" : "s"}.` : undefined;
   const queryString = new URLSearchParams(query).toString();
+  const showScores = findings.some((finding) => finding.cvssScore !== null || finding.epss !== null || finding.kev);
   return (
     <>
       <PageTitle
@@ -127,8 +128,8 @@ export default async function FindingsPage({ searchParams }: { readonly searchPa
               <span className="w-4" />
               <span className="w-24">Severity</span>
               <span className="flex-1">Finding</span>
-              <span className="w-12 text-right">CVSS</span>
-              <span className="w-16 text-right">EPSS</span>
+              {showScores ? <span className="w-12 text-right">CVSS</span> : null}
+              {showScores ? <span className="w-16 text-right">EPSS</span> : null}
               <span className="w-28">Status</span>
               <span className="w-24 text-right">Last seen</span>
             </div>
@@ -146,8 +147,8 @@ export default async function FindingsPage({ searchParams }: { readonly searchPa
                     <TagChips tags={finding.tags} />
                   </span>
                 </span>
-                <span className="text-sm lg:w-12 lg:text-right"><span className="text-fg-4 lg:hidden">CVSS </span><CvssCell score={finding.cvssScore} /></span>
-                <span className="text-sm lg:w-16 lg:text-right"><span className="text-fg-4 lg:hidden">EPSS </span><EpssCell epss={finding.epss} kev={finding.kev} /></span>
+                {showScores ? <span className="text-sm lg:w-12 lg:text-right"><span className="text-fg-4 lg:hidden">CVSS </span><CvssCell score={finding.cvssScore} /></span> : null}
+                {showScores ? <span className="text-sm lg:w-16 lg:text-right"><span className="text-fg-4 lg:hidden">EPSS </span><EpssCell epss={finding.epss} kev={finding.kev} /></span> : null}
                 <span className="lg:w-28"><StatusBadge status={finding.status} /></span>
                 <span className="text-sm text-fg-4 lg:w-24 lg:text-right">{timeAgo(finding.lastSeenAt)}</span>
               </div>

@@ -11,10 +11,10 @@ const MONTH_DAYS = 30;
 const QUARTER_DAYS = 90;
 const YEAR_DAYS = 365;
 
-/** Points each open problem takes off the score. Info notes cost nothing. */
+/** Points each open finding takes off the score. Info notes cost nothing. */
 export const SEVERITY_WEIGHT: Readonly<Record<Severity, number>> = { critical: CRITICAL_POINTS, high: HIGH_POINTS, medium: MEDIUM_POINTS, low: 1, info: 0 };
 
-/** Starts at 100 and drops for each open problem, never below 0. */
+/** Starts at 100 and drops for each open finding, never below 0. */
 export const healthScore = (open: readonly Severity[]): number =>
   Math.max(0, MAX_SCORE - open.reduce((sum, severity) => sum + SEVERITY_WEIGHT[severity], 0));
 
