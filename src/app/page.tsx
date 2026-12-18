@@ -74,13 +74,12 @@ const FEATURED_PLAN: PlanId = "starter";
 
 function Hero(): ReactNode {
   return (
-    <section className="sl-glow relative overflow-hidden bg-deep shadow-[0_1px_0_var(--line)] [--glow-x:78%] [--glow-y:42%]">
-      <div aria-hidden="true" className="sl-rings pointer-events-none absolute inset-0" />
+    <section className="sl-grid-bg relative overflow-hidden shadow-[0_1px_0_var(--line)]">
       <div className="relative">
         <SiteHeader />
         <div className="mx-auto grid max-w-6xl grid-cols-1 gap-14 px-5 pb-24 pt-14 lg:grid-cols-[1.1fr_1fr] lg:pb-32 lg:pt-20">
           <div>
-            <p className="inline-flex items-center gap-2 rounded-full bg-bg-7 px-3 py-1.5 text-sm font-semibold text-fg-2 contour">
+            <p className="inline-flex items-center gap-2 bg-bg-7 px-3 py-1.5 font-mono text-[13px] text-fg-2 contour">
               <ScanSearch size={16} aria-hidden="true" className="text-lamp-ink" />
               External and internal security scans
             </p>
@@ -149,9 +148,9 @@ function HowItWorks(): ReactNode {
           <li key={step.title} className="relative">
             <div className="flex items-center gap-3">
               <IconTile icon={step.icon} tone="lamp" size="l" />
-              <span aria-hidden="true" className="h-px flex-1 bg-[linear-gradient(90deg,var(--line-strong),transparent)]" />
+              <span aria-hidden="true" className="h-px flex-1 border-t border-dashed border-line-strong" />
             </div>
-            <p className="mt-5 text-sm font-semibold text-lamp-ink">Step {index + 1}</p>
+            <p className="mt-5 font-mono text-[13px] text-lamp-ink">step_{index + 1}</p>
             <h3 className="mt-1 text-xl font-bold text-fg-1">{step.title}</h3>
             <p className="mt-3 text-fg-3">{step.text}</p>
           </li>

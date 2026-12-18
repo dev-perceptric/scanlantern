@@ -25,7 +25,7 @@ export function SiteHeader(): ReactNode {
           <LogIn size={16} aria-hidden="true" />
           Log in
         </Link>
-        <Link href="/signup" className="sl-btn sl-btn--beam sl-btn--compact">
+        <Link href="/signup" className="sl-btn sl-btn--primary sl-btn--compact">
           <UserPlus aria-hidden="true" />
           Sign up free
         </Link>
@@ -75,8 +75,7 @@ export function SiteFooter(): ReactNode {
 export function PlainPage({ title, icon, children }: { readonly title: string; readonly icon?: LucideIcon; readonly children: ReactNode }): ReactNode {
   return (
     <>
-      <div className="sl-glow relative overflow-hidden [--glow-x:20%] [--glow-y:0%]">
-        <div aria-hidden="true" className="sl-rings pointer-events-none absolute inset-0" />
+      <div className="relative shadow-[0_1px_0_var(--line)]">
         <div className="relative">
           <SiteHeader />
         </div>

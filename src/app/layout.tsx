@@ -17,7 +17,7 @@ export default function RootLayout({ children }: { readonly children: ReactNode 
         {/* Sets the saved or device theme before the first paint. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className="min-h-screen">{children}</body>
+      <body className="sl-tech min-h-screen">{children}</body>
     </html>
   );
 }

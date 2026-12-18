@@ -73,7 +73,7 @@ export function QuickCheck(): ReactNode {
 function Result({ result }: { readonly result: QuickCheckResult }): ReactNode {
   const hidden = result.findings.length - SHOWN;
   return (
-    <div className={`sl-glow mt-6 overflow-hidden p-6 [--glow-x:0%] [--glow-y:0%] ${panelClass}`}>
+    <div className={`mt-6 overflow-hidden p-6 ${panelClass}`}>
       <div className="flex items-center gap-5">
         <GradeBadge grade={result.grade} size="lg" />
         <div>
