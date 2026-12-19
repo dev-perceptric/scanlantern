@@ -3,7 +3,7 @@ import { API_KIND_LABEL } from "../src/lib/api";
 import { sql } from "../src/lib/db";
 import { checkEmail } from "../src/lib/checks/email";
 import { checkHeaders } from "../src/lib/checks/headers";
-import { alert, alertFailed, alertFixed, autoFix, finish, saveFindings, syncTickets } from "../src/lib/results";
+import { alert, alertFailed, alertFixed, autoFix, finish, saveFindings, stillRunning, syncTickets } from "../src/lib/results";
 import { notify, targetEvent } from "../src/lib/alerts";
 import { alertTick } from "./alerts";
 import { badHashTick, fileCallbackTick, fileHousekeeping } from "./files";
@@ -25,6 +25,7 @@ import { evidenceHousekeeping, evidenceTick, failInterruptedPacks } from "./evid
 import { ticketHousekeeping, ticketTick } from "./tickets";
 import { purgeArchivedTargets } from "../src/lib/evidence";
 import { purgeToolResults } from "../src/lib/tools/purge";
+import { reportStatus } from "./status";
 import { syncNessus } from "./nessus-sync";
 import { findSubdomains, scanApi, scanNuclei, scanPorts, scanSsl, scanZap } from "./tools";
 
@@ -73,7 +74,8 @@ async function queueScheduled(): Promise<void> {
   const due = await sql`
     select id, workspace_id, schedule, schedule_start, schedule_tz,
       case when agent_id is null then schedule_checks else ${[...AGENT_STEPS]}::text[] end as schedule_checks from targets
-    where schedule <> 'off' and next_run_at <= now() and verified_at is not null and not verify_lapsed`;
+    where schedule <> 'off' and next_run_at <= now() and verified_at is not null and not verify_lapsed and paused_at is null
+      and workspace_id not in (select id from workspaces where suspended_at is not null)`;
   await Promise.all(
     due.map(async (target) => {
       const schedule = String(target.schedule);
@@ -101,8 +103,8 @@ async function claim(): Promise<ClaimedScan | undefined> {
   const [row] = await sql`
     update scans set status = 'running', started_at = now(), heartbeat_at = now()
     where id = (
-      select s.id from scans s join targets t on t.id = s.target_id
-      where s.status = 'queued' and t.verified_at is not null and t.agent_id is null
+      select s.id from scans s join targets t on t.id = s.target_id join workspaces w on w.id = s.workspace_id
+      where s.status = 'queued' and t.verified_at is not null and t.agent_id is null and t.paused_at is null and w.suspended_at is null
       order by s.created_at for update of s skip locked limit 1)
     returning id, workspace_id, target_id, checks`;
   if (!row) return undefined;
@@ -272,6 +274,8 @@ async function runSteps(scan: ClaimedScan, ip: string): Promise<{ readonly steps
   const initial: readonly ScanStep[] = names.map((scanner) => ({ scanner, status: "pending" }));
   return names.reduce<Promise<{ readonly steps: readonly ScanStep[]; readonly findings: readonly FindingInput[] }>>(async (previous, scanner, index) => {
     const state = await previous;
+    // Staff can stop a running scan. Skip what's left instead of scanning on.
+    if (!(await stillRunning(scan.id))) return state;
     const withStep = (step: ScanStep): readonly ScanStep[] => state.steps.map((item, i) => (i === index ? step : item));
     await saveSteps(scan.id, withStep({ scanner, status: "running" }));
     const beat = setInterval(() => void touch(scan.id), HEARTBEAT_MS);
@@ -313,6 +317,10 @@ async function runScan(scan: ClaimedScan): Promise<void> {
     return;
   }
   const { steps, findings } = await runSteps(scan, ips[0]);
+  if (!(await stillRunning(scan.id))) {
+    log(`scan ${scan.id} was stopped while running; results dropped`);
+    return;
+  }
   const saved = await saveFindings(scan, findings);
   const fixed = await autoFix(scan, steps);
   await applyRules(scan.workspaceId);
@@ -421,6 +429,14 @@ async function ticketLane(): Promise<void> {
   setTimeout(() => void ticketLane(), worked ? 0 : ALERT_POLL_MS);
 }
 
+const STATUS_EVERY_MS = 60_000;
+
+/** Checks in for the admin panel once a minute. */
+async function statusLane(): Promise<void> {
+  await reportStatus(CONCURRENCY).catch((error: unknown) => log(`status error: ${error instanceof Error ? error.message : String(error)}`));
+  setTimeout(() => void statusLane(), STATUS_EVERY_MS);
+}
+
 /** Slow chores: stuck and expired evidence packs, removed-target history past its keep time, and old free tool results. Runs hourly. */
 async function hourlyChores(): Promise<void> {
   await Promise.all([evidenceHousekeeping(), purgeArchivedTargets(), ticketHousekeeping(), purgeToolResults()]).catch((error: unknown) => log(`hourly chores error: ${error instanceof Error ? error.message : String(error)}`));
@@ -446,4 +462,5 @@ void failInterruptedPacks().then(
   (error: unknown) => log(`evidence start-up error: ${error instanceof Error ? error.message : String(error)}`),
 );
 void hourlyChores();
+void statusLane();
 Array.from({ length: CONCURRENCY }, (_, index) => void lane(index));

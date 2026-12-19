@@ -5,7 +5,7 @@ import { randomToken } from "./crypto";
 import { sql } from "./db";
 import { HostError, normalizeHost, resolvePublic } from "./net";
 import { HTTP, apiError, type ApiCaller } from "./public-api";
-import { OPT_IN_STEPS, STEP_LABEL, isPickable, queueScan, stepAllowed, storedChecks, type StepName } from "./scans";
+import { OPT_IN_STEPS, STEP_LABEL, isPickable, queueScan, scanBlock, stepAllowed, storedChecks, type StepName } from "./scans";
 import { familyTargetCount } from "./teams";
 import { checkOwnership, viaParent } from "./verify";
 
@@ -84,6 +84,8 @@ export async function startScan(caller: ApiCaller, targetId: string, body: Reado
   if (!target.verified_at || target.verify_lapsed) return refuse(HTTP.conflict, "not_verified", "Prove you own this target first. See its verification field, then POST to /verify.");
   const checks = checksFrom(caller, body.checks);
   if (!checks.ok) return checks;
+  const blocked = await scanBlock(caller.workspaceId, [targetId]);
+  if (blocked) return refuse(HTTP.forbidden, "target_paused", blocked);
   const [active] = await sql`select id from scans where target_id = ${targetId} and status in ('queued','running')`;
   if (active) return refuse(HTTP.conflict, "scan_in_progress", `Scan ${String(active.id)} is already queued or running for this target. Wait for it to finish.`);
   if (!(await rateLimit(`scan:${caller.workspaceId}`, SCANS_PER_HOUR, HOUR_SECONDS))) return refuse(HTTP.tooMany, "rate_limited", `Up to ${SCANS_PER_HOUR} scans started by hand or API an hour.`);

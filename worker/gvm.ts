@@ -176,3 +176,13 @@ export async function clearOpenvasLeftovers(): Promise<number> {
     return idle.length;
   });
 }
+
+/** The NVT feed's version, like "202412180705" (year, month, day, hour, minute), or null when OpenVAS can't be reached. */
+export async function openvasFeedVersion(): Promise<string | null> {
+  if (!process.env.GVM_PASSWORD || !(await socketThere())) return null;
+  const answer = await withGmp((send) => send("<get_feeds/>")).catch(() => "");
+  // The NVT feed's version: matches "<type>NVT</type><name>x</name><version>202412180705</version>", rejects "<type>SCAP</type><version>1</version>".
+  // Try it: https://regex101.com/?regex=%3Ctype%3ENVT%3C%2Ftype%3E%5B%5Cs%5CS%5D*%3F%3Cversion%3E(%5Cd%2B)%3C%2Fversion%3E
+  const match = /<type>NVT<\/type>[\s\S]*?<version>(\d+)<\/version>/.exec(answer);
+  return match ? match[1] : null;
+}

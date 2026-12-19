@@ -108,6 +108,8 @@ async function tellOwner(workspaceId: string, from: PlanId, to: PlanId): Promise
   });
 }
 
+const lockedPlan = (value: string): PlanId => (isPaidPlan(value) ? value : "free");
+
 /** Copies a subscription's state onto its workspace, and applies the new plan's limits when the plan changes. */
 export async function syncSubscription(subscription: Stripe.Subscription): Promise<void> {
   const workspaceId = await workspaceForSubscription(subscription);
@@ -115,9 +117,11 @@ export async function syncSubscription(subscription: Stripe.Subscription): Promi
     console.error(`[billing] no workspace for subscription ${subscription.id}`);
     return;
   }
-  const [before] = await sql`select plan, stripe_subscription_id from workspaces where id = ${workspaceId}`;
+  const [before] = await sql`select plan, plan_override, stripe_subscription_id from workspaces where id = ${workspaceId}`;
   if (before.stripe_subscription_id && before.stripe_subscription_id !== subscription.id && subscription.status === "canceled") return; // an older subscription ending
-  const plan = planOf(subscription);
+  // Staff set this plan by hand for a deal. Stripe can't change it until they clear the override.
+  const locked = before.plan_override ? String(before.plan_override) : null;
+  const plan = locked ? lockedPlan(locked) : planOf(subscription);
   const periodEnd = subscription.items.data[0]?.current_period_end;
   await sql`
     update workspaces set plan = ${plan}, stripe_subscription_id = ${subscription.id}, billing_status = ${subscription.status},

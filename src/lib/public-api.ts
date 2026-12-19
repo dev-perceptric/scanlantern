@@ -114,10 +114,11 @@ export async function authenticate(request: Request, need: ApiAccess): Promise<A
   const key = header.toLowerCase().startsWith(BEARER) ? header.slice(BEARER.length).trim() : "";
   if (!key.startsWith(KEY_PREFIX)) return apiError(HTTP.unauthorized, "unauthorized", "Send your API key as: Authorization: Bearer sl_...");
   const [row] = await sql`
-    select k.id, k.workspace_id, k.access, k.created_by, w.plan
+    select k.id, k.workspace_id, k.access, k.created_by, w.plan, w.suspended_at
     from api_keys k join workspaces w on w.id = k.workspace_id
     where k.key_hash = ${sha256(key)} and k.revoked_at is null`;
   if (!row) return apiError(HTTP.unauthorized, "unauthorized", "That API key is wrong or was revoked.");
+  if (row.suspended_at) return apiError(HTTP.forbidden, "workspace_suspended", "ScanLantern suspended this workspace. Email support@scanlantern.com to sort it out.");
   const plan = planFor(String(row.plan));
   if (!plan.api) return apiError(HTTP.forbidden, "plan", `The ${plan.name} plan doesn't include the API. Upgrade to use it.`);
   if (!(await rateLimit(`api:${String(row.id)}`, REQUESTS_PER_MINUTE, MINUTE_SECONDS))) {

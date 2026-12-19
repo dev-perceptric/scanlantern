@@ -18,7 +18,7 @@ import { MAX_NESSUS_BYTES, NessusError, parseNessus } from "@/lib/nessus";
 import { importReport, type ImportSummary } from "@/lib/nessus-import";
 import { getTargetLogin, looksLikeId, saveLogin } from "@/lib/queries";
 import { applyRules } from "@/lib/risk";
-import { STEP_LABEL, isPickable, queueScan, stepAllowed, storedChecks, wantsAttack, type StepName } from "@/lib/scans";
+import { STEP_LABEL, isPickable, queueScan, scanBlock, stepAllowed, storedChecks, wantsAttack, type StepName } from "@/lib/scans";
 import { checkRule, type ScheduleRule } from "@/lib/schedule";
 import { familyTargetCount } from "@/lib/teams";
 import { queueFindingComment, queueTargetRemoved } from "@/lib/tickets";
@@ -136,6 +136,8 @@ export async function scanNow(form: FormData): Promise<void> {
   const target = await ownTarget(workspaceId, String(form.get("targetId")));
   const path = `/app/targets/${target.id}`;
   if (!target.verified_at) fail(path, "Prove you own this target before scanning it.");
+  const blocked = await scanBlock(workspaceId, [target.id]);
+  if (blocked) fail(path, blocked);
   if (!(await rateLimit(`scan:${workspaceId}`, MANUAL_SCANS_PER_HOUR, HOUR_SECONDS))) fail(path, "You've started a lot of scans this hour. Try again later.");
   const trigger = form.get("trigger") === "rescan" ? "rescan" : "manual";
   const scanId = await queueScan(workspaceId, target.id, userId, trigger);
@@ -237,6 +239,8 @@ export async function startScans(form: FormData): Promise<void> {
   if (!targets.length) fail(path, "Pick at least one verified target.");
   const ids = targets.map((row) => String(row.id));
   const hosts = targets.map((row) => String(row.host));
+  const blocked = await scanBlock(workspaceId, ids);
+  if (blocked) fail(path, blocked);
   await noteAttackConsent(ids, userId, checks);
   if (form.get("when") === "schedule") {
     const choice = readSchedule(form, plan, path);

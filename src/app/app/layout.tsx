@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { LogOut } from "lucide-react";
+import { Ban, Eye, LogOut, X } from "lucide-react";
 import { AppNav } from "@/components/app/AppNav";
 import { PathBar } from "@/components/app/PathBar";
 import { ThemeToggle } from "@/components/Theme";
@@ -9,6 +9,7 @@ import { WorkspaceSwitcher, type WorkspaceChoice } from "@/components/app/Worksp
 import { ROLE_LABEL, requireWorkspace, workspacesFor, type Workspace } from "@/lib/auth";
 import { planFor } from "@/lib/plans";
 import { logOut } from "../(auth)/actions";
+import { stopViewing } from "../admin/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -20,8 +21,8 @@ const choiceOf = (workspace: Workspace): WorkspaceChoice => ({
 });
 
 export default async function AppLayout({ children }: { readonly children: ReactNode }): Promise<ReactNode> {
-  const { user, workspace } = await requireWorkspace();
-  const all = await workspacesFor(user.id);
+  const { user, workspace, viewing } = await requireWorkspace();
+  const all = viewing ? [workspace] : await workspacesFor(user.id);
   const hasClients = !workspace.parentId && planFor(workspace.plan).clients > 0;
   const hide = workspace.parentId ? ["/app/clients"] : [];
   return (
@@ -50,6 +51,29 @@ export default async function AppLayout({ children }: { readonly children: React
       </aside>
       <main className="w-full px-5 py-6 md:px-10 md:py-8">
         <div className="mx-auto w-full max-w-[1180px]">
+        {viewing ? (
+          <div className="sl-notice sl-notice--lamp mb-5" role="status">
+            <Eye aria-hidden="true" strokeWidth={2} />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="sl-notice__title">Viewing {workspace.name} as staff. Read-only, and every page is logged.</span>
+              <form action={stopViewing}>
+                <input type="hidden" name="workspaceId" value={workspace.id} />
+                <button type="submit" className="sl-btn sl-btn--compact">
+                  <X aria-hidden="true" />
+                  Stop viewing
+                </button>
+              </form>
+            </div>
+          </div>
+        ) : null}
+        {workspace.suspended ? (
+          <div className="sl-notice sl-notice--error mb-5" role="alert">
+            <Ban aria-hidden="true" strokeWidth={2} />
+            <span className="sl-notice__title">
+              ScanLantern suspended this workspace{workspace.suspendedReason ? `: ${workspace.suspendedReason}` : "."} Scans and the API are off. Email support@scanlantern.com to sort it out.
+            </span>
+          </div>
+        ) : null}
         <PathBar workspace={workspace.name} />
         {children}
         </div>

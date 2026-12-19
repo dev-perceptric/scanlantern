@@ -1,4 +1,5 @@
 import { cookies, headers } from "next/headers";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { hash, verify } from "@node-rs/argon2";
 import { sql } from "./db";
@@ -27,6 +28,8 @@ export interface User {
   readonly email: string;
   readonly name: string;
   readonly totpEnabled: boolean;
+  /** ScanLantern staff, who can open /admin. */
+  readonly isAdmin: boolean;
 }
 
 export interface Workspace {
@@ -42,6 +45,9 @@ export interface Workspace {
   readonly parentName: string | null;
   /** True when the role comes from the MSP workspace, not from a membership here. */
   readonly inherited: boolean;
+  /** Set when ScanLantern staff suspended the workspace: why, in their words. */
+  readonly suspendedReason: string | null;
+  readonly suspended: boolean;
 }
 
 export const hashPassword = (password: string): Promise<string> => hash(password);
@@ -82,22 +88,57 @@ interface SessionRow {
   readonly pending2fa: boolean;
   /** The workspace picked in the switcher, if any. */
   readonly workspaceId: string | null;
+  /** Set while staff view a customer's workspace, read-only. */
+  readonly viewAs: string | null;
 }
 
 export async function getSession(): Promise<SessionRow | undefined> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return undefined;
   const [row] = await sql`
-    select u.id, u.email, u.name, u.totp_enabled, s.pending_2fa, s.workspace_id
+    select u.id, u.email, u.name, u.totp_enabled, u.is_admin, s.pending_2fa, s.workspace_id, s.view_as
     from sessions s join users u on u.id = s.user_id
     where s.id = ${sha256(token)} and s.expires_at > now()`;
   if (!row) return undefined;
+  const isAdmin = Boolean(row.is_admin);
   return {
-    user: { id: row.id, email: row.email, name: row.name, totpEnabled: row.totp_enabled },
+    user: { id: row.id, email: row.email, name: row.name, totpEnabled: row.totp_enabled, isAdmin },
     pending2fa: row.pending_2fa,
     workspaceId: row.workspace_id ? String(row.workspace_id) : null,
+    viewAs: isAdmin && row.view_as ? String(row.view_as) : null,
   };
 }
+
+/** Sets or clears the workspace staff are viewing as. The caller checks the user is staff. */
+export async function setViewAs(workspaceId: string | null): Promise<void> {
+  const token = (await cookies()).get(COOKIE)?.value;
+  if (token) await sql`update sessions set view_as = ${workspaceId} where id = ${sha256(token)}`;
+}
+
+/** Next marks a server action request with this header. */
+const ACTION_HEADER = "next-action";
+
+/** Viewing as a customer is read-only: any server action is refused before it can change something. */
+async function refuseActionWhileViewing(session: SessionRow): Promise<void> {
+  if (!session.viewAs) return;
+  if ((await headers()).get(ACTION_HEADER)) throw new Error("You're viewing this workspace as staff, read-only. Stop viewing to make changes.");
+}
+
+const VIEW_LOG_GAP = "1 minute";
+
+/** Once per request (React cache): writes each page staff open while viewing as a customer to that workspace's audit log, at most once a minute per page. */
+const logView = cache(async (userId: string, email: string, workspaceId: string): Promise<void> => {
+  const path = (await headers()).get(PATH_HEADER) ?? "";
+  await sql`
+    insert into audit_log (workspace_id, user_id, action, detail, ip)
+    select ${workspaceId}, ${userId}, 'admin.view', ${sql.json({ path, email })}, ${await clientIp()}
+    where not exists (
+      select 1 from audit_log where workspace_id = ${workspaceId} and user_id = ${userId} and action = 'admin.view'
+        and detail->>'path' = ${path} and created_at > now() - ${VIEW_LOG_GAP}::interval)`;
+});
+
+/** The middleware copies the page path into this request header, so server code can log it. */
+export const PATH_HEADER = "x-sl-path";
 
 /** Where to go after logging in: only our own app and invite pages, never another site. */
 export function safeNext(value: string | null | undefined): string {
@@ -116,6 +157,7 @@ export async function requireUser(): Promise<User> {
   const session = await getSession();
   if (!session) redirect("/login");
   if (session.pending2fa) redirect("/login/2fa");
+  await refuseActionWhileViewing(session);
   return session.user;
 }
 
@@ -129,6 +171,8 @@ const toWorkspace = (row: Record<string, unknown>): Workspace => ({
   parentId: row.parent_id ? String(row.parent_id) : null,
   parentName: row.parent_name ? String(row.parent_name) : null,
   inherited: Boolean(row.inherited),
+  suspended: Boolean(row.suspended_at),
+  suspendedReason: row.suspended_at ? String(row.suspended_reason ?? "") : null,
 });
 
 /**
@@ -137,7 +181,7 @@ const toWorkspace = (row: Record<string, unknown>): Workspace => ({
  */
 export async function workspacesFor(userId: string): Promise<readonly Workspace[]> {
   const rows = await sql`
-    select w.id, w.name, w.plan, w.alert_email, w.time_zone, w.parent_id, p.name as parent_name,
+    select w.id, w.name, w.plan, w.alert_email, w.time_zone, w.parent_id, p.name as parent_name, w.suspended_at, w.suspended_reason,
            (select role from unnest(array[m.role, pm.role]) as role where role is not null
             order by array_position(${[...ROLES]}::text[], role) limit 1) as role,
            m.role is null as inherited
@@ -159,13 +203,35 @@ export async function workspaceFor(userId: string, picked: string | null = null)
   return all.find((workspace) => workspace.id === String(first?.workspace_id)) ?? all[0];
 }
 
-export async function requireWorkspace(): Promise<{ readonly user: User; readonly workspace: Workspace }> {
+/** Any workspace by id, as a viewer: what staff see when they view as a customer. */
+async function workspaceAsViewer(workspaceId: string): Promise<Workspace | undefined> {
+  const [row] = await sql`
+    select w.id, w.name, w.plan, w.alert_email, w.time_zone, w.parent_id, p.name as parent_name, w.suspended_at, w.suspended_reason,
+      'viewer' as role, false as inherited
+    from workspaces w left join workspaces p on p.id = w.parent_id where w.id = ${workspaceId}`;
+  return row ? toWorkspace(row) : undefined;
+}
+
+export interface WorkspaceSession {
+  readonly user: User;
+  readonly workspace: Workspace;
+  /** True while staff view this workspace as a customer. Everything is read-only then. */
+  readonly viewing: boolean;
+}
+
+export async function requireWorkspace(): Promise<WorkspaceSession> {
   const session = await getSession();
   if (!session) redirect("/login");
   if (session.pending2fa) redirect("/login/2fa");
+  await refuseActionWhileViewing(session);
+  const viewed = session.viewAs ? await workspaceAsViewer(session.viewAs) : undefined;
+  if (viewed) {
+    await logView(session.user.id, session.user.email, viewed.id); // cached, so the layout and page log one view
+    return { user: session.user, workspace: viewed, viewing: true };
+  }
   const workspace = await workspaceFor(session.user.id, session.workspaceId);
   if (!workspace) redirect("/welcome");
-  return { user: session.user, workspace };
+  return { user: session.user, workspace, viewing: false };
 }
 
 /** Points this login session at another workspace. The caller checks the user can open it. */

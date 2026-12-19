@@ -4,9 +4,10 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { sql } from "@/lib/db";
 import { audit, clientIp, completeTwoFactor, endSession, getSession, hashPassword, pickWorkspace, rateLimit, requireUser, safeNext, startSession, verifyPassword } from "@/lib/auth";
-import { randomToken, sha256 } from "@/lib/crypto";
+import { sha256 } from "@/lib/crypto";
 import { appUrl, sendMessage } from "@/lib/email";
 import { acceptInvite, findInvite } from "@/lib/teams";
+import { sendResetLink } from "@/lib/reset";
 import { codeMatches } from "@/lib/totp";
 
 const MIN_PASSWORD = 10;
@@ -18,7 +19,6 @@ const CODE_TRIES = 6;
 const WINDOW_SECONDS = 900;
 const HOUR_SECONDS = 3600;
 const RESETS_PER_HOUR = 5;
-const RESET_MINUTES = 60;
 
 const SignUp = z.object({
   email: z.email().max(MAX_TEXT),
@@ -108,17 +108,7 @@ export async function requestReset(form: FormData): Promise<void> {
   if (!allowed) back("/forgot", "Too many reset emails. Wait an hour and try again.");
   const [user] = await sql`select id from users where email = ${email}`;
   if (user) {
-    const token = randomToken();
-    await sql`update password_resets set used_at = now() where user_id = ${user.id} and used_at is null`;
-    await sql`insert into password_resets (id, user_id, expires_at) values (${sha256(token)}, ${user.id}, now() + ${RESET_MINUTES} * interval '1 minute')`;
-    await sendMessage({
-      to: email,
-      subject: "Reset your ScanLantern password",
-      heading: "Reset your password",
-      lines: ["Someone asked to reset the password for your ScanLantern account. If it was you, pick a new one with the button below. The link works once, for one hour."],
-      action: { label: "Pick a new password", url: appUrl(`/reset?${new URLSearchParams({ token }).toString()}`) },
-      footnote: "If you didn't ask for this, ignore this email. Your password stays the same.",
-    });
+    await sendResetLink(String(user.id), email);
     await audit(null, String(user.id), "user.reset_requested");
   }
   redirect("/forgot?ok=sent");

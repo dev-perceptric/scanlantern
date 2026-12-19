@@ -125,8 +125,18 @@ export interface ScanStep {
   readonly note?: string;
 }
 
+export const SUSPENDED_TEXT = "ScanLantern suspended this workspace, so scans can't run. Email support@scanlantern.com to sort it out.";
+
+/** Why these targets can't be scanned now (a suspended workspace or a target staff paused), or undefined when they can. */
+export async function scanBlock(workspaceId: string, targetIds: readonly string[]): Promise<string | undefined> {
+  const [workspace] = await sql`select suspended_at from workspaces where id = ${workspaceId}`;
+  if (workspace?.suspended_at) return SUSPENDED_TEXT;
+  const [paused] = await sql`select host from targets where workspace_id = ${workspaceId} and id = any(${[...targetIds]}::uuid[]) and paused_at is not null limit 1`;
+  return paused ? `ScanLantern paused scans of ${String(paused.host)}. Email support@scanlantern.com to sort it out.` : undefined;
+}
+
 /**
- * Puts a scan in the queue. If the target already has one queued or running, returns that one instead.
+ * Puts a scan in the queue. The worker skips it while the workspace is suspended or the target is paused. If the target already has one queued or running, returns that one instead.
  * A private network (a target with an agent) always gets the agent scan, whatever was picked.
  */
 export async function queueScan(workspaceId: string, targetId: string, userId: string | null, trigger: ScanTrigger, checks: readonly StepName[] | null = null): Promise<string> {

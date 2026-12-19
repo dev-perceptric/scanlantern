@@ -112,9 +112,15 @@ export async function syncTickets(scan: ScanRef, saved: readonly Saved[], fixed:
   await queueScanTickets({ workspaceId: scan.workspaceId, seen: saved, fixed });
 }
 
+/** False once a scan was stopped (by staff, or when its workspace was suspended) while it ran. */
+export async function stillRunning(scanId: string): Promise<boolean> {
+  const [row] = await sql`select status from scans where id = ${scanId}`;
+  return row?.status === "running";
+}
+
 /** Closes a scan. A failed scan alerts the channels that want to know. */
 export async function finish(scanId: string, status: "done" | "failed", error: string | null): Promise<void> {
-  const [row] = await sql`update scans set status = ${status}, error = ${error}, finished_at = now() where id = ${scanId} returning workspace_id, target_id`;
+  const [row] = await sql`update scans set status = ${status}, error = ${error}, finished_at = now() where id = ${scanId} and status = 'running' returning workspace_id, target_id`;
   if (status === "failed" && row) await alertFailed(String(row.workspace_id), String(row.target_id), scanId, error);
 }
 
@@ -124,6 +130,7 @@ export async function alertFailed(workspaceId: string, targetId: string, scanId:
 
 /** Saves what a scan found, marks what's gone as fixed, sends alerts, and closes the scan. Returns how many were fixed. */
 export async function saveResults(scan: ScanRef, steps: readonly ScanStep[], findings: readonly FindingInput[], error: string | null): Promise<number> {
+  if (!(await stillRunning(scan.id))) return 0;
   const saved = await saveFindings(scan, findings);
   const fixed = await autoFix(scan, steps);
   await applyRules(scan.workspaceId);

@@ -83,8 +83,8 @@ export async function nextJob(agent: Agent): Promise<NextResponse> {
   const [scan] = await sql`
     update scans set status = 'running', started_at = now(), heartbeat_at = now(), steps = ${sql.json(RUNNING as unknown as Parameters<typeof sql.json>[0])}
     where id = (
-      select s.id from scans s join targets t on t.id = s.target_id
-      where s.status = 'queued' and t.agent_id = ${agent.id}
+      select s.id from scans s join targets t on t.id = s.target_id join workspaces w on w.id = s.workspace_id
+      where s.status = 'queued' and t.agent_id = ${agent.id} and t.paused_at is null and w.suspended_at is null
       order by s.created_at for update of s skip locked limit 1)
     returning id, target_id`; // ScanStep is plain JSON data
   if (!scan) return noJob();
