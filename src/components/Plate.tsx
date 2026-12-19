@@ -76,25 +76,27 @@ interface PlateProps {
   readonly seed?: number;
   readonly label: string;
   readonly className?: string;
+  /** How wide the stack of cards may grow: a card column, or the whole plate. */
+  readonly width?: "card" | "full";
   readonly children: ReactNode;
 }
 
 const DEFAULT_BEAMS = 7;
 
-export function Plate({ tone, light, beams = DEFAULT_BEAMS, seed = 1, label, className = "", children }: PlateProps): ReactNode {
+export function Plate({ tone, light, beams = DEFAULT_BEAMS, seed = 1, label, className = "", width = "card", children }: PlateProps): ReactNode {
   return (
     <figure className={`w-lit w-lit--${tone} ${className}`}>
       <figcaption className="sr-only">{label}</figcaption>
       <Glow light={light} beams={beams} seed={seed} />
-      <div className="w-lit__body">{children}</div>
+      <div className={width === "full" ? "w-lit__body w-lit__body--full" : "w-lit__body"}>{children}</div>
     </figure>
   );
 }
 
 /** A floating product card. Shift moves it sideways so a stack looks dealt by hand. */
-export function LitCard({ icon: Icon, title, meta, shift = 0, children }: { readonly icon: LucideIcon; readonly title: string; readonly meta?: string; readonly shift?: number; readonly children: ReactNode }): ReactNode {
+export function LitCard({ icon: Icon, title, meta, shift = 0, note = false, children }: { readonly icon: LucideIcon; readonly title: string; readonly meta?: string; readonly shift?: number; readonly note?: boolean; readonly children: ReactNode }): ReactNode {
   return (
-    <div className="w-lit__card" style={{ ["--shift" as string]: `${shift}px` }}>
+    <div className={note ? "w-lit__card w-lit__card--note" : "w-lit__card"} style={{ ["--shift" as string]: `${shift}px` }}>
       <div className="w-lit__head">
         <Icon size={15} aria-hidden="true" />
         <span className="flex-1">{title}</span>

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight, Bell, Check, Copy, Cpu, FileCheck2, FileText, Folder, FolderOpen, Globe, LayoutDashboard, Palette, Terminal, TicketCheck } from "lucide-react";
+import { ArrowRight, Radar, Zap, Bell, Check, Copy, Cpu, FileCheck2, FileText, Folder, FolderOpen, Globe, LayoutDashboard, Palette, Terminal, TicketCheck } from "lucide-react";
 import { QuickCheck } from "@/components/QuickCheck";
-import { GlowStrip, Plate, type PlateTone } from "@/components/Plate";
+import { GlowStrip, LitCard, Plate, type PlateTone } from "@/components/Plate";
 import { FilesPlate, FindingsPlate, SubdomainPlate, WorkflowPlate } from "./home-plates";
 import { SiteShell } from "@/components/SiteChrome";
 import type { LucideIcon } from "@/components/icons";
@@ -51,6 +51,18 @@ const HERO_STATS = [
   { value: "6", label: "fixed this week" },
 ] as const;
 
+/** "x y" as fractions of a plate, for where its lantern sits. */
+const lightAt = (spec: string): readonly [number, number] => {
+  const [x, y] = spec.split(" ").map(Number);
+  return [x, y];
+};
+const HERO_LIGHT = lightAt("0.5 0.08");
+const HERO_BEAMS = 13;
+const API_LIGHT = lightAt("0.92 0.9");
+const API_BEAMS = 8;
+/** How far a floating note card sits in from the edge. */
+const SHIFT = 16;
+
 function Hero(): ReactNode {
   return (
     <section className="w-rail w-rail--cols">
@@ -69,10 +81,8 @@ function Hero(): ReactNode {
         </div>
       </div>
       <div className="w-pad pb-20">
-        <figure className="w-fig">
-          <figcaption className="w-fig__cap">[ fig. 1 — one domain, every host, every check ]</figcaption>
-          <span className="w-fig__dot" aria-hidden="true" />
-          <div className="w-plate grid lg:grid-cols-[1fr_260px]">
+        <Plate tone="ink" light={HERO_LIGHT} beams={HERO_BEAMS} seed={34} width="full" label="One domain, every host, every check, example data">
+          <div className="w-lit__card grid lg:grid-cols-[1fr_260px]">
             <div className="w-dots overflow-x-auto p-6 sm:p-8">
               <div className="grid min-w-[640px] gap-[7px]" aria-hidden="true">
                 {HOSTS.map((host, row) => (
@@ -105,7 +115,11 @@ function Hero(): ReactNode {
               </dl>
             </div>
           </div>
-        </figure>
+          <LitCard icon={Radar} title="Scan finished" meta="02:14 UTC" shift={-SHIFT} note>
+            <p className="w-lit__title">3 new findings on staging.acme-dental.com</p>
+            <p className="w-lit__kicker mt-1">1 critical, 2 high</p>
+          </LitCard>
+        </Plate>
       </div>
     </section>
   );
@@ -198,9 +212,8 @@ function ApiViewer(): ReactNode {
           <h2 className="w-h2">Everything in the app is in the API.</h2>
           <p className="w-body mt-6">Add targets, start scans, scan files and pull findings into your own tools. One key, plain JSON, and the same rules as the app.</p>
         </div>
-        <figure className="w-fig mt-12">
-          <figcaption className="w-fig__cap">[ fig. 3 — GET /api/v1/findings ]</figcaption>
-          <div className="w-plate grid md:grid-cols-[210px_1fr]">
+        <Plate tone="lilac" light={API_LIGHT} beams={API_BEAMS} seed={55} width="full" label="GET /api/v1/findings, example response" className="mt-12">
+          <div className="w-lit__card grid md:grid-cols-[210px_1fr]">
             <ul className="border-b border-[var(--w-rule)] py-3 text-[13px] md:border-b-0 md:border-r" aria-label="API endpoints">
               {TREE.map((item) => (
                 <li
@@ -225,7 +238,10 @@ function ApiViewer(): ReactNode {
               ))}
             </pre>
           </div>
-        </figure>
+          <LitCard icon={Zap} title="200 OK" meta="84 ms" shift={-SHIFT} note>
+            <p className="w-lit__kicker">9 open findings, newest first</p>
+          </LitCard>
+        </Plate>
       </div>
     </section>
   );
