@@ -97,7 +97,9 @@ export async function probeTls(ip: string, host: string): Promise<TlsProbe | und
   if (!main) return undefined;
   const cert = main.getPeerCertificate(true);
   main.end();
-  const [versionResults, weak] = await Promise.all([Promise.all(TLS_VERSIONS.map((version) => accepts(ip, host, version))), weakCipher(ip, host)]);
+  // One handshake at a time: some servers drop handshakes that arrive together, which would read as "Off".
+  const versionResults = await TLS_VERSIONS.reduce<Promise<readonly boolean[]>>(async (done, version) => [...(await done), await accepts(ip, host, version)], Promise.resolve([]));
+  const weak = await weakCipher(ip, host);
   return {
     versions: TLS_VERSIONS.filter((_, index) => versionResults[index]),
     weakCipher: weak,

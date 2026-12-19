@@ -120,9 +120,17 @@ export function sslDraft(report: TlsReport, probe: TlsProbe | undefined): Draft 
   return { note: null, rows, issues };
 }
 
-async function runSsl(host: string): Promise<Draft> {
+const RETRY_WAIT_MS = 1_500;
+
+/** Some servers drop a handshake when several arrive at once, so a failed first try gets one slower second try. */
+async function runSsl(host: string, retried = false): Promise<Draft> {
   const [ip] = await resolvePublic(host);
-  const [report, probe] = await Promise.all([checkTls(host), probeTls(ip, host)]);
+  const report = await checkTls(host);
+  const probe = report.ok ? await probeTls(ip, host) : undefined;
+  if ((!report.ok || !probe) && !retried) {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_WAIT_MS));
+    return runSsl(host, true);
+  }
   return sslDraft(report, probe);
 }
 
@@ -211,7 +219,7 @@ async function runHeaders(host: string): Promise<Draft> {
 }
 
 const RUNNERS: Readonly<Record<ToolId, (host: string) => Promise<Draft>>> = {
-  "ssl-checker": runSsl,
+  "ssl-checker": (host) => runSsl(host),
   "email-security": runEmail,
   "security-headers": runHeaders,
 };

@@ -43,11 +43,11 @@ export async function visitorLimit(ip: string): Promise<string | undefined> {
 /** False when this host has been checked 30 times this hour by everyone combined. */
 export const hostAllowed = async (host: string): Promise<boolean> => rateLimit(`tool:host:${host}`, LIMITS.perHost.count, LIMITS.perHost.seconds);
 
-/** The share id of a result for this tool and host from the last 10 minutes, if there is one. */
+/** The share id of a finished result for this tool and host from the last 10 minutes. Failed checks are run again. */
 export async function recentSlug(tool: ToolId, host: string): Promise<string | undefined> {
   const [row] = await sql`
     select id from tool_results
-    where tool = ${tool} and host = ${host} and created_at > now() - make_interval(mins => ${CACHE_MINUTES})
+    where tool = ${tool} and host = ${host} and result->>'grade' is not null and created_at > now() - make_interval(mins => ${CACHE_MINUTES})
     order by created_at desc limit 1`;
   return row ? String(row.id) : undefined;
 }
