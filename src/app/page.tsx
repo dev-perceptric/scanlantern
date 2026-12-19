@@ -1,158 +1,302 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ArrowRight, Bell, Check, Copy, Cpu, FileCheck2, FileText, Folder, FolderOpen, Globe, LayoutDashboard, Palette, Terminal, TicketCheck } from "lucide-react";
 import { QuickCheck } from "@/components/QuickCheck";
-import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
-import {
-  ArrowRight,
-  Braces,
-  Bug,
-  CalendarClock,
-  Check,
-  Cpu,
-  CreditCard,
-  FileScan,
-  Flame,
-  Globe,
-  KeyRound,
-  Lock,
-  MailWarning,
-  Minus,
-  Network,
-  Radar,
-  ScanSearch,
-  Server,
-  Settings2,
-  ShieldCheck,
-  Sparkles,
-  Swords,
-  Target,
-  Telescope,
-  Upload,
-  Wrench,
-} from "lucide-react";
+import { SiteShell } from "@/components/SiteChrome";
 import type { LucideIcon } from "@/components/icons";
-import { IconTile, SeverityBadge, buttonClass } from "@/components/ui";
-import { PLANS, PLAN_IDS, PORT_DEPTH_LABEL, SCHEDULE_LABEL, fastestSchedule, type PlanId } from "@/lib/plans";
+import { PLANS, PLAN_IDS, PORT_DEPTH_LABEL, SCHEDULE_LABEL, fastestSchedule, fileSizeLabel, type PlanId } from "@/lib/plans";
 
-const FORGOTTEN = [
-  { host: "www.acme-dental.com", lit: false },
-  { host: "staging.acme-dental.com", lit: true },
-  { host: "old-admin.acme-dental.com", lit: false },
-  { host: "mail.acme-dental.com", lit: false },
-  { host: "dev-api.acme-dental.com", lit: false },
-  { host: "backup.acme-dental.com", lit: false },
-] as const;
+/* ---------- Figure 1: hosts by checks ---------- */
 
-const STEPS = [
-  { icon: Globe, title: "Add your domain", text: "Type in a website or server you run. We list every subdomain we can find for it, including ones you forgot about." },
-  { icon: KeyRound, title: "Prove you own it", text: "Add one DNS record or upload one small file. We only scan things you own, so nobody can use us to attack someone else." },
-  { icon: Radar, title: "We scan it", text: "We check open ports, SSL, email spoofing protection, website settings, and thousands of known flaws. Then we do it again on your schedule." },
-  { icon: Wrench, title: "You fix it", text: "Each problem comes with plain steps to fix it. When the next scan stops seeing it, we mark it fixed. If it comes back, we tell you." },
-] as const;
+const MATRIX_COLS = 36;
+const ROW_STEP = 7;
+const COL_STEP = 13;
+const PATTERN = 23;
+const FIND_AT = 0;
+const FIXED_AT = 11;
+const SCANNED_BELOW = 6;
+const HOSTS = ["www", "app", "api", "mail", "vpn", "staging", "old-admin", "dev-api", "backup", "status", "cdn", "files"] as const;
 
-const CHECKS = [
-  { icon: Network, name: "Open ports", text: "Databases, remote desktop, and admin panels that anyone on the internet can reach." },
-  { icon: Lock, name: "SSL and TLS", text: "Expired or untrusted certificates, old protocols, and weak ciphers." },
-  { icon: Bug, name: "Known flaws", text: "Thousands of tests for known bugs, exposed files, and default logins, run in safe mode." },
-  { icon: MailWarning, name: "Email spoofing", text: "Missing or weak SPF and DMARC records that let scammers send mail as you." },
-  { icon: Settings2, name: "Website settings", text: "Missing security headers, no HTTPS redirect, and software versions you're giving away." },
-  { icon: Telescope, name: "Forgotten subdomains", text: "Test sites and old servers you stopped watching but are still online." },
-  { icon: Swords, name: "Attack and API scans", text: "A ZAP active scan of your web app and its API, logged in as a real user if you want." },
-  { icon: Cpu, name: "Inside your network", text: "A small agent scans private networks from the inside and only connects out over HTTPS." },
-  { icon: FileScan, name: "Files", text: "Viruses, malware, Office macros, PDF scripts and programs hiding as documents, in any file you upload." },
-  { icon: Braces, name: "API", text: "Add targets, start scans, scan files and pull findings into your own tools and tickets." },
-] as const;
+type Cell = "find" | "scan" | "fixed" | "idle";
 
-const PLAN_NOTES: Readonly<Record<PlanId, string>> = {
-  free: "For trying it on your own site.",
-  starter: "For a small business or a startup getting ready for SOC 2.",
-  pro: "For teams with lots of apps and servers.",
-  msp: "For IT providers who look after many clients. Reports carry your logo.",
+/** A fixed pattern so the figure looks the same on every load. */
+function cellAt(row: number, col: number): Cell {
+  const value = (row * ROW_STEP + col * COL_STEP + row * col) % PATTERN;
+  if (value === FIND_AT) return "find";
+  if (value === FIXED_AT) return "fixed";
+  if (value < SCANNED_BELOW) return "scan";
+  return "idle";
+}
+
+const CELL_CLASS: Readonly<Record<Cell, string>> = {
+  find: "w-cell w-cell--find",
+  scan: "w-cell w-cell--scan",
+  fixed: "w-cell w-cell--fixed",
+  idle: "w-cell",
 };
 
-const FEATURED_PLAN: PlanId = "starter";
+const LEGEND: readonly { readonly cell: Cell; readonly label: string }[] = [
+  { cell: "find", label: "Open finding" },
+  { cell: "scan", label: "Checked, clean" },
+  { cell: "fixed", label: "Fixed since last scan" },
+  { cell: "idle", label: "Not checked yet" },
+];
+
+const HERO_STATS = [
+  { value: "12", label: "hosts found" },
+  { value: "432", label: "checks run" },
+  { value: "9", label: "open findings" },
+  { value: "6", label: "fixed this week" },
+] as const;
 
 function Hero(): ReactNode {
   return (
-    <section className="sl-grid-bg relative overflow-hidden shadow-[0_1px_0_var(--line)]">
-      <div className="relative">
-        <SiteHeader />
-        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-14 px-5 pb-24 pt-14 lg:grid-cols-[1.1fr_1fr] lg:pb-32 lg:pt-20">
-          <div>
-            <p className="inline-flex items-center gap-2 bg-bg-7 px-3 py-1.5 font-mono text-[13px] text-fg-2 contour">
-              <ScanSearch size={16} aria-hidden="true" className="text-lamp-ink" />
-              External and internal security scans
-            </p>
-            <h1 className="display mt-6 text-[44px] text-fg-1 sm:text-[64px]">See what hackers see.</h1>
-            <p className="subtitle mt-6 max-w-xl text-fg-2">
-              ScanLantern finds every website and server your business has on the internet, scans them for security holes, and tells you how to fix each one in plain English.
-            </p>
-            <div className="mt-10 max-w-xl">
-              <QuickCheck />
+    <section className="w-rail w-rail--cols">
+      <div className="w-pad pb-14 pt-20 lg:pt-28">
+        <h1 className="w-display max-w-[860px]">See what hackers see.</h1>
+        <p className="w-lead mt-6">
+          ScanLantern finds every website and server your business has on the internet, scans them for security holes, and tells you how to fix each one in plain English.
+        </p>
+        <div className="mt-9 flex flex-wrap gap-3">
+          <Link href="/signup" className="w-btn w-btn--lg">
+            Sign up free
+          </Link>
+          <Link href="#check" className="w-btn w-btn--line w-btn--lg">
+            Scan my site
+          </Link>
+        </div>
+      </div>
+      <div className="w-pad pb-20">
+        <figure className="w-fig">
+          <figcaption className="w-fig__cap">[ fig. 1 — one domain, every host, every check ]</figcaption>
+          <span className="w-fig__dot" aria-hidden="true" />
+          <div className="w-plate grid lg:grid-cols-[1fr_260px]">
+            <div className="w-dots overflow-x-auto p-6 sm:p-8">
+              <div className="grid min-w-[640px] gap-[7px]" aria-hidden="true">
+                {HOSTS.map((host, row) => (
+                  <div key={host} className="flex items-center gap-[7px]">
+                    <span className="w-caption w-[88px] shrink-0 truncate text-right">{host}</span>
+                    {Array.from({ length: MATRIX_COLS }, (_, col) => (
+                      <span key={col} className={CELL_CLASS[cellAt(row, col)]} />
+                    ))}
+                  </div>
+                ))}
+              </div>
+              <p className="w-caption mt-5">acme-dental.com · example data</p>
+            </div>
+            <div className="border-t border-[var(--w-rule)] lg:border-l lg:border-t-0">
+              <ul className="space-y-3 p-6">
+                {LEGEND.map((item) => (
+                  <li key={item.cell} className="flex items-center gap-3 text-sm">
+                    <span className={CELL_CLASS[item.cell]} aria-hidden="true" />
+                    {item.label}
+                  </li>
+                ))}
+              </ul>
+              <dl className="grid grid-cols-2 border-t border-[var(--w-rule)]">
+                {HERO_STATS.map((stat) => (
+                  <div key={stat.label} className="flex flex-col-reverse border-b border-r border-[var(--w-rule)] p-5 even:border-r-0">
+                    <dt className="w-caption mt-1">{stat.label}</dt>
+                    <dd className="w-mono text-[30px] font-medium leading-none tracking-[-0.04em]">{stat.value}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
           </div>
-          <ForgottenList />
-        </div>
+        </figure>
       </div>
     </section>
   );
 }
 
-function ForgottenList(): ReactNode {
+/* ---------- Strip ---------- */
+
+const ENGINES = ["Nuclei", "OWASP ZAP", "OpenVAS", "Nmap", "testssl.sh", "ClamAV", "YARA"] as const;
+
+function EngineStrip(): ReactNode {
   return (
-    <div className="sl-window hidden self-center lg:block" aria-hidden="true">
-      <div className="sl-window__bar">
-        <span className="sl-window__dots">
-          <i />
-          <i />
-          <i />
-        </span>
-        <span className="sl-window__title flex items-center justify-center gap-2 text-sm font-semibold text-fg-3">
-          <Telescope size={15} />
-          Subdomains found
-        </span>
+    <section className="w-rail">
+      <div className="w-pad flex flex-col gap-6 py-10 lg:flex-row lg:items-center">
+        <p className="w-label shrink-0 lg:w-[260px]">Built on open-source scanners</p>
+        <ul className="flex flex-1 flex-wrap items-center justify-between gap-x-8 gap-y-4">
+          {ENGINES.map((name) => (
+            <li key={name} className="w-mono text-[17px] font-medium tracking-tight text-[var(--w-ink-2)]">
+              {name}
+            </li>
+          ))}
+        </ul>
       </div>
-      <ul className="space-y-1 p-3 font-mono text-[15px]">
-        {FORGOTTEN.map(({ host, lit }) => (
-          <li key={host} className={lit ? "rounded-md bg-lamp-soft px-4 py-3 text-fg-1 shadow-[inset_0_0_0_1px_var(--lamp)]" : "flex items-center gap-3 px-4 py-2 text-fg-4"}>
-            {lit ? (
-              <span className="flex items-center gap-3">
-                <Flame size={16} className="text-lamp-ink" />
-                {host}
-              </span>
-            ) : (
-              <>
-                <Globe size={15} className="text-fg-6" />
-                {host}
-              </>
-            )}
-            {lit ? (
-              <span className="mt-3 flex items-center gap-3 font-sans text-sm text-fg-2">
-                <SeverityBadge severity="critical" />
-                Docker API open to the internet on port 2375
-              </span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </div>
+    </section>
   );
 }
 
-function HowItWorks(): ReactNode {
+/* ---------- Two column: forgotten hosts ---------- */
+
+const SUBDOMAINS = [
+  { host: "www.acme-dental.com", note: "200 · nginx", hot: false },
+  { host: "staging.acme-dental.com", note: "Docker API open on 2375", hot: true },
+  { host: "old-admin.acme-dental.com", note: "Login page, no HTTPS", hot: false },
+  { host: "mail.acme-dental.com", note: "DMARC missing", hot: false },
+  { host: "dev-api.acme-dental.com", note: "Swagger UI public", hot: false },
+  { host: "backup.acme-dental.com", note: "Directory listing on", hot: false },
+] as const;
+
+const SIDEBAR = [
+  { icon: LayoutDashboard, label: "Overview" },
+  { icon: Globe, label: "Targets" },
+  { icon: FileCheck2, label: "Findings" },
+  { icon: FileText, label: "Reports" },
+] as const;
+
+const SIDEBAR_PICK = "Targets";
+
+function Forgotten(): ReactNode {
   return (
-    <section className="mx-auto max-w-6xl px-5 py-24 lg:py-32">
-      <h2 className="title-2 max-w-xl text-fg-1">How it works</h2>
-      <ol className="mt-12 grid gap-6 md:grid-cols-4">
-        {STEPS.map((step, index) => (
-          <li key={step.title} className="relative">
-            <div className="flex items-center gap-3">
-              <IconTile icon={step.icon} tone="lamp" size="l" />
-              <span aria-hidden="true" className="h-px flex-1 border-t border-dashed border-line-strong" />
-            </div>
-            <p className="mt-5 font-mono text-[13px] text-lamp-ink">step_{index + 1}</p>
-            <h3 className="mt-1 text-xl font-bold text-fg-1">{step.title}</h3>
-            <p className="mt-3 text-fg-3">{step.text}</p>
+    <section className="w-rail w-rail--cols">
+      <div className="w-pad w-section grid gap-12 lg:grid-cols-[5fr_7fr] lg:items-center">
+        <div>
+          <h2 className="w-h2">Find the servers you forgot about.</h2>
+          <p className="w-body mt-6 max-w-md">
+            Type in one domain. We list every subdomain we can find in DNS and public certificate logs, then scan each one. The old test site your last developer left running shows up here.
+          </p>
+          <Link href="/signup" className="w-link mt-8">
+            Find my subdomains
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        </div>
+        <figure className="w-fig">
+          <figcaption className="w-fig__cap">[ fig. 2 — subdomains found ]</figcaption>
+          <div className="w-plate grid text-sm sm:grid-cols-[150px_1fr]">
+            <ul className="hidden border-r border-[var(--w-rule)] bg-[#fbfaff] p-3 sm:block" aria-hidden="true">
+              {SIDEBAR.map((item) => (
+                <li key={item.label} className={item.label === SIDEBAR_PICK ? "flex items-center gap-2 bg-[var(--w-blue)] px-3 py-2 text-white" : "flex items-center gap-2 px-3 py-2 text-[var(--w-ink-2)]"}>
+                  <item.icon size={14} />
+                  {item.label}
+                </li>
+              ))}
+            </ul>
+            <ul className="w-rows m-3">
+              {SUBDOMAINS.map((item) => (
+                <li key={item.host} className={item.hot ? "flex flex-wrap items-center justify-between gap-2 bg-[var(--w-blue-4)] px-3 py-2.5" : "flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"}>
+                  <span className="w-mono text-[13px]">{item.host}</span>
+                  <span className={item.hot ? "w-tag !border-[var(--critical)] !text-[var(--critical)]" : "w-caption"}>{item.note}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </figure>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- API code viewer ---------- */
+
+const TREE = [
+  { name: "api/v1", nested: false, pick: false },
+  { name: "targets", nested: true, pick: false },
+  { name: "scans", nested: true, pick: false },
+  { name: "findings", nested: true, pick: true },
+  { name: "files", nested: true, pick: false },
+  { name: "evidence", nested: true, pick: false },
+  { name: "tickets", nested: true, pick: false },
+] as const;
+
+type Tok = readonly [cls: string, text: string];
+
+const CODE: readonly (readonly Tok[])[] = [
+  [["k", "curl"], ["", " -H "], ["s", '"Authorization: Bearer $SL_KEY"'], ["", " \\"]],
+  [["", "  https://scanlantern.com/api/v1/findings?status=open"]],
+  [],
+  [["", "{"]],
+  [["", '  "findings": [']],
+  [["", "    {"]],
+  [["", '      "title": '], ["s", '"Docker API open to the internet"'], ["", ","]],
+  [["", '      "severity": '], ["bad", '"critical"'], ["", ","]],
+  [["", '      "host": '], ["s", '"staging.acme-dental.com"'], ["", ","]],
+  [["", '      "port": '], ["k", "2375"], ["", ","]],
+  [["", '      "first_seen": '], ["s", '"2026-12-14"'], ["", ","]],
+  [["", '      "fix": '], ["s", '"Close port 2375 or bind it to localhost."']],
+  [["", "    }"]],
+  [["", "  ],"]],
+  [["", '  "total": '], ["k", "9"]],
+  [["", "}"]],
+];
+
+const LINE_PAD = 2;
+
+function ApiViewer(): ReactNode {
+  return (
+    <section id="api" className="w-rail w-rail--cols">
+      <div className="w-pad w-section">
+        <div className="max-w-2xl">
+          <h2 className="w-h2">Everything in the app is in the API.</h2>
+          <p className="w-body mt-6">Add targets, start scans, scan files and pull findings into your own tools. One key, plain JSON, and the same rules as the app.</p>
+        </div>
+        <figure className="w-fig mt-12">
+          <figcaption className="w-fig__cap">[ fig. 3 — GET /api/v1/findings ]</figcaption>
+          <div className="w-plate grid md:grid-cols-[210px_1fr]">
+            <ul className="border-b border-[var(--w-rule)] py-3 text-[13px] md:border-b-0 md:border-r" aria-label="API endpoints">
+              {TREE.map((item) => (
+                <li
+                  key={item.name}
+                  className={`w-mono flex items-center gap-2 py-1.5 pr-3 ${item.nested ? "pl-9" : "pl-4"} ${item.pick ? "bg-[var(--w-blue)] text-white" : "text-[var(--w-ink-2)]"}`}
+                >
+                  {item.nested ? <Folder size={14} aria-hidden="true" /> : <FolderOpen size={14} aria-hidden="true" />}
+                  {item.name}
+                </li>
+              ))}
+            </ul>
+            <pre className="w-code overflow-x-auto p-5">
+              {CODE.map((line, index) => (
+                <span key={index} className="block">
+                  <span className="n">{`${String(index + 1).padStart(LINE_PAD, " ")}   `}</span>
+                  {line.map(([cls, text], part) => (
+                    <span key={part} className={cls}>
+                      {text}
+                    </span>
+                  ))}
+                </span>
+              ))}
+            </pre>
+          </div>
+        </figure>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Numbered checks ---------- */
+
+const CHECKS = [
+  { name: "Open ports", text: "Databases, remote desktop and admin panels anyone can reach." },
+  { name: "SSL and TLS", text: "Expired certificates, old protocols and weak ciphers." },
+  { name: "Known flaws", text: "Thousands of tests for known bugs, exposed files and default logins." },
+  { name: "Email spoofing", text: "Missing SPF and DMARC records that let scammers mail as you." },
+  { name: "Website settings", text: "Missing security headers, no HTTPS redirect, leaked versions." },
+  { name: "Attack and API scans", text: "A ZAP active scan of your app and API, logged in if you want." },
+  { name: "Inside your network", text: "A small agent scans private networks and only calls out over HTTPS." },
+  { name: "Files", text: "Viruses, macros, PDF scripts and programs hiding as documents." },
+] as const;
+
+const NUMBER_PAD = 2;
+
+function Checks(): ReactNode {
+  return (
+    <section id="checks" className="w-rail">
+      <div className="w-pad pt-24">
+        <h2 className="w-h2 max-w-2xl">Eight kinds of checks. One list of findings.</h2>
+        <Link href="/scanner" className="w-link mt-6">
+          How our scanner behaves
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      </div>
+      <ol className="mt-14 grid border-t border-[var(--w-rule)] sm:grid-cols-2 lg:grid-cols-4">
+        {CHECKS.map((check, index) => (
+          <li key={check.name} className="border-b border-[var(--w-rule)] p-6 pb-10 sm:border-r sm:even:border-r-0 lg:even:border-r lg:[&:nth-child(4n)]:border-r-0 lg:[&:nth-last-child(-n+4)]:border-b-0">
+            <p className="w-caption">{String(index + 1).padStart(NUMBER_PAD, "0")}</p>
+            <h3 className="w-h3 mt-8">{check.name}</h3>
+            <p className="w-body mt-2">{check.text}</p>
           </li>
         ))}
       </ol>
@@ -160,28 +304,104 @@ function HowItWorks(): ReactNode {
   );
 }
 
-function WhatWeCheck(): ReactNode {
+/* ---------- Hairline list and grey box ---------- */
+
+const FEATURES = [
+  { icon: Bell, name: "Alerts", text: "Email, Slack, Teams or a webhook when something new turns up." },
+  { icon: FileCheck2, name: "SOC 2 evidence", text: "One ZIP with scans, fixes and dates your auditor can read." },
+  { icon: TicketCheck, name: "Ticket sync", text: "Findings open Jira, Linear or GitHub issues and close them when fixed." },
+  { icon: Palette, name: "Your logo on reports", text: "MSPs send clients reports with their own name and color." },
+  { icon: Cpu, name: "Internal agent", text: "Scan office networks and private servers from the inside." },
+] as const;
+
+const SYNC_ROWS = [
+  { title: "Docker API open on 2375", where: "Jira SEC-412" },
+  { title: "TLS 1.0 still enabled", where: "Linear OPS-88" },
+  { title: "DMARC record missing", where: "GitHub #231" },
+] as const;
+
+const SYNC_PROGRESS = "64%";
+
+function Features(): ReactNode {
   return (
-    <section className="bg-deep shadow-[0_-1px_0_var(--line),0_1px_0_var(--line)]">
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-12 px-5 py-24 lg:grid-cols-[1fr_2fr] lg:py-32">
+    <section className="w-rail w-rail--cols">
+      <div className="w-pad w-section grid gap-12 lg:grid-cols-2 lg:items-start">
         <div>
-          <h2 className="title-2 text-fg-1">What we check</h2>
-          <p className="mt-4 text-fg-3">
-            We use the same open-source tools security teams use. Every finding says what we saw, why it matters, and what to do next.
+          <h2 className="w-h2">Scans that fit the way you already work.</h2>
+          <ul className="w-rows mt-10">
+            {FEATURES.map((item) => (
+              <li key={item.name} className="flex gap-4 py-5">
+                <item.icon size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--w-blue)]" />
+                <div>
+                  <h3 className="w-h3">{item.name}</h3>
+                  <p className="w-body mt-1">{item.text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <figure className="w-grey p-6 sm:p-10">
+          <figcaption className="sr-only">Example of findings sent to ticket trackers</figcaption>
+          <div className="w-plate p-6">
+            <div className="flex items-center justify-between">
+              <p className="w-label">Ticket sync</p>
+              <p className="w-caption">3 of 3 sent</p>
+            </div>
+            <ul className="mt-5 space-y-3">
+              {SYNC_ROWS.map((row) => (
+                <li key={row.title} className="flex items-center gap-3 border border-[var(--w-rule)] px-3 py-3">
+                  <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[var(--w-lime)]" aria-hidden="true">
+                    <Check size={12} strokeWidth={3} />
+                  </span>
+                  <span className="flex-1 text-sm">{row.title}</span>
+                  <span className="w-caption hidden sm:inline">{row.where}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-6">
+              <div className="flex justify-between">
+                <span className="w-caption">Next scan</span>
+                <span className="w-caption">Mon 02:00 UTC</span>
+              </div>
+              <div className="mt-2 h-1.5 bg-[var(--w-blue-3)]">
+                <div className="h-full bg-[var(--w-blue)]" style={{ width: SYNC_PROGRESS }} />
+              </div>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- File scanning ---------- */
+
+const FILE_FACTS = [
+  ["Largest file", `${fileSizeLabel(PLANS.starter.fileMb)} on paid plans`],
+  ["Engines", "ClamAV, YARA, Office, PDF, images"],
+  ["Answer", "clean, risky or malicious"],
+  ["Kept after scan", "The result and the hash"],
+] as const;
+
+function Files(): ReactNode {
+  return (
+    <section id="files" className="w-rail w-rail--cols">
+      <div className="w-pad w-section grid gap-12 lg:grid-cols-2 lg:items-center">
+        <div>
+          <h2 className="w-h2">Scan files before anyone opens them.</h2>
+          <p className="w-body mt-6 max-w-md">
+            Drop a file in the app, or send every customer upload to our API. ClamAV, thousands of YARA rules and our own checks look inside it. We delete the file when the scan ends.
           </p>
-          <Link href="/scanner" className="sl-link mt-6 inline-flex items-center gap-2 font-semibold">
-            <ShieldCheck size={17} aria-hidden="true" />
-            How our scanner behaves
+          <Link href="/signup" className="w-link mt-8">
+            Scan a file
+            <ArrowRight aria-hidden="true" />
           </Link>
         </div>
-        <dl className="grid gap-px overflow-hidden rounded-lg bg-line contour sm:grid-cols-2">
-          {CHECKS.map((check) => (
-            <div key={check.name} className="flex gap-4 bg-bg-7 p-6">
-              <IconTile icon={check.icon} />
-              <div>
-                <dt className="font-bold text-fg-1">{check.name}</dt>
-                <dd className="mt-1.5 text-sm text-fg-3">{check.text}</dd>
-              </div>
+        <dl className="w-rows">
+          {FILE_FACTS.map(([key, value]) => (
+            <div key={key} className="flex justify-between gap-6 py-4">
+              <dt className="w-label">{key}</dt>
+              <dd className="w-mono text-right text-sm">{value}</dd>
             </div>
           ))}
         </dl>
@@ -190,148 +410,283 @@ function WhatWeCheck(): ReactNode {
   );
 }
 
-function FileScanBand(): ReactNode {
+/* ---------- Metrics figure ---------- */
+
+const CHART_W = 300;
+const CHART_H = 90;
+
+/** Chart points, written as a space-separated string of sample values. */
+function linePoints(series: string): string {
+  const values = series.split(" ").map(Number);
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const span = max - min || 1;
+  const step = CHART_W / (values.length - 1);
+  return values.map((value, index) => `${index * step},${CHART_H - ((value - min) / span) * CHART_H}`).join(" ");
+}
+
+const METRICS = [
+  { label: "Grade", tag: "A–F", value: "B+", note: "up from D in six weeks", series: "1 1 2 2 3 3 4 4 4 5", rows: [["Week 1", "D"], ["Week 6", "B+"]] },
+  { label: "Open findings", tag: "count", value: "9", note: "down from 47", series: "47 41 38 30 26 19 15 12 10 9", rows: [["Critical", "0"], ["High", "2"]] },
+  { label: "Time to fix", tag: "days", value: "3.2", note: "median for high and critical", series: "14 12 11 9 8 6 5 4 3.5 3.2", rows: [["Fastest", "4 h"], ["Slowest", "11 d"]] },
+] as const;
+
+function Metrics(): ReactNode {
   return (
-    <section className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-5 py-24 lg:grid-cols-[1fr_1.2fr] lg:py-32">
-      <div>
-        <IconTile icon={FileScan} tone="lamp" size="l" />
-        <h2 className="title-2 mt-6 text-fg-1">Scan files before anyone opens them</h2>
-        <p className="mt-4 text-fg-3">
-          Drop a file in the app, or send every customer upload to our API. ClamAV, thousands of YARA malware rules and our own checks look inside it, and you get a clear answer: clean, risky or malicious.
-        </p>
-        <p className="mt-4 text-fg-3">We throw the file away after the scan. Only the result is kept.</p>
+    <section className="w-rail w-rail--cols">
+      <div className="w-pad w-section">
+        <h2 className="w-h2 mx-auto max-w-2xl text-center">Watch the holes close, week by week.</h2>
+        <p className="w-body mx-auto mt-6 max-w-xl text-center">Every scan is kept, so you can see what got fixed and how fast. The same numbers go into your reports.</p>
+        <figure className="w-fig mt-12">
+          <figcaption className="w-fig__cap">[ fig. 4 — six weeks on one workspace, sample data ]</figcaption>
+          <div className="w-plate grid md:grid-cols-3">
+            {METRICS.map((metric) => (
+              <div key={metric.label} className="border-b border-[var(--w-rule)] p-6 last:border-b-0 md:border-b-0 md:border-r md:last:border-r-0">
+                <div className="flex items-center gap-2">
+                  <span className="w-label">{metric.label}</span>
+                  <span className="w-tag w-tag--muted">{metric.tag}</span>
+                </div>
+                <p className="w-mono mt-6 text-[48px] font-medium leading-none tracking-[-0.04em]">{metric.value}</p>
+                <p className="w-caption mt-2">{metric.note}</p>
+                <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} className="mt-6 h-[90px] w-full overflow-visible" preserveAspectRatio="none" aria-hidden="true">
+                  <polyline points={linePoints(metric.series)} fill="none" stroke="var(--w-blue)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+                </svg>
+                <dl className="w-rows mt-6">
+                  {metric.rows.map(([key, value]) => (
+                    <div key={key} className="flex justify-between py-2 text-sm">
+                      <dt className="text-[var(--w-ink-3)]">{key}</dt>
+                      <dd className="w-mono">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ))}
+          </div>
+        </figure>
       </div>
-      <div className="sl-window" aria-label="Example file scan with the API">
-        <div className="sl-window__bar">
-          <span className="sl-window__dots" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="sl-window__title text-sm font-semibold text-fg-3">POST /api/v1/files</span>
+    </section>
+  );
+}
+
+/* ---------- Layers ---------- */
+
+const LAYERS = [
+  { name: "Domain", chips: ["DNS", "Subdomains", "SPF", "DMARC"], tone: "bg-[var(--w-blue-4)]" },
+  { name: "Network", chips: ["All 65,535 ports", "Nmap", "OpenVAS"], tone: "bg-[var(--w-blue-3)]" },
+  { name: "Web app", chips: ["TLS", "Headers", "Nuclei", "ZAP", "API", "Login"], tone: "bg-[var(--w-blue-2)]" },
+  { name: "Files", chips: ["ClamAV", "YARA", "Macros", "PDF scripts"], tone: "bg-[var(--w-blue)] text-white w-layer--dark" },
+] as const;
+
+function Layers(): ReactNode {
+  return (
+    <section className="w-rail w-rail--cols">
+      <div className="w-pad w-section grid gap-12 lg:grid-cols-[5fr_7fr] lg:items-center">
+        <div>
+          <h2 className="w-h2">Scan at every layer.</h2>
+          <p className="w-body mt-6 max-w-md">From the DNS records at the top down to the files your customers upload. Turn on the layers you need for each target.</p>
         </div>
-        <div className="sl-window__body">
-          <span className="k-dim">$ curl -H &quot;Authorization: Bearer $KEY&quot; -F &quot;file=@invoice.pdf.exe&quot; \</span>
-          {"\n"}
-          <span className="k-dim">    https://scanlantern.com/api/v1/files</span>
-          {"\n\n"}
-          {"{ \"verdict\": "}
-          <span className="k-crit">&quot;malicious&quot;</span>
-          {",\n  \"findings\": [\n    { \"level\": "}
-          <span className="k-crit">&quot;malicious&quot;</span>
-          {", \"name\": \"Win.Trojan.Agent\" },\n    { \"level\": "}
-          <span className="k-high">&quot;risky&quot;</span>
-          {", \"name\": \"Hidden program extension\" }\n  ],\n  \"file\": { \"size\": 48128, \"sha256\": \"9f2c…\" } }"}
+        <ul className="space-y-2">
+          {LAYERS.map((layer) => (
+            <li key={layer.name} className={`flex flex-wrap items-center gap-3 px-5 py-5 ${layer.tone}`}>
+              <span className="w-label w-28 !text-current">{layer.name}</span>
+              {layer.chips.map((chip) => (
+                <span key={chip} className="w-chip">
+                  {chip}
+                </span>
+              ))}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Quick check ---------- */
+
+function TryIt(): ReactNode {
+  return (
+    <section id="check" className="w-rail w-rail--cols scroll-mt-6">
+      <div className="w-pad w-section grid gap-12 lg:grid-cols-[5fr_7fr] lg:items-start">
+        <div>
+          <h2 className="w-h2">Try it on your own domain.</h2>
+          <p className="w-body mt-6 max-w-md">A quick check looks at SSL, email spoofing and website settings in about ten seconds. No account needed.</p>
+        </div>
+        <div className="w-fig">
+          <p className="w-fig__cap">[ fig. 5 — quick check ]</p>
+          <div className="w-plate p-5 sm:p-6">
+            <QuickCheck />
+          </div>
         </div>
       </div>
     </section>
   );
 }
 
-function Yes({ on }: { readonly on: boolean }): ReactNode {
-  return on ? <Check size={17} aria-label="Yes" className="text-ok" /> : <Minus size={17} aria-label="No" className="text-fg-6" />;
+/* ---------- Pricing ---------- */
+
+const PLAN_NOTES: Readonly<Record<PlanId, string>> = {
+  free: "For trying it on your own site.",
+  starter: "For a small business or a startup getting ready for SOC 2.",
+  pro: "For teams with lots of apps and servers.",
+  msp: "For IT providers who look after many clients.",
+};
+
+const FEATURED_PLAN: PlanId = "starter";
+const NONE = "—";
+
+function yesNo(on: boolean): string {
+  return on ? "Yes" : NONE;
 }
 
-function PlanRow({ icon: Icon, label, children }: { readonly icon: LucideIcon; readonly label: string; readonly children: ReactNode }): ReactNode {
-  return (
-    <div className="flex items-center justify-between gap-4 border-t border-line pt-2.5">
-      <dt className="flex shrink-0 items-center gap-2 whitespace-nowrap text-fg-4">
-        <Icon size={15} aria-hidden="true" />
-        {label}
-      </dt>
-      <dd className="text-right text-fg-1">{children}</dd>
-    </div>
-  );
-}
-
-function PlanCard({ id }: { readonly id: PlanId }): ReactNode {
+function planRows(id: PlanId): readonly (readonly [string, string])[] {
   const plan = PLANS[id];
   const fastest = fastestSchedule(plan);
-  const featured = id === FEATURED_PLAN;
+  return [
+    ["Targets", id === "msp" ? `${plan.maxTargets}+` : String(plan.maxTargets)],
+    ["Fastest scans", fastest ? SCHEDULE_LABEL[fastest] : "Manual"],
+    ["Port scan", PORT_DEPTH_LABEL[plan.ports]],
+    ["Attack and API scans", yesNo(plan.attack)],
+    ["Internal agents", plan.agents ? String(plan.agents) : NONE],
+    ["File scans a month", plan.fileScans.toLocaleString("en-US")],
+    ["SOC 2 evidence", yesNo(plan.evidence)],
+    ["Your logo on reports", yesNo(plan.whiteLabel)],
+  ];
+}
+
+function PlanColumn({ id }: { readonly id: PlanId }): ReactNode {
+  const plan = PLANS[id];
+  const pick = id === FEATURED_PLAN;
   return (
-    <div className={featured ? "sl-card sl-card--featured" : "sl-card"}>
-      <div className="sl-card__head flex items-center justify-between">
-        <span className="font-bold text-fg-1">{plan.name}</span>
-        {featured ? (
-          <span className="flex items-center gap-1.5 text-sm font-semibold text-lamp-ink">
-            <Sparkles size={15} aria-hidden="true" />
-            Recommended
-          </span>
-        ) : null}
+    <div className={pick ? "w-plan w-plan--pick" : "w-plan"}>
+      <div className="flex items-center justify-between">
+        <h3 className="w-label">{plan.name}</h3>
+        {pick ? <span className="w-tag">Most picked</span> : null}
       </div>
-      <p className="title-2 text-fg-1">
+      <p className="w-mono mt-6 text-[40px] font-medium leading-none tracking-[-0.04em]">
         ${plan.priceMonthly}
-        <span className="small text-fg-4">{id === "msp" ? " and up a month" : " a month"}</span>
+        <span className="w-caption ml-1 tracking-normal">{id === "msp" ? "/mo and up" : "/mo"}</span>
       </p>
-      <p className="mt-4 text-sm text-fg-3">{PLAN_NOTES[id]}</p>
-      <dl className="mt-6 space-y-2.5 text-sm">
-        <PlanRow icon={Target} label="Targets">
-          {id === "msp" ? `${plan.maxTargets}+` : plan.maxTargets}
-        </PlanRow>
-        <PlanRow icon={CalendarClock} label="Fastest scans">
-          {fastest ? SCHEDULE_LABEL[fastest] : "Manual"}
-        </PlanRow>
-        <PlanRow icon={Network} label="Port scan">
-          {PORT_DEPTH_LABEL[plan.ports]}
-        </PlanRow>
-        <PlanRow icon={Server} label="OpenVAS">
-          <Yes on={plan.openvas} />
-        </PlanRow>
-        <PlanRow icon={Swords} label="Attack, API, login">
-          <Yes on={plan.attack} />
-        </PlanRow>
-        <PlanRow icon={Cpu} label="Internal agents">
-          {plan.agents ? plan.agents : <Yes on={false} />}
-        </PlanRow>
-        <PlanRow icon={Upload} label="Nessus import">
-          <Yes on={plan.nessus} />
-        </PlanRow>
-        <PlanRow icon={FileScan} label="File scans">
-          {plan.fileScans.toLocaleString("en-US")} a month
-        </PlanRow>
-        <PlanRow icon={Braces} label="API">
-          <Yes on={plan.api} />
-        </PlanRow>
+      <p className="w-body mt-4 min-h-[48px]">{PLAN_NOTES[id]}</p>
+      <dl className="w-rows mt-6 flex-1">
+        {planRows(id).map(([key, value]) => (
+          <div key={key} className="flex justify-between gap-3 py-2 text-[13.5px]">
+            <dt className="whitespace-nowrap text-[var(--w-ink-3)]">{key}</dt>
+            <dd className="w-mono text-right">{value}</dd>
+          </div>
+        ))}
       </dl>
+      <Link href="/signup" className={pick ? "w-btn mt-8" : "w-btn w-btn--line mt-8"}>
+        {id === "free" ? "Start free" : `Choose ${plan.name}`}
+      </Link>
     </div>
   );
 }
 
 function Pricing(): ReactNode {
   return (
-    <section id="pricing" className="mx-auto max-w-6xl px-5 py-24 lg:py-32">
-      <h2 className="title-2 text-fg-1">Pricing</h2>
-      <p className="mt-4 max-w-xl text-fg-3">Start free. Pay monthly. Cancel any time.</p>
-      <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+    <section id="pricing" className="w-rail">
+      <div className="w-pad pt-24">
+        <h2 className="w-h2">Pricing</h2>
+        <p className="w-body mt-4">Start free. Pay monthly. Cancel any time.</p>
+      </div>
+      <div className="w-plans mt-12 grid border-t border-[var(--w-rule)] sm:grid-cols-2 lg:grid-cols-4">
         {PLAN_IDS.map((id) => (
-          <PlanCard key={id} id={id} />
+          <PlanColumn key={id} id={id} />
         ))}
       </div>
-      <div className="mt-12 flex flex-wrap items-center gap-5">
-        <Link href="/signup" className={buttonClass("primary")}>
-          Start free
-          <ArrowRight aria-hidden="true" className="sl-arrow" />
-        </Link>
-        <p className="flex items-center gap-2 text-sm text-fg-4">
-          <CreditCard size={15} aria-hidden="true" />
-          No card needed for the free plan.
-        </p>
+      <p className="w-pad w-caption border-t border-[var(--w-rule)] py-5">No card needed for the free plan.</p>
+    </section>
+  );
+}
+
+/* ---------- Everywhere ---------- */
+
+interface Place {
+  readonly icon: LucideIcon;
+  readonly name: string;
+  readonly text: string;
+  readonly cta: string;
+  readonly href: string;
+  readonly code?: string;
+}
+
+const PLACES: readonly Place[] = [
+  { icon: LayoutDashboard, name: "Web app", text: "Add a domain, prove you own it, and get your first findings in minutes.", cta: "Sign up free", href: "/signup" },
+  { icon: Terminal, name: "API", text: "Start scans and pull findings from your own scripts and CI.", cta: "Read the API", href: "#api", code: "curl scanlantern.com/api/v1/scans" },
+  { icon: Cpu, name: "Internal agent", text: "Run one small program on Linux or Windows to scan private networks.", cta: "Get the agent", href: "/signup" },
+];
+
+function Everywhere(): ReactNode {
+  return (
+    <section className="w-rail w-rail--cols">
+      <div className="w-pad w-section">
+        <h2 className="w-h2 max-w-2xl">Use ScanLantern everywhere.</h2>
+        <div className="mt-12 grid gap-4 md:grid-cols-3">
+          {PLACES.map((place) => (
+            <div key={place.name} className="w-grey flex flex-col p-6">
+              <place.icon size={20} aria-hidden="true" />
+              <h3 className="w-h3 mt-10">{place.name}</h3>
+              <p className="w-body mt-2 flex-1">{place.text}</p>
+              {place.code ? (
+                <p className="w-mono mt-5 flex items-center justify-between gap-3 bg-white px-3 py-2.5 text-[12px]">
+                  <span className="truncate">{place.code}</span>
+                  <Copy size={13} aria-hidden="true" className="shrink-0 text-[var(--w-ink-3)]" />
+                </p>
+              ) : null}
+              <Link href={place.href} className="w-btn mt-5 self-start">
+                {place.cta}
+              </Link>
+            </div>
+          ))}
+        </div>
       </div>
     </section>
   );
 }
 
+/* ---------- FAQ ---------- */
+
+const FAQ = [
+  { q: "Is it safe to scan my live site?", a: "Yes. Normal scans only read. Attack scans that send test payloads stay off until you turn them on for a target." },
+  { q: "Can I scan sites I don't own?", a: "No. You prove you own a domain with a DNS record or a small file before we scan it. That stops anyone from using us against someone else." },
+  { q: "What do I get when a scan finds something?", a: "A finding with what we saw, why it matters and plain steps to fix it. When the next scan stops seeing it, we mark it fixed." },
+  { q: "Does it help with SOC 2?", a: "Yes. Paid plans can build an evidence pack with your scans, findings and fix dates to hand to your auditor." },
+  { q: "Do you keep the files I scan?", a: "No. The file is deleted as soon as the scan ends. We keep the result and the file's hash." },
+  { q: "Where do scans come from?", a: "From the IP addresses listed on our scanner page, so you can allowlist them in your firewall." },
+] as const;
+
+function Faq(): ReactNode {
+  return (
+    <section className="w-rail w-rail--cols">
+      <div className="w-pad w-section grid gap-10 lg:grid-cols-[4fr_8fr]">
+        <h2 className="w-h2">Questions</h2>
+        <div className="w-faq w-rows">
+          {FAQ.map((item) => (
+            <details key={item.q}>
+              <summary>{item.q}</summary>
+              <div className="w-body">{item.a}</div>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const SECTIONS = [Hero, EngineStrip, Forgotten, Checks, ApiViewer, Features, Files, Metrics, Layers, TryIt, Pricing, Everywhere, Faq] as const;
+
 export default function Home(): ReactNode {
   return (
-    <>
-      <Hero />
+    <SiteShell>
       <main>
-        <HowItWorks />
-        <WhatWeCheck />
-        <FileScanBand />
-        <Pricing />
+        {SECTIONS.map((Section, index) => (
+          <div key={Section.name}>
+            {index > 0 ? <div className="w-sep" /> : null}
+            <Section />
+          </div>
+        ))}
       </main>
-      <SiteFooter />
-    </>
+    </SiteShell>
   );
 }

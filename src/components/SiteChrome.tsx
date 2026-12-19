@@ -1,95 +1,149 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { EyeOff, FileText, Flag, LogIn, ScrollText, ShieldCheck, UserPlus } from "lucide-react";
-import { ThemeToggle } from "./Theme";
+import { ArrowRight } from "lucide-react";
 import type { LucideIcon } from "./icons";
-import { IconTile, Logo } from "./ui";
+import { Logo } from "./ui";
+
+const NAV = [
+  { href: "/#checks", label: "Product" },
+  { href: "/#files", label: "File scanning" },
+  { href: "/#pricing", label: "Pricing" },
+  { href: "/scanner", label: "Our scanner" },
+] as const;
+
+const FOOTER_GROUPS = [
+  {
+    title: "Product",
+    links: [
+      { href: "/#checks", label: "What we check" },
+      { href: "/#files", label: "File scanning" },
+      { href: "/#api", label: "API" },
+      { href: "/#pricing", label: "Pricing" },
+    ],
+  },
+  {
+    title: "Company",
+    links: [
+      { href: "/scanner", label: "Our scanner" },
+      { href: "mailto:hello@scanlantern.com", label: "Contact" },
+      { href: "mailto:abuse@scanlantern.com", label: "Report abuse" },
+    ],
+  },
+  {
+    title: "Legal",
+    links: [
+      { href: "/legal/terms", label: "Terms" },
+      { href: "/legal/acceptable-use", label: "Acceptable use" },
+      { href: "/legal/privacy", label: "Privacy" },
+    ],
+  },
+] as const;
+
+function Banner(): ReactNode {
+  return (
+    <div className="w-banner">
+      <p className="mx-auto flex h-10 max-w-[1132px] items-center justify-center gap-2 px-6 text-center">
+        <span className="hidden sm:inline">File scanning now takes files up to 2 GB.</span>
+        <span className="sm:hidden">Files up to 2 GB.</span>
+        <Link href="/#api">See the API</Link>
+      </p>
+    </div>
+  );
+}
 
 export function SiteHeader(): ReactNode {
   return (
-    <header className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-5">
-      <Link href="/" aria-label="ScanLantern home" className="mr-auto">
-        <Logo />
-      </Link>
-      <nav className="flex items-center gap-4 sm:gap-5">
-        <Link href="/#pricing" className="sl-nav__link hidden sm:inline">
-          Pricing
+    <>
+      <Banner />
+      <header className="w-rail w-pad flex h-[76px] items-center gap-4">
+        <Link href="/" aria-label="ScanLantern home" className="mr-auto">
+          <Logo />
         </Link>
-        <Link href="/scanner" className="sl-nav__link hidden sm:inline">
-          Our scanner
-        </Link>
-        <span className="hidden md:block">
-          <ThemeToggle compact />
-        </span>
-        <Link href="/login" className="sl-nav__link inline-flex items-center gap-1.5">
-          <LogIn size={16} aria-hidden="true" />
+        <nav aria-label="Main" className="w-nav-pill hidden lg:flex">
+          {NAV.map((item) => (
+            <Link key={item.href} href={item.href}>
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+        <Link href="/login" className="w-nav-text ml-2 hidden sm:inline">
           Log in
         </Link>
-        <Link href="/signup" className="sl-btn sl-btn--primary sl-btn--compact">
-          <UserPlus aria-hidden="true" />
-          Sign up free
-        </Link>
-      </nav>
-    </header>
+        <div className="w-nav-pill">
+          <Link href="/#check" className="w-nav-cta hidden sm:inline-flex">
+            Scan my site
+          </Link>
+          <Link href="/signup">Sign up free</Link>
+        </div>
+      </header>
+      <div className="w-sep" />
+    </>
   );
 }
 
 export function SiteFooter(): ReactNode {
   return (
-    <footer className="bg-deep shadow-[0_-1px_0_var(--line)]">
-      <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-12 sm:flex-row sm:justify-between">
+    <footer>
+      <div className="w-sep" />
+      <div className="w-rail w-pad grid gap-12 py-16 md:grid-cols-[2fr_1fr_1fr_1fr]">
         <div>
           <Logo />
-          <p className="mt-3 max-w-xs text-sm text-fg-4">Find the security holes on your websites and servers before someone else does.</p>
-          <div className="mt-5">
-            <ThemeToggle />
-          </div>
+          <p className="w-small mt-4 max-w-xs">Find the security holes on your websites and servers before someone else does.</p>
         </div>
-        <nav className="flex flex-wrap gap-x-6 gap-y-3 sm:max-w-md sm:justify-end">
-          <Link href="/scanner" className="sl-nav__link inline-flex items-center gap-1.5">
-            <ShieldCheck size={15} aria-hidden="true" />
-            Our scanner
-          </Link>
-          <Link href="/legal/terms" className="sl-nav__link inline-flex items-center gap-1.5">
-            <FileText size={15} aria-hidden="true" />
-            Terms
-          </Link>
-          <Link href="/legal/acceptable-use" className="sl-nav__link inline-flex items-center gap-1.5">
-            <ScrollText size={15} aria-hidden="true" />
-            Acceptable use
-          </Link>
-          <Link href="/legal/privacy" className="sl-nav__link inline-flex items-center gap-1.5">
-            <EyeOff size={15} aria-hidden="true" />
-            Privacy
-          </Link>
-          <a href="mailto:abuse@scanlantern.com" className="sl-nav__link inline-flex items-center gap-1.5">
-            <Flag size={15} aria-hidden="true" />
-            Report abuse
-          </a>
-        </nav>
+        {FOOTER_GROUPS.map((group) => (
+          <nav key={group.title} aria-label={group.title}>
+            <p className="w-label">{group.title}</p>
+            <ul className="mt-4 space-y-2.5">
+              {group.links.map((link) => (
+                <li key={link.href}>
+                  <a href={link.href} className="w-body hover:text-[#3a2fd0]">
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
+      </div>
+      <div className="w-sep" />
+      <div className="w-rail w-pad flex h-14 items-center justify-between">
+        <p className="w-caption">© ScanLantern</p>
+        <p className="w-caption">scanlantern.com</p>
       </div>
     </footer>
   );
 }
 
-export function PlainPage({ title, icon, children }: { readonly title: string; readonly icon?: LucideIcon; readonly children: ReactNode }): ReactNode {
+/** The marketing frame: paper, rails, header and footer. */
+export function SiteShell({ children }: { readonly children: ReactNode }): ReactNode {
   return (
-    <>
-      <div className="relative shadow-[0_1px_0_var(--line)]">
-        <div className="relative">
-          <SiteHeader />
-        </div>
-      </div>
-      <main className="mx-auto max-w-3xl px-5 pb-24 pt-12">
-        {icon ? (
-          <div className="mb-6">
-            <IconTile icon={icon} tone="lamp" size="l" />
-          </div>
-        ) : null}
-        <h1 className="title-1 text-fg-1">{title}</h1>
-        <div className="prose-fix mt-10 space-y-4 text-[17px] leading-relaxed text-fg-3 [&_h2]:text-fg-1 [&_strong]:text-fg-1">{children}</div>
-      </main>
+    <div className="w-site">
+      <SiteHeader />
+      {children}
       <SiteFooter />
-    </>
+    </div>
+  );
+}
+
+export function PlainPage({ title, icon: Icon, children }: { readonly title: string; readonly icon?: LucideIcon; readonly children: ReactNode }): ReactNode {
+  return (
+    <SiteShell>
+      <main className="w-rail w-rail--cols">
+        <div className="w-pad mx-auto max-w-3xl pb-24 pt-20">
+          {Icon ? (
+            <p className="w-label mb-6 flex items-center gap-2">
+              <Icon size={15} aria-hidden="true" />
+              {title}
+            </p>
+          ) : null}
+          <h1 className="w-display">{title}</h1>
+          <div className="w-plain mt-12 space-y-4">{children}</div>
+          <Link href="/signup" className="w-link mt-14">
+            Sign up free
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        </div>
+      </main>
+    </SiteShell>
   );
 }

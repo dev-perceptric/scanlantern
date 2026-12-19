@@ -1,0 +1,260 @@
+/*
+ * ScanLantern marketing site. Light lavender paper, mono display type, column rails,
+ * figure frames, black pill controls, an electric blue accent and a lime call to action.
+ * Everything sits under .w-site so the app keeps its own look.
+ */
+@font-face { font-family: "Azeret Mono"; src: url("./fonts/AzeretMono-Variable.woff2") format("woff2"); font-weight: 300 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Figtree"; src: url("./fonts/Figtree-Variable.woff2") format("woff2"); font-weight: 300 800; font-style: normal; font-display: swap; }
+
+.w-site {
+  --w-paper: #f9f8fd;
+  --w-ink: #1a1522;
+  --w-ink-2: rgba(26, 21, 34, 0.72);
+  --w-ink-3: rgba(26, 21, 34, 0.5);
+  --w-rule: #e6e3ee;
+  --w-rule-soft: rgba(26, 21, 34, 0.045);
+  --w-frame: #f2f1f7;
+  --w-blue: #2b1cff;
+  --w-blue-2: #c9c4ff;
+  --w-blue-3: #e3e0ff;
+  --w-blue-4: #f0eeff;
+  --w-lime: #eaff6b;
+  --w-mono: "Azeret Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --w-sans: "Figtree", system-ui, sans-serif;
+  --w-col: calc(100% / 6);
+  --w-rail: 1132px;
+
+  /* The shared app tokens, mapped to this palette so shared parts (quick check, badges) fit in. */
+  color-scheme: light;
+  --ground: var(--w-paper);
+  --ground-deep: var(--w-frame);
+  --bg-5: #e9e7f1;
+  --bg-6: #f2f1f7;
+  --bg-7: #ffffff;
+  --fg-1: var(--w-ink);
+  --fg-2: #2c2636;
+  --fg-3: var(--w-ink-2);
+  --fg-4: var(--w-ink-3);
+  --fg-5: #9a95a6;
+  --fg-6: #bdb8c8;
+  --fg-7: #d6d2de;
+  --line: var(--w-rule);
+  --line-strong: #d4d0de;
+  --lamp: var(--w-blue);
+  --lamp-ink: var(--w-blue);
+  --lamp-soft: var(--w-blue-4);
+  --on-signal: #ffffff;
+  --contour: 0 0 0 1px var(--w-rule);
+  --contour-strong: 0 0 0 1px var(--line-strong);
+  --lift: none;
+  --focus-ring: 0 0 0 2px var(--w-paper), 0 0 0 4px var(--w-blue);
+  --critical: #c01d2b;
+  --high: #b2420c;
+  --medium: #8f5a00;
+  --low: var(--w-blue);
+  --ok: #1b7a3b;
+  --radius-xs: 0px;
+  --radius-s: 0px;
+  --radius-m: 0px;
+  --radius-l: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+
+  min-height: 100vh;
+  background: var(--w-paper);
+  color: var(--w-ink);
+  font-family: var(--w-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  font-variation-settings: normal;
+}
+.w-site ::selection { background: var(--w-lime); color: var(--w-ink); }
+
+/* ---------- Rails: the column frame every section sits in ---------- */
+.w-rail {
+  position: relative;
+  width: min(var(--w-rail), 100% - 32px);
+  margin: 0 auto;
+  border-inline: 1px solid var(--w-rule);
+}
+/* Faint column lines inside the rail. */
+.w-rail--cols {
+  background-image: repeating-linear-gradient(90deg, transparent 0 calc(var(--w-col) - 1px), var(--w-rule-soft) calc(var(--w-col) - 1px) var(--w-col));
+}
+.w-pad { padding-inline: 24px; }
+
+/* A full-width rule between sections, with tick marks where the columns fall. */
+.w-sep {
+  position: relative;
+  height: 1px;
+  background: var(--w-rule);
+}
+.w-sep::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: min(var(--w-rail), 100% - 32px);
+  height: 9px;
+  transform: translateX(-50%);
+  background-image: repeating-linear-gradient(90deg, var(--w-ink-3) 0 1px, transparent 1px var(--w-col));
+  background-size: calc(100% + 1px) 100%;
+  opacity: 0.45;
+}
+
+.w-section { padding-block: 72px; }
+@media (min-width: 1024px) { .w-section { padding-block: 96px; } }
+.w-section--tight { padding-block: 56px; }
+
+/* ---------- Type ---------- */
+.w-display, .w-h2, .w-h3, .w-mono { font-family: var(--w-mono); font-variation-settings: normal; }
+.w-display { font-size: clamp(38px, 5.2vw, 56px); line-height: 1.16; font-weight: 400; letter-spacing: -0.02em; color: var(--w-ink); }
+.w-h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.02; font-weight: 500; letter-spacing: -0.04em; color: var(--w-ink); }
+.w-h3 { font-size: 17px; line-height: 1.35; font-weight: 450; letter-spacing: 0.01em; color: var(--w-ink); }
+.w-lead { font-size: clamp(17px, 1.5vw, 19px); line-height: 1.6; color: var(--w-ink-2); max-width: 620px; }
+.w-body { font-size: 15px; line-height: 1.55; color: var(--w-ink-2); }
+.w-small { font-size: 13px; line-height: 1.5; color: var(--w-ink-3); }
+.w-label { font-family: var(--w-mono); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: #444; }
+.w-caption { font-family: var(--w-mono); font-size: 12px; letter-spacing: 0.02em; color: var(--w-ink-3); }
+
+/* ---------- Links and buttons ---------- */
+.w-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #3a2fd0;
+  text-decoration: none;
+}
+.w-link svg { width: 14px; height: 14px; transition: transform 160ms ease-out; }
+.w-link:hover svg { transform: translateX(3px); }
+
+.w-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--w-ink);
+  background: #000;
+  color: #fff;
+  font-family: var(--w-sans);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease-out, color 140ms ease-out;
+}
+.w-btn:hover { background: #2a2433; }
+.w-btn--line { background: transparent; color: var(--w-ink); border-color: #c9c5d2; }
+.w-btn--line:hover { background: #fff; }
+.w-btn--lime { background: var(--w-lime); color: #000; border-color: var(--w-lime); }
+.w-btn--lime:hover { background: #f2ffa0; }
+.w-btn--lg { height: 36px; padding: 0 18px; }
+.w-btn svg { width: 14px; height: 14px; }
+
+/* ---------- Top bar and header ---------- */
+.w-banner { background: #000; color: #f3f0f8; font-size: 13.5px; }
+.w-banner a { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.w-nav-pill { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px; border-radius: 999px; background: #000; }
+.w-nav-pill a {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.w-nav-pill a:hover { background: #26202e; }
+.w-nav-pill .w-nav-cta { background: var(--w-lime); color: #000; }
+.w-nav-pill .w-nav-cta:hover { background: #f2ffa0; }
+.w-nav-text { font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--w-ink); text-decoration: none; }
+.w-nav-text:hover { color: #3a2fd0; }
+
+/* ---------- Figure frame: grey outer frame, caption, white plate ---------- */
+.w-fig { position: relative; background: var(--w-frame); border: 1px solid var(--w-rule); padding: 0 16px 16px; }
+.w-fig__cap { height: 38px; display: flex; align-items: center; justify-content: center; font-family: var(--w-mono); font-size: 12px; letter-spacing: 0.03em; color: var(--w-ink-3); }
+.w-fig__dot { position: absolute; top: 9px; right: 16px; width: 20px; height: 20px; border: 1px solid var(--w-rule); background: #fff; display: grid; place-items: center; }
+.w-fig__dot::after { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--w-ink-3); }
+.w-plate { background: #fff; border: 1px solid var(--w-rule); }
+.w-dots { background-color: #fff; background-image: radial-gradient(circle, #d9d5e3 1px, transparent 1.2px); background-size: 16px 16px; }
+.w-grey { background: #dedde3; }
+
+/* ---------- Chips, rows, code ---------- */
+.w-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid #cfcadc;
+  font-family: var(--w-mono);
+  font-size: 11.5px;
+  color: var(--w-ink-2);
+  background: rgba(255, 255, 255, 0.6);
+}
+.w-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: 1px solid var(--w-ink); font-family: var(--w-mono); font-size: 11px; letter-spacing: 0.04em; color: var(--w-ink); background: #fff; }
+.w-tag--muted { border-color: #d7d3df; color: var(--w-ink-3); }
+.w-code { font-family: var(--w-mono); font-size: 13.5px; line-height: 23px; color: var(--w-ink); white-space: pre; }
+.w-code .k { color: var(--w-blue); }
+.w-code .n { color: #b5b0c0; user-select: none; }
+.w-code .s { color: #8a1c9a; }
+.w-code .bad { color: #c01d2b; }
+
+.w-rows > * { border-bottom: 1px solid var(--w-rule); }
+.w-rows > *:first-child { border-top: 1px solid var(--w-rule); }
+
+/* FAQ rows */
+.w-faq summary { display: flex; align-items: center; gap: 10px; padding: 18px 0; cursor: pointer; list-style: none; font-size: 17px; color: var(--w-ink); }
+.w-faq summary::-webkit-details-marker { display: none; }
+.w-faq summary::before { content: ">"; font-family: var(--w-mono); color: var(--w-blue); }
+.w-faq summary::after { content: "[+]"; margin-left: auto; font-family: var(--w-mono); font-size: 12px; color: var(--w-ink-3); }
+.w-faq details[open] summary::after { content: "[-]"; }
+.w-faq details > div { padding: 0 0 20px 22px; max-width: 760px; }
+
+/* Severity dots in the hero matrix */
+.w-cell { width: 10px; height: 10px; background: #d9d6e0; }
+.w-cell--find { background: var(--w-blue); }
+.w-cell--scan { background: var(--w-blue-2); }
+.w-cell--fixed { background: transparent; box-shadow: inset 0 0 0 1px var(--w-blue); }
+
+/* Pricing table */
+.w-plan { display: flex; flex-direction: column; border-right: 1px solid var(--w-rule); padding: 28px 24px; }
+.w-plan:last-child { border-right: 0; }
+.w-plan--pick { background: #fff; box-shadow: inset 0 3px 0 var(--w-blue); }
+
+.w-site :focus-visible { outline: 2px solid var(--w-blue); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .w-link svg, .w-btn { transition: none; }
+}
+
+/* Plan columns: borders that follow the grid at each width. */
+.w-plans .w-plan { border-bottom: 1px solid var(--w-rule); }
+@media (min-width: 640px) and (max-width: 1023px) { .w-plans .w-plan:nth-child(2n) { border-right: 0; } }
+@media (min-width: 1024px) { .w-plans .w-plan { border-bottom: 0; } }
+@media (max-width: 639px) { .w-plans .w-plan { border-right: 0; } }
+
+/* Chips on the dark layer bar. */
+.w-layer--dark .w-chip { border-color: rgba(255, 255, 255, 0.45); color: #fff; background: rgba(255, 255, 255, 0.08); }
+
+/* Body text on plain pages (scanner, legal). */
+.w-plain { font-size: 16.5px; line-height: 1.65; color: var(--w-ink-2); }
+.w-plain h2 { font-family: var(--w-mono); font-size: 22px; font-weight: 500; letter-spacing: -0.03em; color: var(--w-ink); }
+.w-plain strong { color: var(--w-ink); }
+.w-plain a { color: #3a2fd0; }
+.w-plain .sl-card { background: #fff; box-shadow: none; border: 1px solid var(--w-rule); }
