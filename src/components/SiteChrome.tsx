@@ -8,7 +8,7 @@ const NAV = [
   { href: "/#checks", label: "Product" },
   { href: "/#files", label: "File scanning" },
   { href: "/#pricing", label: "Pricing" },
-  { href: "/scanner", label: "Our scanner" },
+  { href: "/tools", label: "Free tools" },
 ] as const;
 
 const FOOTER_GROUPS = [
@@ -19,6 +19,14 @@ const FOOTER_GROUPS = [
       { href: "/#files", label: "File scanning" },
       { href: "/#api", label: "API" },
       { href: "/#pricing", label: "Pricing" },
+    ],
+  },
+  {
+    title: "Free tools",
+    links: [
+      { href: "/tools/ssl-checker", label: "SSL checker" },
+      { href: "/tools/email-security", label: "SPF, DKIM and DMARC" },
+      { href: "/tools/security-headers", label: "Security headers" },
     ],
   },
   {
@@ -85,7 +93,7 @@ export function SiteFooter(): ReactNode {
   return (
     <footer>
       <div className="w-sep" />
-      <div className="w-rail w-pad grid gap-12 py-16 md:grid-cols-[2fr_1fr_1fr_1fr]">
+      <div className="w-rail w-pad grid gap-12 py-16 md:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
         <div>
           <Logo />
           <p className="w-small mt-4 max-w-xs">Find the security holes on your websites and servers before someone else does.</p>
