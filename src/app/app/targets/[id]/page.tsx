@@ -2,7 +2,9 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { CalendarClock, CircleCheck, Clock, FileText, FileUp, Globe, KeyRound, ListChecks, Network, Play, Radar, Save, Server, Settings2, ShieldCheck, Tag, Trash2 } from "lucide-react";
+import { Activity, Award, CalendarClock, CalendarPlus, Clock, Cpu, FileText, FileUp, Globe, KeyRound, ListChecks, Network, Play, Radar, Save, Server, Settings2, ShieldAlert, ShieldCheck, Tag, Trash2, Zap } from "lucide-react";
+import { Cell, Prop, Props, Section, Sheet, TitleCell, type Column } from "@/components/app/Kit";
+import { TRIGGER_ICON } from "@/components/icons";
 import { Flash, PageTitle, param, type IdParams, type SearchParams } from "@/components/app/PageTitle";
 import { ApiSetupForm } from "@/components/app/ApiSetupForm";
 import { LoginSetupForm } from "@/components/app/LoginSetupForm";
@@ -12,11 +14,12 @@ import { ScanChecklist } from "@/components/app/ScanPicker";
 import { ScheduleFields, ScheduleSummary } from "@/components/app/ScheduleFields";
 import { SubdomainList } from "@/components/app/SubdomainList";
 import { TagChips, TagsForm } from "@/components/app/RiskBits";
-import { ButtonLink, GradeBadge, IconTile, SectionTitle, SeverityBadge, buttonClass, panelClass, rowLinkClass, rowsClass, timeAgo } from "@/components/ui";
+import { ButtonLink, GradeBadge, SeverityBadge, buttonClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { GRADE_TEXT } from "@/lib/grade";
 import { rootDomain } from "@/lib/net";
 import { planFor } from "@/lib/plans";
+import { describeChecks } from "@/lib/scans";
 import { getLoginSummary, getTarget, getTargetApi, listFindings, listScans, listSubdomains, looksLikeId, type TargetRow } from "@/lib/queries";
 import { VERIFY_FILE_PATH, dnsRecordName, proofValue } from "@/lib/verify";
 import { deleteTarget, scanNow, setSchedule, verifyTarget } from "../../actions";
@@ -36,48 +39,66 @@ const OK_TEXT: Readonly<Record<string, string>> = {
   network: "Network added. Its first scan starts when the agent next checks in, within 30 seconds if it's running.",
 };
 
+const TRIGGER_LABEL: Readonly<Record<string, string>> = {
+  manual: "Started by hand", schedule: "Scheduled", verify: "First scan", rescan: "Rescan", import: "Imported",
+};
+
+const FINDING_COLUMNS: readonly Column[] = [
+  { label: "Severity", icon: ShieldAlert, width: "120px" },
+  { label: "Finding", icon: ListChecks },
+  { label: "Last seen", icon: Clock, width: "120px" },
+];
+
+const SCAN_COLUMNS: readonly Column[] = [
+  { label: "Started", icon: Clock, width: "130px" },
+  { label: "Scans", icon: Radar },
+  { label: "How it started", icon: Zap, width: "160px" },
+  { label: "Status", icon: Activity, width: "120px" },
+];
+
 function Code({ children }: { readonly children: ReactNode }): ReactNode {
   return <code className="sl-code block select-all break-all rounded-md bg-bg-6 px-4 py-3">{children}</code>;
 }
 
 function VerifyBox({ target }: { readonly target: TargetRow }): ReactNode {
   return (
-    <section className="sl-card sl-card--featured">
-      <div className="flex items-center gap-3">
-        <IconTile icon={KeyRound} tone="lamp" />
-        <h2 className="title-3 text-fg-1">Prove you own {target.host}</h2>
-      </div>
-      <p className="mt-2 text-fg-3">Do one of these. We'll only scan it after this check passes.</p>
-      <div className="mt-8 grid gap-10 lg:grid-cols-2">
+    <Section icon={KeyRound} title={`Prove you own ${target.host}`}>
+      <p className="mb-4 text-[13px] text-fg-3">Do one of these. We'll only scan it after this check passes.</p>
+      <div className="grid gap-8 lg:grid-cols-2">
         <div>
-          <h3 className="flex items-center gap-2 font-bold text-fg-1"><Server size={17} className="text-lamp-ink" aria-hidden="true" />Option 1: add a DNS record</h3>
-          <p className="mt-3 text-sm text-fg-3">Add a TXT record in your DNS settings (Namecheap, Cloudflare, GoDaddy, and so on).</p>
-          <p className="sl-label mb-2 mt-5">Name or host</p>
+          <h3 className="flex items-center gap-2 font-semibold text-fg-1"><Server size={16} className="text-lamp-ink" aria-hidden="true" />Option 1: add a DNS record</h3>
+          <p className="mt-2 text-sm text-fg-3">Add a TXT record in your DNS settings (Namecheap, Cloudflare, GoDaddy, and so on).</p>
+          <p className="sl-label mb-2 mt-4">Name or host</p>
           <Code>{dnsRecordName(target.host)}</Code>
-          <p className="sl-label mb-2 mt-5">Value</p>
+          <p className="sl-label mb-2 mt-4">Value</p>
           <Code>{proofValue(target.verifyToken)}</Code>
           <p className="mt-3 text-xs text-fg-4">Some DNS sites add your domain on their own. If so, type only the part before your domain in the name box.</p>
         </div>
         <div>
-          <h3 className="flex items-center gap-2 font-bold text-fg-1"><FileUp size={17} className="text-lamp-ink" aria-hidden="true" />Option 2: upload a file</h3>
-          <p className="mb-2 mt-3 text-sm text-fg-3">Put a text file on the website at this address:</p>
+          <h3 className="flex items-center gap-2 font-semibold text-fg-1"><FileUp size={16} className="text-lamp-ink" aria-hidden="true" />Option 2: upload a file</h3>
+          <p className="mb-2 mt-2 text-sm text-fg-3">Put a text file on the website at this address:</p>
           <Code>{`https://${target.host}${VERIFY_FILE_PATH}`}</Code>
-          <p className="sl-label mb-2 mt-5">File contents</p>
+          <p className="sl-label mb-2 mt-4">File contents</p>
           <Code>{proofValue(target.verifyToken)}</Code>
         </div>
       </div>
-      <form action={verifyTarget} className="mt-8">
+      <form action={verifyTarget} className="mt-6">
         <input type="hidden" name="targetId" value={target.id} />
         <button type="submit" className={buttonClass("primary")}>
           <ShieldCheck aria-hidden="true" />
           Check now
         </button>
       </form>
-      <p className="mt-6 text-sm text-fg-3">
+      <p className="mt-4 text-sm text-fg-3">
         Behind a firewall or WAF? Allow <a className="sl-link font-semibold" href="/scanner" target="_blank" rel="noopener">our scanner IP addresses</a> so scans aren&apos;t blocked.
       </p>
-    </section>
+    </Section>
   );
+}
+
+function ownershipText(target: TargetRow): string {
+  const method = target.verifyMethod === "parent" ? "main domain" : target.verifyMethod;
+  return `Verified by ${method} ${timeAgo(target.verifiedAt)}`;
 }
 
 export default async function TargetPage({ params, searchParams }: { readonly params: IdParams; readonly searchParams: SearchParams }): Promise<ReactNode> {
@@ -119,7 +140,7 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
         icon={network ? Network : Globe}
         action={
           editable ? (
-            <div className="flex flex-wrap items-center gap-3">
+            <>
               {network ? null : (
                 <ButtonLink href={`/app/scans/new?target=${target.id}`} kind="shade" icon={ListChecks}>
                   Pick scans
@@ -132,135 +153,139 @@ export default async function TargetPage({ params, searchParams }: { readonly pa
                   Scan now
                 </button>
               </form>
-            </div>
+            </>
           ) : null
         }
       >
-        {network ? (
-          <>
-            Private network, scanned by the agent{" "}
-            <Link href="/app/agents" className="sl-link">
-              {target.agentName}
-            </Link>
-            .
-          </>
-        ) : (
-          `Verified by ${target.verifyMethod === "parent" ? "main domain" : target.verifyMethod} ${timeAgo(target.verifiedAt)}.`
-        )}{" "}
-        Last scan {timeAgo(target.lastScanAt)}.
+        {network ? "Private network, scanned by an internal agent." : `Verified ${timeAgo(target.verifiedAt)}.`} Last scan {timeAgo(target.lastScanAt)}.
       </PageTitle>
       {flash}
-      <section className={`flex items-center gap-6 overflow-hidden p-5 ${panelClass}`}>
-        <GradeBadge grade={target.grade} size="lg" />
-        <div>
-          <p className="text-sm font-semibold text-fg-4">Security grade</p>
-          <p className="title-3 mt-1 text-fg-1">{GRADE_TEXT[target.grade]}</p>
-        </div>
-      </section>
-      <section className="mt-6">
-        <SeverityCounts severities={target.openSeverities} />
-      </section>
+      <SeverityCounts severities={target.openSeverities} />
 
-      <div className="mt-10 grid gap-10 lg:grid-cols-[2fr_1fr]">
-        <section>
-          <div className="flex items-baseline justify-between">
-            <SectionTitle icon={ListChecks}>Open findings</SectionTitle>
-            <Link href={`/app/report?target=${target.id}`} className="sl-link mb-3 inline-flex items-center gap-1.5 text-sm">
-              <FileText size={15} aria-hidden="true" />
-              Printable report
-            </Link>
-          </div>
-          {findings.length ? (
-            <ul className={rowsClass}>
+      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0">
+          <Section
+            icon={ListChecks}
+            title="Open findings"
+            meta={
+              <Link href={`/app/report?target=${target.id}`} className="sl-link inline-flex items-center gap-1.5">
+                <FileText size={14} aria-hidden="true" />
+                Printable report
+              </Link>
+            }
+          >
+            <Sheet columns={FINDING_COLUMNS} label="Open findings" minWidth="520px" empty={findings.length ? undefined : "No open findings. Nice work."}>
               {findings.map((finding) => (
-                <li key={finding.id}>
-                  <Link href={`/app/findings/${finding.id}`} className={`flex items-start gap-4 px-4 py-3.5 ${rowLinkClass}`}>
+                <tr key={finding.id}>
+                  <Cell>
                     <SeverityBadge severity={finding.severity} />
-                    <span className="flex-1 font-semibold text-fg-1">{finding.title}</span>
-                  </Link>
-                </li>
+                  </Cell>
+                  <TitleCell href={`/app/findings/${finding.id}`}>{finding.title}</TitleCell>
+                  <Cell muted>{timeAgo(finding.lastSeenAt)}</Cell>
+                </tr>
               ))}
-            </ul>
-          ) : (
-            <p className={`flex items-center gap-3 px-4 py-6 text-fg-3 ${panelClass}`}><CircleCheck size={18} className="text-ok" aria-hidden="true" />No open findings. Nice work.</p>
-          )}
-          <section className="mt-10">
-            <SectionTitle icon={Radar}>Scan history</SectionTitle>
-            {scans.length ? (
-              <ul className={`text-sm ${rowsClass}`}>
-                {scans.map((scan) => (
-                  <li key={scan.id}>
-                    <Link href={`/app/scans/${scan.id}`} className={`flex items-center justify-between px-4 py-3 ${rowLinkClass}`}>
-                      <span className="flex items-center gap-2.5 text-fg-2"><Clock size={15} className="text-fg-4" aria-hidden="true" />{timeAgo(scan.createdAt)}</span>
+            </Sheet>
+          </Section>
+          <Section icon={Radar} title="Scan history" meta={scans.length ? `${scans.length} scan${scans.length === 1 ? "" : "s"}` : undefined}>
+            <Sheet columns={SCAN_COLUMNS} label="Scan history" minWidth="560px" empty={scans.length ? undefined : "No scans yet. Press Scan now to run the first one."}>
+              {scans.map((scan) => {
+                const Trigger = TRIGGER_ICON[scan.trigger] ?? Radar;
+                return (
+                  <tr key={scan.id}>
+                    <TitleCell href={`/app/scans/${scan.id}`} icon={Clock}>{timeAgo(scan.createdAt)}</TitleCell>
+                    <Cell>{describeChecks(scan.checks)}</Cell>
+                    <Cell>
+                      <span className="inline-flex items-center gap-2">
+                        <Trigger size={14} className="text-fg-4" aria-hidden="true" />
+                        {TRIGGER_LABEL[scan.trigger] ?? "Scan"}
+                      </span>
+                    </Cell>
+                    <Cell>
                       <ScanStatus status={scan.status} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={`px-4 py-6 text-fg-3 ${panelClass}`}>No scans yet. Press Scan now to run the first one.</p>
-            )}
-          </section>
-        </section>
-        <aside className="space-y-8">
-          <section id="tags">
-            <SectionTitle icon={Tag}>Tags</SectionTitle>
-            {editable ? (
-              <TagsForm action={saveTargetTags} name="targetId" value={target.id} tags={target.tags} hint="Every finding on this target gets these tags, for filters, exports and rules." />
-            ) : (
-              <TagChips tags={target.tags} />
-            )}
-          </section>
-          <section id="schedule">
-            <SectionTitle icon={CalendarClock}>Schedule</SectionTitle>
-            <form action={setSchedule} className="space-y-4">
-              <input type="hidden" name="targetId" value={target.id} />
-              <ScheduleFields plan={plan} values={schedule} disabled={!editable} />
+                    </Cell>
+                  </tr>
+                );
+              })}
+            </Sheet>
+          </Section>
+        </div>
+        <aside className="min-w-0">
+          <Section icon={Settings2} title="Details">
+            <Props>
+              <Prop icon={Award} label="Grade">
+                <span className="inline-flex items-center gap-2">
+                  <GradeBadge grade={target.grade} />
+                  <span className="text-fg-3">{GRADE_TEXT[target.grade]}</span>
+                </span>
+              </Prop>
               {network ? (
-                <p className="text-sm text-fg-3">Each run is an internal network scan by the agent.</p>
+                <Prop icon={Cpu} label="Agent">
+                  <Link href="/app/agents" className="sl-link">{target.agentName}</Link>
+                </Prop>
               ) : (
-                <ScanChecklist checks={target.scheduleChecks} disabled={!editable} plan={plan} />
+                <Prop icon={ShieldCheck} label="Ownership">{ownershipText(target)}</Prop>
               )}
-              {editable ? (
-                <button type="submit" className={buttonClass("shade")}>
-                  <Save aria-hidden="true" />
-                  Save schedule
-                </button>
-              ) : null}
-            </form>
-            <div className="mt-4">
-              <ScheduleSummary values={schedule} checks={target.scheduleChecks} nextRunAt={target.nextRunAt} verified />
-            </div>
-          </section>
-          {network ? null : (
-            <details className="rounded-lg bg-bg-6/40 p-4" open={Boolean(api || login)}>
-              <summary className="flex cursor-pointer items-center gap-2 font-semibold text-fg-1">
-                <Settings2 size={15} aria-hidden="true" /> API and login settings
-              </summary>
-              <p className="mt-2 text-sm text-fg-3">Only needed to scan an API or pages behind a login.</p>
-              <div className="mt-6 space-y-8">
+              <Prop icon={CalendarPlus} label="Added">{timeAgo(target.createdAt)}</Prop>
+              <Prop icon={Clock} label="Last scan">{timeAgo(target.lastScanAt)}</Prop>
+              <Prop icon={CalendarClock} label="Schedule">
+                <ScheduleSummary values={schedule} checks={target.scheduleChecks} nextRunAt={target.nextRunAt} verified />
+              </Prop>
+              <Prop icon={Tag} label="Tags">{target.tags.length ? <TagChips tags={target.tags} /> : null}</Prop>
+            </Props>
+          </Section>
+          {editable ? (
+            <Section id="tags" icon={Tag} title="Edit tags">
+              <TagsForm action={saveTargetTags} name="targetId" value={target.id} tags={target.tags} hint="Every finding on this target gets these tags, for filters, exports and rules." />
+            </Section>
+          ) : null}
+          {editable ? <DeleteForm targetId={target.id} /> : null}
+        </aside>
+      </div>
+
+      <div className="mt-8">
+        <Section id="schedule" icon={CalendarClock} title="Schedule">
+          <form action={setSchedule} className="space-y-5">
+            <input type="hidden" name="targetId" value={target.id} />
+            <ScheduleFields plan={plan} values={schedule} disabled={!editable} wide />
+            {network ? (
+              <p className="text-sm text-fg-3">Each run is an internal network scan by the agent.</p>
+            ) : (
+              <ScanChecklist checks={target.scheduleChecks} disabled={!editable} plan={plan} />
+            )}
+            {editable ? (
+              <button type="submit" className={buttonClass("shade")}>
+                <Save aria-hidden="true" />
+                Save schedule
+              </button>
+            ) : null}
+          </form>
+        </Section>
+        {network ? null : (
+          <Section icon={Settings2} title="API and login">
+            <details open={Boolean(api || login)}>
+              <summary className="cursor-pointer text-[13px] text-fg-3 hover:text-fg-1">Only needed to scan an API or pages behind a login.</summary>
+              <div className="mt-5 grid gap-8 md:grid-cols-2">
                 <ApiSetupForm targetId={target.id} host={target.host} api={api} editable={editable} allowed={plan.attack} />
                 <LoginSetupForm targetId={target.id} host={target.host} login={login} editable={editable} allowed={plan.login} />
               </div>
             </details>
-          )}
-          {editable ? <DeleteForm targetId={target.id} /> : null}
-        </aside>
+          </Section>
+        )}
+        {isMain ? <SubdomainList host={target.host} items={subdomains} editable={editable} /> : null}
       </div>
-      {isMain ? <SubdomainList host={target.host} items={subdomains} editable={editable} /> : null}
     </>
   );
 }
 
 function DeleteForm({ targetId }: { readonly targetId: string }): ReactNode {
   return (
-    <form action={deleteTarget} className="mt-8">
+    <form action={deleteTarget} className="mt-6">
       <input type="hidden" name="targetId" value={targetId} />
       <button type="submit" className={buttonClass("danger")}>
         <Trash2 aria-hidden="true" />
         Remove target
       </button>
-      <p className="mt-2 text-sm text-fg-4">Scans stop and it leaves every page. Its scan history stays in evidence packs for 400 days.</p>
+      <p className="mt-2 text-[13px] text-fg-4">Scans stop and it leaves every page. Its scan history stays in evidence packs for 400 days.</p>
     </form>
   );
 }

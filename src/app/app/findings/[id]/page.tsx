@@ -2,11 +2,12 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { ArrowLeft, BookOpen, CircleDashed, ExternalLink, Eye, Flame, Gauge, History, Lightbulb, MessageSquarePlus, RefreshCw, Save, ScanSearch, Scale, ShieldAlert, Tag, Terminal, Wrench } from "lucide-react";
+import { ArrowLeft, BookOpen, ListTree, Bug, CalendarPlus, CircleDashed, Clock, ExternalLink, Eye, Flame, Gauge, Globe, History, Lightbulb, MessageSquarePlus, RefreshCw, Save, ScanSearch, Scale, ShieldAlert, Siren, Tag, Terminal, Wrench } from "lucide-react";
+import { Prop, Props, Section } from "@/components/app/Kit";
 import { SEVERITY_ICON, STEP_ICON } from "@/components/icons";
 import { Flash, PageTitle, param, type IdParams, type SearchParams } from "@/components/app/PageTitle";
 import { TagChips, TagsForm, cvssClass, epssText, isHot } from "@/components/app/RiskBits";
-import { ButtonLink, IconTile, Notice, SectionTitle, SeverityBadge, StatusBadge, buttonClass, inputClass, panelClass, timeAgo } from "@/components/ui";
+import { ButtonLink, Notice, SectionTitle, SeverityBadge, StatusBadge, buttonClass, inputClass, panelClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { SCANNER_LABEL, SEVERITY_LABEL, STATUS_LABEL, type Scanner } from "@/lib/findings";
 import { findingEvents, getFinding, looksLikeId } from "@/lib/queries";
@@ -32,19 +33,6 @@ const PERCENTILE = 100;
 /** Never claim "riskier than 100%": the top figure shown is 99. */
 const TOP_PERCENTILE = 99;
 
-function ScoreCard({ icon, tone, label, value, valueClass, children }: { readonly icon: typeof Gauge; readonly tone: "default" | "critical"; readonly label: string; readonly value: string; readonly valueClass: string; readonly children: ReactNode }): ReactNode {
-  return (
-    <div className={`flex gap-4 p-4 ${panelClass}`}>
-      <IconTile icon={icon} tone={tone} size="s" />
-      <div className="min-w-0">
-        <p className="text-sm font-semibold text-fg-4">{label}</p>
-        <p className={`title-3 font-mono tabular-nums ${valueClass}`}>{value}</p>
-        <div className="mt-1 text-sm text-fg-3">{children}</div>
-      </div>
-    </div>
-  );
-}
-
 const OK_TEXT: Readonly<Record<string, string>> = { tags: "Saved the tags.", ticket: "Ticket on its way. It shows here in a few seconds." };
 
 export default async function FindingPage({ params, searchParams }: { readonly params: IdParams; readonly searchParams: SearchParams }): Promise<ReactNode> {
@@ -58,8 +46,7 @@ export default async function FindingPage({ params, searchParams }: { readonly p
   const rule = rules.find((item) => item.id === finding.ruleId);
   const ownTags = new Set(finding.ownTags.map((tag) => tag.toLowerCase()));
   const targetTags = finding.tags.filter((tag) => !ownTags.has(tag.toLowerCase()));
-  const hasScores = finding.cvssScore !== null || finding.epss !== null || finding.kev;
-  const editable = canEdit(workspace);
+    const editable = canEdit(workspace);
   const scanner = SCANNER_LABEL[finding.scanner as Scanner] ?? finding.scanner; // unknown scanners fall back to the raw name
   const ScannerIcon = STEP_ICON[finding.scanner as Scanner] ?? ScanSearch; // same fallback as the label
   return (
@@ -70,16 +57,22 @@ export default async function FindingPage({ params, searchParams }: { readonly p
           {finding.host}
         </Link>
       </p>
-      <PageTitle title={finding.title} icon={SEVERITY_ICON[finding.severity]}>
-        <span className="flex flex-wrap items-center gap-3">
-          <SeverityBadge severity={finding.severity} />
-          <StatusBadge status={finding.status} />
-          <span className="inline-flex items-center gap-2 text-sm text-fg-4">
-            <ScannerIcon size={15} aria-hidden="true" />
-            Found by {scanner}. First seen {timeAgo(finding.firstSeenAt)}, last seen {timeAgo(finding.lastSeenAt)}.
-          </span>
-        </span>
-      </PageTitle>
+      <PageTitle
+        title={finding.title}
+        icon={SEVERITY_ICON[finding.severity]}
+        action={
+          editable ? (
+            <form action={scanNow}>
+              <input type="hidden" name="targetId" value={finding.targetId} />
+              <input type="hidden" name="trigger" value="rescan" />
+              <button type="submit" className={buttonClass("primary")}>
+                <RefreshCw aria-hidden="true" />
+                Rescan to check my fix
+              </button>
+            </form>
+          ) : null
+        }
+      />
       <Flash error={param(query.error)} ok={OK_TEXT[param(query.ok) ?? ""]} />
       {rule ? (
         <div className="mb-8">
@@ -89,29 +82,8 @@ export default async function FindingPage({ params, searchParams }: { readonly p
           </Notice>
         </div>
       ) : null}
-      {hasScores ? (
-        <div className="mb-10 grid gap-4 sm:grid-cols-3">
-          {finding.cvssScore !== null ? (
-            <ScoreCard icon={Gauge} tone="default" label="CVSS" value={finding.cvssScore.toFixed(1)} valueClass={cvssClass(finding.cvssScore)}>
-              How bad it is if used, out of 10.
-              {finding.cvssVector ? <span className="mt-1 block break-all font-mono text-xs text-fg-4">{finding.cvssVector}</span> : null}
-            </ScoreCard>
-          ) : null}
-          {finding.epss !== null ? (
-            <ScoreCard icon={Flame} tone={isHot(finding.epss, finding.kev) ? "critical" : "default"} label="Exploit odds (EPSS)" value={epssText(finding.epss)} valueClass={isHot(finding.epss, finding.kev) ? "text-critical" : "text-fg-1"}>
-              Chance attackers use it in the next 30 days.
-              {finding.epssPercentile !== null ? ` Riskier than ${Math.min(TOP_PERCENTILE, Math.floor(finding.epssPercentile * PERCENTILE))}% of all known bugs.` : null}
-            </ScoreCard>
-          ) : null}
-          {finding.kev ? (
-            <ScoreCard icon={ShieldAlert} tone="critical" label="Known exploited" value="Yes" valueClass="text-critical">
-              On the CISA list of bugs attackers use today. Fix this first.
-            </ScoreCard>
-          ) : null}
-        </div>
-      ) : null}
 
-      <div className="grid gap-10 lg:grid-cols-[2fr_1fr]">
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-10">
           <section>
             <SectionTitle icon={Lightbulb}>Why it matters</SectionTitle>
@@ -154,21 +126,6 @@ export default async function FindingPage({ params, searchParams }: { readonly p
               <pre className="sl-code max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md bg-ground-deep p-4 shadow-[inset_0_0_0_1px_var(--line)]">{finding.evidence}</pre>
             </section>
           ) : null}
-          {finding.cves.length ? (
-            <section>
-              <SectionTitle icon={ShieldAlert}>CVEs</SectionTitle>
-              <ul className="flex flex-wrap gap-2">
-                {finding.cves.map((cve) => (
-                  <li key={cve}>
-                    <a href={`https://nvd.nist.gov/vuln/detail/${cve}`} target="_blank" rel="noreferrer noopener" className="sl-chip font-mono hover:text-fg-1">
-                      <ExternalLink aria-hidden="true" />
-                      {cve}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
           {finding.refs.length ? (
             <section>
               <SectionTitle icon={BookOpen}>Learn more</SectionTitle>
@@ -184,19 +141,86 @@ export default async function FindingPage({ params, searchParams }: { readonly p
               </ul>
             </section>
           ) : null}
+          <section>
+            <SectionTitle icon={History}>History</SectionTitle>
+            <ul className="space-y-4 text-sm text-fg-3">
+              {events.map((event) => (
+                <li key={`${event.kind}-${event.createdAt.toISOString()}`} className="relative pl-6 before:absolute before:left-[3px] before:top-[7px] before:size-2.5 before:rounded-full before:bg-bg-7 before:shadow-[0_0_0_2px_var(--fg-5)]">
+                  <p>
+                    {event.kind === "status" ? `${event.who ?? "Someone"} changed status to ${STATUS_LABEL[event.toStatus as keyof typeof STATUS_LABEL] ?? event.toStatus}.` : null /* to_status is checked by the database */}
+                    {event.kind === "comment" ? `${event.who ?? "Someone"} commented.` : null}
+                    {EVENT_TEXT[event.kind] ?? null}
+                  </p>
+                  {event.note ? <p className="mt-1 text-fg-2">{event.note}</p> : null}
+                  <p className="mt-1 text-xs text-fg-4">{timeAgo(event.createdAt)}</p>
+                </li>
+              ))}
+              <li className="relative pl-6 text-fg-4 before:absolute before:left-[3px] before:top-[7px] before:size-2.5 before:rounded-full before:bg-lamp">First found {timeAgo(finding.firstSeenAt)}.</li>
+            </ul>
+            {editable ? (
+              <form action={addComment} className="mt-4 space-y-2">
+                <input type="hidden" name="findingId" value={finding.id} />
+                <textarea name="note" rows={2} required placeholder="Add a note for your team" className={inputClass} />
+                <button type="submit" className={buttonClass("shade")}>
+                  <MessageSquarePlus aria-hidden="true" />
+                  Add note
+                </button>
+              </form>
+            ) : null}
+          </section>
         </div>
 
         <aside className="space-y-8">
+          <Section icon={ListTree} title="Details">
+            <Props>
+              <Prop icon={ShieldAlert} label="Severity">
+                <SeverityBadge severity={finding.severity} />
+              </Prop>
+              <Prop icon={CircleDashed} label="Status">
+                <StatusBadge status={finding.status} />
+              </Prop>
+              <Prop icon={Globe} label="Target">
+                <Link href={`/app/targets/${finding.targetId}`} className="sl-link font-mono text-[13px]">{finding.host}</Link>
+              </Prop>
+              <Prop icon={ScannerIcon} label="Found by">{scanner}</Prop>
+              <Prop icon={CalendarPlus} label="First seen">{timeAgo(finding.firstSeenAt)}</Prop>
+              <Prop icon={Clock} label="Last seen">{timeAgo(finding.lastSeenAt)}</Prop>
+              {finding.cvssScore !== null ? (
+                <Prop icon={Gauge} label="CVSS">
+                  <span className={`font-mono ${cvssClass(finding.cvssScore)}`}>{finding.cvssScore.toFixed(1)}</span>
+                  <span className="text-fg-4">out of 10</span>
+                  {finding.cvssVector ? <span className="w-full break-all font-mono text-xs text-fg-4">{finding.cvssVector}</span> : null}
+                </Prop>
+              ) : null}
+              {finding.epss !== null ? (
+                <Prop icon={Flame} label="Exploit odds">
+                  <span className={`font-mono ${isHot(finding.epss, finding.kev) ? "text-critical" : ""}`}>{epssText(finding.epss)}</span>
+                  <span className="text-fg-4">
+                    in the next 30 days
+                    {finding.epssPercentile !== null ? `, riskier than ${Math.min(TOP_PERCENTILE, Math.floor(finding.epssPercentile * PERCENTILE))}% of known bugs` : ""}
+                  </span>
+                </Prop>
+              ) : null}
+              {finding.kev ? (
+                <Prop icon={Siren} label="Known exploited">
+                  <span className="text-critical">Yes, on the CISA list. Fix this first.</span>
+                </Prop>
+              ) : null}
+              {finding.cves.length ? (
+                <Prop icon={Bug} label="CVEs">
+                  {finding.cves.map((cve) => (
+                    <a key={cve} href={`https://nvd.nist.gov/vuln/detail/${cve}`} target="_blank" rel="noreferrer noopener" className="sl-chip font-mono hover:text-fg-1">
+                      <ExternalLink aria-hidden="true" />
+                      {cve}
+                    </a>
+                  ))}
+                </Prop>
+              ) : null}
+              <Prop icon={Tag} label="Tags">{finding.tags.length ? <TagChips tags={finding.tags} /> : null}</Prop>
+            </Props>
+          </Section>
           {editable ? (
             <>
-              <form action={scanNow}>
-                <input type="hidden" name="targetId" value={finding.targetId} />
-                <input type="hidden" name="trigger" value="rescan" />
-                <button type="submit" className={`${buttonClass("primary")} w-full`}>
-                  <RefreshCw aria-hidden="true" />
-                  Rescan to check my fix
-                </button>
-              </form>
               <form action={setFindingStatus} className={`space-y-3 p-5 ${panelClass}`}>
                 <input type="hidden" name="findingId" value={finding.id} />
                 <label htmlFor="status" className="flex items-center gap-2 font-bold text-fg-1">
@@ -242,33 +266,6 @@ export default async function FindingPage({ params, searchParams }: { readonly p
               </ButtonLink>
             </section>
           ) : null}
-          <section>
-            <SectionTitle icon={History}>History</SectionTitle>
-            <ul className="space-y-4 text-sm text-fg-3">
-              {events.map((event) => (
-                <li key={`${event.kind}-${event.createdAt.toISOString()}`} className="relative pl-6 before:absolute before:left-[3px] before:top-[7px] before:size-2.5 before:rounded-full before:bg-bg-7 before:shadow-[0_0_0_2px_var(--fg-5)]">
-                  <p>
-                    {event.kind === "status" ? `${event.who ?? "Someone"} changed status to ${STATUS_LABEL[event.toStatus as keyof typeof STATUS_LABEL] ?? event.toStatus}.` : null /* to_status is checked by the database */}
-                    {event.kind === "comment" ? `${event.who ?? "Someone"} commented.` : null}
-                    {EVENT_TEXT[event.kind] ?? null}
-                  </p>
-                  {event.note ? <p className="mt-1 text-fg-2">{event.note}</p> : null}
-                  <p className="mt-1 text-xs text-fg-4">{timeAgo(event.createdAt)}</p>
-                </li>
-              ))}
-              <li className="relative pl-6 text-fg-4 before:absolute before:left-[3px] before:top-[7px] before:size-2.5 before:rounded-full before:bg-lamp">First found {timeAgo(finding.firstSeenAt)}.</li>
-            </ul>
-            {editable ? (
-              <form action={addComment} className="mt-4 space-y-2">
-                <input type="hidden" name="findingId" value={finding.id} />
-                <textarea name="note" rows={2} required placeholder="Add a note for your team" className={inputClass} />
-                <button type="submit" className={buttonClass("shade")}>
-                  <MessageSquarePlus aria-hidden="true" />
-                  Add note
-                </button>
-              </form>
-            ) : null}
-          </section>
         </aside>
       </div>
     </>

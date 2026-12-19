@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
-import { Building2, CreditCard, KeyRound, Palette, Save, ShieldCheck, ShieldOff, Smartphone, Sparkles } from "lucide-react";
+import { BellRing, Building2, CreditCard, Globe, Info, KeyRound, Mail, Network, Palette, Save, ShieldCheck, ShieldOff, Smartphone, Sparkles, UserCog } from "lucide-react";
+import { Prop, Props, Section } from "@/components/app/Kit";
 import { PAGE_ICON } from "@/components/icons";
-import { ButtonLink, Field, IconTile, Notice, SectionTitle, buttonClass, inputClass, panelClass } from "@/components/ui";
-import { canEdit, requireWorkspace } from "@/lib/auth";
+import { ButtonLink, Field, IconTile, Notice, buttonClass, inputClass } from "@/components/ui";
+import { ROLE_LABEL, canEdit, requireWorkspace } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { planFor } from "@/lib/plans";
 import { twoFactorQr } from "@/lib/totp";
@@ -81,27 +82,29 @@ interface BrandFields {
 function Branding({ brand, fields, allowed, editable, inheritFrom }: { readonly brand: Brand; readonly fields: BrandFields; readonly allowed: boolean; readonly editable: boolean; readonly inheritFrom: string | null }): ReactNode {
   const off = !allowed || !editable;
   return (
-    <section id="branding" className={`p-6 sm:p-8 ${panelClass}`}>
-      <SectionTitle icon={Palette}>Report branding</SectionTitle>
-      <p className="mb-5 text-fg-3">
-        Put your own name, logo and color on reports, share links and report emails, so clients see your brand.
-        {inheritFrom ? ` Anything left blank here uses the branding of ${inheritFrom}.` : ""}
+    <Section id="branding" icon={Palette} title="Report branding" meta={allowed ? undefined : "MSP plan"}>
+      <p className="mb-4 text-[13px] text-fg-3">
+        Your name, logo and color on reports, share links and report emails.
+        {inheritFrom ? ` Blank fields use the branding of ${inheritFrom}.` : ""}
       </p>
       {allowed ? null : (
-        <div className="mb-5">
+        <div className="mb-4">
           <Notice kind="lamp">Your own branding comes with the MSP plan.</Notice>
         </div>
       )}
-      <form action={saveBranding} className="space-y-5">
-        <Field label="Company name" hint="Shown at the top of reports and as the email sender's name.">
-          <input name="brandName" defaultValue={fields.name} maxLength={MAX_BRAND_NAME} disabled={off} placeholder="Northwind IT" className={inputClass} />
-        </Field>
-        <div className="grid gap-5 sm:grid-cols-[auto_1fr]">
+      <form action={saveBranding} className="space-y-4">
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Company name" hint="Shown at the top of reports and as the email sender's name.">
+            <input name="brandName" defaultValue={fields.name} maxLength={MAX_BRAND_NAME} disabled={off} placeholder="Northwind IT" className={inputClass} />
+          </Field>
+          <Field label="Footer" hint="A line at the bottom of each report, like your phone number.">
+            <input name="brandFooter" defaultValue={fields.footer} maxLength={MAX_FOOTER} disabled={off} placeholder="Questions? Call Northwind IT at (555) 010-2000." className={inputClass} />
+          </Field>
+          <Field label="Logo" hint="PNG, JPEG or WebP, up to 256 KB. Wide, on a clear background.">
+            <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" disabled={off} className={inputClass} />
+          </Field>
           <Field label="Color">
             <input type="color" name="brandColor" defaultValue={fields.color} disabled={off} className="h-11 w-20 cursor-pointer rounded-md bg-transparent" />
-          </Field>
-          <Field label="Logo" hint="PNG, JPEG or WebP, up to 256 KB. A wide logo on a clear background looks best.">
-            <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" disabled={off} className={inputClass} />
           </Field>
         </div>
         {brand.logo ? (
@@ -114,9 +117,6 @@ function Branding({ brand, fields, allowed, editable, inheritFrom }: { readonly 
             </label>
           </div>
         ) : null}
-        <Field label="Footer" hint="A line at the bottom of each report, like your phone number or website.">
-          <input name="brandFooter" defaultValue={fields.footer} maxLength={MAX_FOOTER} disabled={off} placeholder="Questions? Call Northwind IT at (555) 010-2000." className={inputClass} />
-        </Field>
         <label className="flex items-start gap-3 text-fg-2">
           <input type="checkbox" name="hideUs" value="yes" defaultChecked={fields.hideUs} disabled={off} className="mt-1 size-4" />
           <span>
@@ -129,7 +129,7 @@ function Branding({ brand, fields, allowed, editable, inheritFrom }: { readonly 
           Save branding
         </button>
       </form>
-    </section>
+    </Section>
   );
 }
 
@@ -148,43 +148,50 @@ export default async function SettingsPage({ searchParams }: { readonly searchPa
     <>
       <PageTitle title="Settings" icon={PAGE_ICON.settings} />
       <Flash error={param(query.error)} ok={OK_TEXT[param(query.ok) ?? ""]} />
-      <div className="grid max-w-2xl gap-8">
-        <section className={`p-6 sm:p-8 ${panelClass}`}>
-          <SectionTitle icon={Building2}>Workspace</SectionTitle>
-          <form action={saveSettings} className="mt-2 space-y-5">
-            <Field label="Name">
-              <input name="name" defaultValue={workspace.name} required className={inputClass} />
-            </Field>
-            <p className="text-sm text-fg-2">
-              Alerts now live on their own page, where you can send them to email, Slack, Teams or a webhook.{" "}
-              <a href="/app/alerts" className="sl-link">
-                Set up alerts
-              </a>
-            </p>
-            <button type="submit" className={buttonClass("primary")}>
-              <Save aria-hidden="true" />
-              Save
-            </button>
-          </form>
-        </section>
-        <section className={`p-6 sm:p-8 ${panelClass}`}>
-          <SectionTitle icon={CreditCard}>Plan</SectionTitle>
-          <p className="text-fg-2">
-            You're on the {plan.name} plan: up to {plan.maxTargets} target{plan.maxTargets === 1 ? "" : "s"}.
-          </p>
-          <div className="mt-4">
-            <ButtonLink href="/app/billing" kind="shade" icon={Sparkles}>
-              Change plan
-            </ButtonLink>
-          </div>
-        </section>
-        <Branding brand={brand} fields={fields} allowed={plan.whiteLabel} editable={canEdit(workspace)} inheritFrom={workspace.parentName} />
-        <section className={`p-6 sm:p-8 ${panelClass}`}>
-          <SectionTitle icon={ShieldCheck}>Two-step login</SectionTitle>
-          <div className="mt-2">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-8">
+          <Section icon={Building2} title="Workspace">
+            <form action={saveSettings} className="space-y-4">
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="Name">
+                  <input name="name" defaultValue={workspace.name} required className={inputClass} />
+                </Field>
+              </div>
+              <button type="submit" className={buttonClass("primary")}>
+                <Save aria-hidden="true" />
+                Save
+              </button>
+            </form>
+          </Section>
+          <Branding brand={brand} fields={fields} allowed={plan.whiteLabel} editable={canEdit(workspace)} inheritFrom={workspace.parentName} />
+          <Section icon={ShieldCheck} title="Two-step login">
             <TwoFactor userId={user.id} email={user.email} setup={param(query.setup) === "2fa"} />
-          </div>
-        </section>
+          </Section>
+        </div>
+        <aside>
+          <Section icon={Info} title="This workspace">
+            <Props>
+              <Prop icon={Building2} label="Name">{workspace.name}</Prop>
+              <Prop icon={UserCog} label="Your role">{ROLE_LABEL[workspace.role]}</Prop>
+              <Prop icon={Mail} label="You">
+                <span className="break-all">{user.email}</span>
+              </Prop>
+              {workspace.parentName ? <Prop icon={Network} label="Managed by">{workspace.parentName}</Prop> : null}
+              <Prop icon={CreditCard} label="Plan">
+                <a href="/app/billing" className="sl-link">{plan.name}</a>
+              </Prop>
+              <Prop icon={Globe} label="Targets">Up to {plan.maxTargets}</Prop>
+              <Prop icon={BellRing} label="Alerts">
+                <a href="/app/alerts" className="sl-link">Set up alerts</a>
+              </Prop>
+            </Props>
+            <div className="mt-4">
+              <ButtonLink href="/app/billing" kind="shade" icon={Sparkles}>
+                Change plan
+              </ButtonLink>
+            </div>
+          </Section>
+        </aside>
       </div>
     </>
   );

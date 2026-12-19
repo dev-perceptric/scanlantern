@@ -1,24 +1,24 @@
 import type { ReactNode } from "react";
-import { IconTile, Notice } from "../ui";
+import { Notice } from "../ui";
 import type { LucideIcon } from "../icons";
 
-/** Page header: icon, title, a line on what the page is for, and the page's actions on the right. */
-export function PageTitle({ title, icon, children, action }: { readonly title: string; readonly icon?: LucideIcon; readonly children?: ReactNode; readonly action?: ReactNode }): ReactNode {
+/** Page header, the same size on every screen: icon, title, one short line, and the actions on the right. */
+export function PageTitle({ title, icon: Icon, children, action }: { readonly title: string; readonly icon?: LucideIcon; readonly children?: ReactNode; readonly action?: ReactNode }): ReactNode {
   return (
-    <div className="mb-9 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-      <div className="flex min-w-0 gap-4">
-        {icon ? (
-          <span className="mt-0.5 hidden sm:block">
-            <IconTile icon={icon} tone="lamp" size="l" />
+    <header className="sl-page-head">
+      <div className="flex min-w-0 items-start gap-3">
+        {Icon ? (
+          <span className="sl-page-head__icon mt-px" aria-hidden="true">
+            <Icon size={16} strokeWidth={2} />
           </span>
         ) : null}
         <div className="min-w-0">
-          <h1 className="title-2 break-words text-fg-1">{title}</h1>
-          {children ? <div className="mt-2 max-w-2xl text-fg-3">{children}</div> : null}
+          <h1>{title}</h1>
+          {children ? <div className="sl-page-head__lead">{children}</div> : null}
         </div>
       </div>
-      {action ? <div className="flex shrink-0 flex-wrap items-center gap-3">{action}</div> : null}
-    </div>
+      {action ? <div className="flex flex-wrap items-center gap-2.5">{action}</div> : null}
+    </header>
   );
 }
 

@@ -1,12 +1,13 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { CalendarClock, Download, FileText, Link2, Mail, Plus, Send, Trash2 } from "lucide-react";
+import { CalendarClock, CalendarX, CircleDashed, Clock, Crosshair, Download, FileText, Link2, Mail, MoreHorizontal, Plus, Repeat, Send, Tag, Trash2 } from "lucide-react";
+import { Cell, Section, Sheet, TitleCell, type Column } from "@/components/app/Kit";
 import { PAGE_ICON } from "@/components/icons";
 import { AutoRefresh } from "@/components/app/AutoRefresh";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { ScheduleFields } from "@/components/app/ScheduleFields";
-import { Empty, Field, Notice, SectionTitle, buttonClass, inputClass, panelClass, rowsClass, timeAgo } from "@/components/ui";
+import { Empty, Field, Notice, buttonClass, inputClass, panelClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { planFor } from "@/lib/plans";
 import { listTags, listTargets } from "@/lib/queries";
@@ -96,6 +97,7 @@ function ScheduleForm({ targets, tags }: { readonly targets: readonly { readonly
         <textarea name="recipients" rows={2} required placeholder="owner@client.com, it@client.com" className={inputClass} />
       </Field>
       <ScheduleFields plan={planFor("msp")} values={{ schedule: "monthly", start: null, timeZone: null }} disabled={false} wide only={REPORT_SCHEDULES} />
+      <p className="text-sm text-fg-4">{REPORT_KIND_LABEL.executive}: {REPORT_KIND_TEXT.executive} {REPORT_KIND_LABEL.technical}: {REPORT_KIND_TEXT.technical}</p>
       <button type="submit" className={buttonClass("primary")}>
         <Plus aria-hidden="true" />
         Save schedule
@@ -103,6 +105,35 @@ function ScheduleForm({ targets, tags }: { readonly targets: readonly { readonly
     </form>
   );
 }
+
+const SCHEDULE_COLUMNS: readonly Column[] = [
+  { label: "Name", icon: Tag },
+  { label: "Report", icon: FileText, width: "130px" },
+  { label: "Covers", icon: Crosshair },
+  { label: "Repeats", icon: Repeat },
+  { label: "Next", icon: CalendarClock, width: "180px" },
+  { label: "Last sent", icon: Clock, width: "110px" },
+];
+const SCHEDULE_ACTIONS: Column = { label: "Actions", icon: MoreHorizontal, align: "right", width: "220px" };
+
+const PDF_COLUMNS: readonly Column[] = [
+  { label: "Status", icon: CircleDashed, width: "110px" },
+  { label: "Report", icon: FileText },
+  { label: "Emailed to", icon: Mail },
+  { label: "Made", icon: Clock, width: "110px" },
+  { label: "Download", icon: Download, align: "right", width: "150px" },
+];
+
+const LINK_COLUMNS: readonly Column[] = [
+  { label: "Link", icon: Link2 },
+  { label: "Report", icon: FileText, width: "130px" },
+  { label: "Covers", icon: Crosshair },
+  { label: "Made", icon: Clock, width: "110px" },
+  { label: "Ends", icon: CalendarX, width: "130px" },
+];
+const LINK_ACTIONS: Column = { label: "Actions", icon: MoreHorizontal, align: "right", width: "130px" };
+
+const mediumDate = (date: Date): string => date.toLocaleDateString("en-US", { dateStyle: "medium" });
 
 export default async function ReportsPage({ searchParams }: { readonly searchParams: SearchParams }): Promise<ReactNode> {
   const { workspace } = await requireWorkspace();
@@ -124,30 +155,31 @@ export default async function ReportsPage({ searchParams }: { readonly searchPar
     <>
       {working ? <AutoRefresh /> : null}
       <PageTitle title="Report emails" icon={PAGE_ICON.reports}>
-        Email reports to clients on a schedule, keep PDFs, and share live reports by link. Build and preview a report on the <Link href="/app/report" className="sl-link">Live report</Link> page.
+        Email reports to clients on a schedule, keep PDFs and share links. Preview one on the <Link href="/app/report" className="sl-link">Live report</Link> page.
       </PageTitle>
       <Flash error={param(raw.error)} ok={OK_TEXT[param(raw.ok) ?? ""]} />
       {token ? <NewLink token={token} /> : null}
 
-      <section id="schedules" className="mb-12">
-        <SectionTitle icon={CalendarClock}>Emailed on a schedule</SectionTitle>
-        {schedules.length ? (
-          <ul className="space-y-3">
-            {schedules.map((schedule) => (
-              <li key={schedule.id} className={`flex flex-col gap-4 p-5 lg:flex-row lg:items-center ${panelClass}`}>
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-fg-1">{schedule.name}</p>
-                  <p className="mt-1 text-sm text-fg-3">
-                    {REPORT_KIND_LABEL[schedule.kind]}, {scopeText(schedule, hosts)}. {describeSchedule(schedule)}.
-                  </p>
-                  <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-fg-4">
-                    <Mail size={14} aria-hidden="true" />
-                    {schedule.recipients.join(", ")}
-                  </p>
-                  <p className="mt-1 text-xs text-fg-4">{schedule.nextRunAt ? `Next: ${formatRun(schedule.nextRunAt, schedule.timeZone)}` : "No more runs"}{schedule.lastRunAt ? `. Last sent ${timeAgo(schedule.lastRunAt)}` : ""}</p>
-                </div>
-                {editable ? (
-                  <div className="flex gap-2">
+      <Section id="schedules" icon={CalendarClock} title="Emailed on a schedule" meta={limit ? `${schedules.length} of ${limit}` : undefined}>
+        <Sheet
+          columns={editable ? [...SCHEDULE_COLUMNS, SCHEDULE_ACTIONS] : SCHEDULE_COLUMNS}
+          label="Report schedules"
+          minWidth={editable ? "1080px" : "860px"}
+          empty={schedules.length ? undefined : "No report schedules yet. Each one emails a PDF and a link to the live report."}
+        >
+          {schedules.map((schedule) => (
+            <tr key={schedule.id}>
+              <TitleCell icon={Send} sub={schedule.recipients.join(", ")}>
+                {schedule.name}
+              </TitleCell>
+              <Cell>{REPORT_KIND_LABEL[schedule.kind]}</Cell>
+              <Cell>{scopeText(schedule, hosts)}</Cell>
+              <Cell>{describeSchedule(schedule)}</Cell>
+              <Cell muted>{schedule.nextRunAt ? formatRun(schedule.nextRunAt, schedule.timeZone) : "No more runs"}</Cell>
+              <Cell muted>{schedule.lastRunAt ? timeAgo(schedule.lastRunAt) : "Never"}</Cell>
+              {editable ? (
+                <Cell align="right">
+                  <span className="inline-flex flex-wrap justify-end gap-1.5">
                     <form action={sendScheduleNow}>
                       <input type="hidden" name="scheduleId" value={schedule.id} />
                       <button type="submit" className={buttonClass("shade")}><Send aria-hidden="true" />Send now</button>
@@ -156,83 +188,89 @@ export default async function ReportsPage({ searchParams }: { readonly searchPar
                       <input type="hidden" name="scheduleId" value={schedule.id} />
                       <button type="submit" className={buttonClass("ghost")}><Trash2 aria-hidden="true" />Remove</button>
                     </form>
-                  </div>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={`p-5 text-fg-3 ${panelClass}`}>No report schedules yet. Each one emails a PDF and a link to the live report.</p>
-        )}
-        {editable && limit > schedules.length ? (
-          <div className="mt-6">
-            <h3 className="mb-3 font-bold text-fg-1">New schedule</h3>
-            <p className="mb-4 max-w-2xl text-sm text-fg-3">{REPORT_KIND_LABEL.executive}: {REPORT_KIND_TEXT.executive} {REPORT_KIND_LABEL.technical}: {REPORT_KIND_TEXT.technical}</p>
-            <ScheduleForm targets={verified} tags={tags} />
-          </div>
-        ) : null}
-        {editable && !limit ? (
-          <div className="mt-6">
-            <Notice kind="lamp">Emailed reports come with paid plans. <Link href="/app/billing" className="sl-link">See plans</Link></Notice>
-          </div>
-        ) : null}
-        {editable && limit && limit <= schedules.length ? <p className="mt-4 text-sm text-fg-4">Your plan keeps up to {limit} report schedules.</p> : null}
-      </section>
-
-      <section id="pdfs" className="mb-12">
-        <SectionTitle icon={FileText}>PDF reports</SectionTitle>
-        {reports.length ? (
-          <ul className={rowsClass}>
-            {reports.map((report) => (
-              <li key={report.id} className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4">
-                <span className={STATUS_CHIP[report.status].className}>{STATUS_CHIP[report.status].label}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold text-fg-1">{report.title}</span>
-                  <span className="block text-sm text-fg-4">
-                    {report.recipients.length ? `Emailed to ${report.recipients.join(", ")}` : "Not emailed"}
-                    {report.error ? `. ${report.error}` : ""}
                   </span>
-                </span>
-                <span className="text-sm text-fg-4 sm:w-28 sm:text-right">{timeAgo(report.createdAt)}</span>
-                {report.status === "done" ? (
-                  <a href={`/app/reports/${report.id}/pdf`} className={buttonClass("ghost")}>
-                    <Download aria-hidden="true" />
-                    PDF, {Math.max(1, Math.round(report.size / KB))} KB
-                  </a>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <Empty title="No PDFs yet" icon={FileText}>
-            <p>Open the <Link href="/app/report" className="sl-link">Live report</Link> and press Make PDF.</p>
-          </Empty>
-        )}
-      </section>
+                </Cell>
+              ) : null}
+            </tr>
+          ))}
+        </Sheet>
+      </Section>
 
-      <section id="links">
-        <SectionTitle icon={Link2}>Share links</SectionTitle>
-        {links.length ? (
-          <ul className={rowsClass}>
+      {editable && limit > schedules.length ? (
+        <div className="mt-8">
+          <Section icon={Plus} title="New schedule">
+            <ScheduleForm targets={verified} tags={tags} />
+          </Section>
+        </div>
+      ) : null}
+      {editable && !limit ? (
+        <div className="mt-8">
+          <Notice kind="lamp">Emailed reports come with paid plans. <Link href="/app/billing" className="sl-link">See plans</Link></Notice>
+        </div>
+      ) : null}
+
+      <div className="mt-8">
+        <Section id="pdfs" icon={FileText} title="PDF reports">
+          {reports.length ? (
+            <Sheet columns={PDF_COLUMNS} label="PDF reports" minWidth="820px">
+              {reports.map((report) => (
+                <tr key={report.id}>
+                  <Cell>
+                    <span className={STATUS_CHIP[report.status].className}>{STATUS_CHIP[report.status].label}</span>
+                  </Cell>
+                  <TitleCell icon={FileText}>
+                    {report.title}
+                    {report.error ? <span className="block text-xs font-normal text-critical">{report.error}</span> : null}
+                  </TitleCell>
+                  <Cell muted>{report.recipients.length ? report.recipients.join(", ") : "Not emailed"}</Cell>
+                  <Cell muted>{timeAgo(report.createdAt)}</Cell>
+                  <Cell align="right">
+                    {report.status === "done" ? (
+                      <a href={`/app/reports/${report.id}/pdf`} className={buttonClass("ghost")}>
+                        <Download aria-hidden="true" />
+                        PDF, {Math.max(1, Math.round(report.size / KB))} KB
+                      </a>
+                    ) : null}
+                  </Cell>
+                </tr>
+              ))}
+            </Sheet>
+          ) : (
+            <Empty title="No PDFs yet" icon={FileText}>
+              <p>Open the <Link href="/app/report" className="sl-link">Live report</Link> and press Make PDF.</p>
+            </Empty>
+          )}
+        </Section>
+      </div>
+
+      <div className="mt-8">
+        <Section id="links" icon={Link2} title="Share links">
+          <Sheet
+            columns={editable ? [...LINK_COLUMNS, LINK_ACTIONS] : LINK_COLUMNS}
+            label="Share links"
+            minWidth="820px"
+            empty={links.length ? undefined : <>No live share links. Make one from the <Link href="/app/report" className="sl-link">Live report</Link> page.</>}
+          >
             {links.map((link) => (
-              <li key={link.id} className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4">
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold text-fg-1">{link.label || scopeText(link, hosts)}</span>
-                  <span className="block text-sm text-fg-4">{REPORT_KIND_LABEL[link.kind]}, {scopeText(link, hosts)}. Made {timeAgo(link.createdAt)}, ends {link.expiresAt.toLocaleDateString("en-US", { dateStyle: "medium" })}.</span>
-                </span>
+              <tr key={link.id}>
+                <TitleCell icon={Link2}>{link.label || scopeText(link, hosts)}</TitleCell>
+                <Cell>{REPORT_KIND_LABEL[link.kind]}</Cell>
+                <Cell>{scopeText(link, hosts)}</Cell>
+                <Cell muted>{timeAgo(link.createdAt)}</Cell>
+                <Cell muted>{mediumDate(link.expiresAt)}</Cell>
                 {editable ? (
-                  <form action={revokeLink}>
-                    <input type="hidden" name="linkId" value={link.id} />
-                    <button type="submit" className={buttonClass("ghost")}><Trash2 aria-hidden="true" />Turn off</button>
-                  </form>
+                  <Cell align="right">
+                    <form action={revokeLink}>
+                      <input type="hidden" name="linkId" value={link.id} />
+                      <button type="submit" className={buttonClass("ghost")}><Trash2 aria-hidden="true" />Turn off</button>
+                    </form>
+                  </Cell>
                 ) : null}
-              </li>
+              </tr>
             ))}
-          </ul>
-        ) : (
-          <p className={`p-5 text-fg-3 ${panelClass}`}>No live share links. Make one from the <Link href="/app/report" className="sl-link">Live report</Link> page.</p>
-        )}
-      </section>
+          </Sheet>
+        </Section>
+      </div>
     </>
   );
 }

@@ -1,8 +1,10 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { FileDown, Link2 } from "lucide-react";
-import { Flash, param, type SearchParams } from "@/components/app/PageTitle";
+import { FileDown, FileText, Globe, Link2, SlidersHorizontal, Tag } from "lucide-react";
+import { Prop, Props, Section } from "@/components/app/Kit";
+import { PAGE_ICON } from "@/components/icons";
+import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { PrintButton } from "@/components/app/PrintButton";
 import { ReportView } from "@/components/report/ReportView";
 import { buttonClass, inputClass } from "@/components/ui";
@@ -14,7 +16,7 @@ import { createShareLink, makePdf } from "../report-actions";
 export const metadata: Metadata = { title: "Security report" };
 
 const PILL =
-  "inline-flex h-8 items-center rounded-full px-3 text-[13.5px] font-semibold text-fg-3 shadow-[inset_0_0_0_1px_var(--line-strong)] transition-colors duration-[var(--dur-out)] hover:bg-bg-6 hover:text-fg-1 hover:duration-0";
+  "inline-flex h-7 max-w-full items-center truncate rounded-full px-2.5 text-[12.5px] font-semibold text-fg-3 shadow-[inset_0_0_0_1px_var(--line-strong)] transition-colors duration-[var(--dur-out)] hover:bg-bg-6 hover:text-fg-1 hover:duration-0";
 const PILL_ON = "bg-fg-1 !text-ground shadow-none hover:!bg-fg-1";
 
 function Pill({ query, name, value, label, mono = false }: { readonly query: Record<string, string>; readonly name: string; readonly value: string; readonly label: string; readonly mono?: boolean }): ReactNode {
@@ -24,18 +26,9 @@ function Pill({ query, name, value, label, mono = false }: { readonly query: Rec
   if (name === "target" && value) next.delete("tag");
   if (name === "tag" && value) next.delete("target");
   return (
-    <Link href={`/app/report?${next.toString()}`} aria-current={active ? "true" : undefined} className={`${PILL} ${active ? PILL_ON : ""} ${mono ? "font-mono text-[12.5px]" : ""}`}>
+    <Link href={`/app/report?${next.toString()}`} aria-current={active ? "true" : undefined} className={`${PILL} ${active ? PILL_ON : ""} ${mono ? "font-mono text-[12px]" : ""}`}>
       {label}
     </Link>
-  );
-}
-
-function Row({ label, children }: { readonly label: string; readonly children: ReactNode }): ReactNode {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="mr-1 w-20 text-sm font-semibold text-fg-4">{label}</span>
-      {children}
-    </div>
   );
 }
 
@@ -60,64 +53,78 @@ export default async function ReportPage({ searchParams }: { readonly searchPara
   const [data, brand, targets, tags] = await Promise.all([reportData(workspace.id, workspace.name, scope), brandFor(workspace.id), listTargets(workspace.id), listTags(workspace.id)]);
   const verified = targets.filter((item) => item.verifiedAt);
   const editable = canEdit(workspace);
+  const actions = (
+    <>
+      {editable ? (
+        <form action={createShareLink} className="flex gap-2">
+          <ScopeFields scope={scope} />
+          <select name="days" defaultValue="30" aria-label="Link lasts" className={`${inputClass} !w-auto`}>
+            <option value="7">Link for 7 days</option>
+            <option value="30">Link for 30 days</option>
+            <option value="90">Link for 90 days</option>
+          </select>
+          <button type="submit" className={buttonClass("shade")}>
+            <Link2 aria-hidden="true" />
+            Share link
+          </button>
+        </form>
+      ) : null}
+      {editable ? (
+        <form action={makePdf}>
+          <ScopeFields scope={scope} />
+          <button type="submit" className={buttonClass("shade")}>
+            <FileDown aria-hidden="true" />
+            Make PDF
+          </button>
+        </form>
+      ) : null}
+      <PrintButton />
+    </>
+  );
   return (
     <>
-      <Flash error={param(raw.error)} />
-      <div className={`no-print mx-auto mb-6 max-w-3xl space-y-3 rounded-lg bg-bg-7 p-4 contour`}>
-        <Row label="Report">
-          {REPORT_KINDS.map((kind) => (
-            <Pill key={kind} query={query} name="kind" value={kind === "executive" ? "" : kind} label={REPORT_KIND_LABEL[kind]} />
-          ))}
-        </Row>
-        {verified.length > 1 ? (
-          <Row label="Target">
-            <Pill query={query} name="target" value="" label="All" />
-            {verified.map((item) => (
-              <Pill key={item.id} query={query} name="target" value={item.id} label={item.host} mono />
-            ))}
-          </Row>
-        ) : null}
-        {tags.length ? (
-          <Row label="Tag">
-            <Pill query={query} name="tag" value="" label="Any" />
-            {tags.map((item) => (
-              <Pill key={item} query={query} name="tag" value={item} label={item} />
-            ))}
-          </Row>
-        ) : null}
+      <div className="no-print">
+        <PageTitle title="Live report" icon={PAGE_ICON.report} action={actions}>
+          The report your clients see, built from today&apos;s findings.
+        </PageTitle>
+        <Flash error={param(raw.error)} />
       </div>
-      <ReportView
-        data={data}
-        brand={brand}
-        actions={
-          <>
-            {editable ? (
-              <form action={createShareLink} className="flex gap-2">
-                <ScopeFields scope={scope} />
-                <select name="days" defaultValue="30" aria-label="Link lasts" className={`${inputClass} !w-auto`}>
-                  <option value="7">Link for 7 days</option>
-                  <option value="30">Link for 30 days</option>
-                  <option value="90">Link for 90 days</option>
-                </select>
-                <button type="submit" className={buttonClass("shade")}>
-                  <Link2 aria-hidden="true" />
-                  Share link
-                </button>
-              </form>
-            ) : null}
-            {editable ? (
-              <form action={makePdf}>
-                <ScopeFields scope={scope} />
-                <button type="submit" className={buttonClass("shade")}>
-                  <FileDown aria-hidden="true" />
-                  Make PDF
-                </button>
-              </form>
-            ) : null}
-            <PrintButton />
-          </>
-        }
-      />
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px] print:block">
+        <ReportView data={data} brand={brand} />
+        <aside className="no-print">
+          <Section icon={SlidersHorizontal} title="Showing">
+            <Props>
+              <Prop icon={FileText} label="Report">
+                <span className="flex flex-wrap gap-1.5">
+                  {REPORT_KINDS.map((kind) => (
+                    <Pill key={kind} query={query} name="kind" value={kind === "executive" ? "" : kind} label={REPORT_KIND_LABEL[kind]} />
+                  ))}
+                </span>
+              </Prop>
+              {verified.length > 1 ? (
+                <Prop icon={Globe} label="Target">
+                  <span className="flex flex-wrap gap-1.5">
+                    <Pill query={query} name="target" value="" label="All" />
+                    {verified.map((item) => (
+                      <Pill key={item.id} query={query} name="target" value={item.id} label={item.host} mono />
+                    ))}
+                  </span>
+                </Prop>
+              ) : null}
+              {tags.length ? (
+                <Prop icon={Tag} label="Tag">
+                  <span className="flex flex-wrap gap-1.5">
+                    <Pill query={query} name="tag" value="" label="Any" />
+                    {tags.map((item) => (
+                      <Pill key={item} query={query} name="tag" value={item} label={item} />
+                    ))}
+                  </span>
+                </Prop>
+              ) : null}
+            </Props>
+          </Section>
+        </aside>
+      </div>
     </>
   );
 }

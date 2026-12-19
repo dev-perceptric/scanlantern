@@ -48,9 +48,11 @@ export default async function AppLayout({ children }: { readonly children: React
           </div>
         </div>
       </aside>
-      <main className="mx-auto w-full max-w-6xl px-5 py-6 md:px-10 md:py-8">
+      <main className="w-full px-5 py-6 md:px-10 md:py-8">
+        <div className="mx-auto w-full max-w-[1180px]">
         <PathBar workspace={workspace.name} />
         {children}
+        </div>
       </main>
     </div>
   );

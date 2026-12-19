@@ -1,13 +1,14 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { CalendarClock, Globe, KeyRound, Save } from "lucide-react";
+import { CalendarClock, Clock, Globe, KeyRound, Repeat, Save, SquareCheck } from "lucide-react";
 import { PAGE_ICON } from "@/components/icons";
+import { Cell, Section, Sheet, TitleCell, type Column } from "@/components/app/Kit";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { ScanChecklist } from "@/components/app/ScanPicker";
 import { ScheduleFields } from "@/components/app/ScheduleFields";
 import { CheckAll } from "@/components/app/TimeZoneSelect";
-import { Empty, SectionTitle, buttonClass, panelClass, timeAgo } from "@/components/ui";
+import { Empty, buttonClass, panelClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { fastestSchedule, planFor, type Plan, type Schedule } from "@/lib/plans";
 import { listTargets, type TargetRow } from "@/lib/queries";
@@ -22,6 +23,14 @@ const byNextScan = (a: TargetRow, b: TargetRow): number =>
   (a.nextRunAt?.getTime() ?? Number.POSITIVE_INFINITY) - (b.nextRunAt?.getTime() ?? Number.POSITIVE_INFINITY) || a.host.localeCompare(b.host);
 
 const firstPick = (plan: Plan): Schedule => (plan.schedules.includes("weekly") ? "weekly" : fastestSchedule(plan) ?? "off");
+
+const COLUMNS: readonly Column[] = [
+  { label: "Pick", icon: SquareCheck, align: "center", width: "56px" },
+  { label: "Target", icon: Globe },
+  { label: "Repeats", icon: Repeat },
+  { label: "Next scan", icon: CalendarClock, width: "220px" },
+  { label: "Last scan", icon: Clock, width: "130px" },
+];
 
 function Repeats({ target }: { readonly target: TargetRow }): ReactNode {
   if (target.schedule === "off" || !target.scheduleStart) return <span className="text-fg-4">Off</span>;
@@ -59,62 +68,56 @@ export default async function SchedulesPage({ searchParams }: { readonly searchP
   return (
     <>
       <PageTitle title="Schedules" icon={PAGE_ICON.schedules}>
-        {scheduled} of {targets.length} target{targets.length === 1 ? "" : "s"} scan on their own. Scans start at the time you pick and run one after another.
+        {scheduled} of {targets.length} target{targets.length === 1 ? "" : "s"} scan on their own, one after another.
       </PageTitle>
       <Flash error={param(query.error)} ok={ok} />
       {targets.length ? (
-        <form action={setSchedules} className="space-y-6">
-          {editable ? (
-            <section className={`p-6 sm:p-8 ${panelClass}`}>
-              <SectionTitle icon={CalendarClock}>Set a schedule</SectionTitle>
-              <p className="-mt-1 mb-5 text-sm text-fg-3">Check the targets below, pick when to scan them, then save. Weekly scans repeat on the start day&apos;s weekday. Monthly scans repeat on its date.</p>
-              <ScheduleFields plan={plan} values={{ schedule: firstPick(plan), start: null, timeZone: workspace.timeZone }} disabled={false} wide />
-              <div className="mt-5">
-                <ScanChecklist checks={null} disabled={false} plan={plan} />
-              </div>
-              <button type="submit" className={`mt-6 ${buttonClass("primary")}`}>
-                <Save aria-hidden="true" />
-                Save for checked targets
-              </button>
-            </section>
-          ) : null}
-          <div className={`overflow-x-auto ${panelClass}`}>
-            <table className="sl-table min-w-[720px]">
-              <thead>
-                <tr>
-                  <th className="w-10">
-                    <CheckAll disabled={!editable} />
-                  </th>
-                  <th>Target</th>
-                  <th>Repeats</th>
-                  <th>Next scan</th>
-                  <th>Last scan</th>
+        <form action={setSchedules}>
+          <Section
+            icon={Globe}
+            title="Targets"
+            meta={
+              <label className="inline-flex items-center gap-2">
+                <CheckAll disabled={!editable} />
+                Check all
+              </label>
+            }
+          >
+            <Sheet columns={COLUMNS} label="Target schedules" minWidth="720px">
+              {targets.map((target) => (
+                <tr key={target.id}>
+                  <Cell align="center">
+                    <input type="checkbox" name="targetId" value={target.id} disabled={!editable} aria-label={`Check ${target.host}`} className="size-4 align-middle" />
+                  </Cell>
+                  <TitleCell href={`/app/targets/${target.id}#schedule`} icon={Globe}>
+                    <span className="font-mono text-[12.5px]">{target.host}</span>
+                  </TitleCell>
+                  <Cell>
+                    <Repeats target={target} />
+                  </Cell>
+                  <Cell>
+                    <NextScan target={target} />
+                  </Cell>
+                  <Cell muted>{timeAgo(target.lastScanAt)}</Cell>
                 </tr>
-              </thead>
-              <tbody>
-                {targets.map((target) => (
-                  <tr key={target.id}>
-                    <td>
-                      <input type="checkbox" name="targetId" value={target.id} disabled={!editable} aria-label={`Check ${target.host}`} className="size-4" />
-                    </td>
-                    <td className="sl-cell-host">
-                      <Link href={`/app/targets/${target.id}#schedule`} className="inline-flex items-center gap-2 text-fg-1">
-                        <Globe size={15} className="text-fg-4" aria-hidden="true" />
-                        {target.host}
-                      </Link>
-                    </td>
-                    <td>
-                      <Repeats target={target} />
-                    </td>
-                    <td>
-                      <NextScan target={target} />
-                    </td>
-                    <td className="text-fg-4">{timeAgo(target.lastScanAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </Sheet>
+          </Section>
+          {editable ? (
+            <div className="mt-8">
+              <Section icon={CalendarClock} title="Set a schedule" meta="For the checked targets">
+                <div className={`space-y-5 p-5 ${panelClass}`}>
+                  <ScheduleFields plan={plan} values={{ schedule: firstPick(plan), start: null, timeZone: workspace.timeZone }} disabled={false} wide />
+                  <ScanChecklist checks={null} disabled={false} plan={plan} />
+                  <p className="text-sm text-fg-4">Weekly scans repeat on the start day&apos;s weekday. Monthly scans repeat on its date.</p>
+                  <button type="submit" className={buttonClass("primary")}>
+                    <Save aria-hidden="true" />
+                    Save for checked targets
+                  </button>
+                </div>
+              </Section>
+            </div>
+          ) : null}
         </form>
       ) : (
         <Empty title="No targets yet" icon={CalendarClock}>

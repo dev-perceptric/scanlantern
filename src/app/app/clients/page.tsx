@@ -2,10 +2,11 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { ArrowRight, Building2, Globe, Plus, Trash2, Users } from "lucide-react";
+import { ArrowRight, Award, Building2, Clock, Globe, MoreHorizontal, Plus, Trash2, Users } from "lucide-react";
+import { Cell, Section, Sheet, StatStrip, TitleCell, type Column, type StatItem } from "@/components/app/Kit";
 import { PAGE_ICON, SEVERITY_ICON } from "@/components/icons";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
-import { Empty, Field, GradeBadge, Notice, SectionTitle, buttonClass, inputClass, panelClass, timeAgo } from "@/components/ui";
+import { ButtonLink, Empty, Field, GradeBadge, Notice, buttonClass, inputClass, panelClass, timeAgo } from "@/components/ui";
 import { canManage, requireWorkspace } from "@/lib/auth";
 import { SEVERITIES, SEVERITY_LABEL, type Severity } from "@/lib/findings";
 import { gradeFor } from "@/lib/grade";
@@ -29,71 +30,76 @@ const SEVERITY_TEXT: Readonly<Record<Severity, string>> = { critical: "text-crit
 /** The grade only depends on the worst open severity. */
 const gradeOf = (client: ClientSummary): ReturnType<typeof gradeFor> => gradeFor(SEVERITIES.filter((severity) => client.open[severity] > 0));
 
+const SEVERITY_COLUMNS: readonly Column[] = SHOWN.map((severity) => ({ label: SEVERITY_LABEL[severity], icon: SEVERITY_ICON[severity], align: "right", width: "96px" }));
+
+const CLIENT_COLUMNS: readonly Column[] = [
+  { label: "Client", icon: Building2 },
+  { label: "Grade", icon: Award, align: "center", width: "76px" },
+  { label: "Targets", icon: Globe, align: "right", width: "92px" },
+  { label: "People", icon: Users, align: "right", width: "88px" },
+  ...SEVERITY_COLUMNS,
+  { label: "Last scan", icon: Clock, width: "130px" },
+  { label: "Actions", icon: MoreHorizontal, align: "right", width: "120px" },
+];
+
+function RemoveClient({ client }: { readonly client: ClientSummary }): ReactNode {
+  return (
+    <details className="relative inline-block text-left">
+      <summary className={`${buttonClass("ghost")} cursor-pointer list-none`} aria-label={`Remove ${client.name}`} title="Remove this client">
+        <Trash2 aria-hidden="true" />
+      </summary>
+      <form action={removeClient} className={`absolute right-0 z-10 mt-2 w-80 space-y-3 p-4 ${panelClass}`}>
+        <input type="hidden" name="clientId" value={client.id} />
+        <Field label={`Type ${client.name} to remove it with all its targets, findings and reports`}>
+          <input name="confirm" required autoComplete="off" className={inputClass} />
+        </Field>
+        <button type="submit" className={buttonClass("danger")}>
+          <Trash2 aria-hidden="true" />
+          Remove for good
+        </button>
+      </form>
+    </details>
+  );
+}
+
 function ClientRow({ client, owner }: { readonly client: ClientSummary; readonly owner: boolean }): ReactNode {
   return (
-    <li className={`p-5 ${panelClass}`}>
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
-        {client.targets ? (
-          <GradeBadge grade={gradeOf(client)} />
-        ) : (
-          <span className="grid size-11 shrink-0 place-items-center rounded-md bg-bg-6 text-fg-5" title="No targets yet" aria-label="No grade yet">
-            <Globe size={18} aria-hidden="true" />
-          </span>
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold text-fg-1">{client.name}</p>
-          <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-4">
-            <span className="inline-flex items-center gap-1.5"><Globe size={14} aria-hidden="true" />{client.targets} target{client.targets === 1 ? "" : "s"}</span>
-            <span className="inline-flex items-center gap-1.5"><Users size={14} aria-hidden="true" />{client.people} client {client.people === 1 ? "person" : "people"}</span>
-            <span>{client.lastScanAt ? `Last scan ${timeAgo(client.lastScanAt)}` : "Not scanned yet"}</span>
-          </p>
-        </div>
-        <dl className="flex gap-5">
-          {SHOWN.map((severity) => {
-            const Icon = SEVERITY_ICON[severity];
-            const count = client.open[severity];
-            return (
-              <div key={severity} className="min-w-14">
-                <dt className="flex items-center gap-1 text-xs text-fg-4">
-                  <Icon size={13} aria-hidden="true" className={count ? SEVERITY_TEXT[severity] : "text-fg-6"} />
-                  {SEVERITY_LABEL[severity]}
-                </dt>
-                <dd className={`text-lg font-bold tabular-nums ${count ? "text-fg-1" : "text-fg-5"}`}>{count}</dd>
-              </div>
-            );
-          })}
-        </dl>
-        <form action={switchWorkspace}>
-          <input type="hidden" name="workspaceId" value={client.id} />
-          <button type="submit" className={buttonClass("shade")}>
-            Open
-            <ArrowRight aria-hidden="true" />
-          </button>
-        </form>
-      </div>
-      {owner ? (
-        <details className="mt-3 text-sm">
-          <summary className="cursor-pointer text-fg-4 hover:text-fg-2">Remove this client</summary>
-          <form action={removeClient} className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
-            <input type="hidden" name="clientId" value={client.id} />
-            <Field label={`Type ${client.name} to remove it with all its targets, findings and reports`}>
-              <input name="confirm" required autoComplete="off" className={inputClass} />
-            </Field>
-            <button type="submit" className={buttonClass("ghost")}>
-              <Trash2 aria-hidden="true" />
-              Remove for good
+    <tr>
+      <TitleCell icon={Building2}>{client.name}</TitleCell>
+      <Cell align="center">
+        {client.targets ? <GradeBadge grade={gradeOf(client)} /> : <span className="text-fg-5" title="No targets yet" aria-label="No grade yet">–</span>}
+      </Cell>
+      <Cell num>{client.targets}</Cell>
+      <Cell num>{client.people}</Cell>
+      {SHOWN.map((severity) => {
+        const count = client.open[severity];
+        return (
+          <Cell key={severity} num>
+            <span className={count ? SEVERITY_TEXT[severity] : "text-fg-5"}>{count}</span>
+          </Cell>
+        );
+      })}
+      <Cell muted>{client.lastScanAt ? timeAgo(client.lastScanAt) : "Not yet"}</Cell>
+      <Cell align="right">
+        <span className="inline-flex items-center gap-1.5">
+          <form action={switchWorkspace}>
+            <input type="hidden" name="workspaceId" value={client.id} />
+            <button type="submit" className={buttonClass("shade")}>
+              Open
+              <ArrowRight aria-hidden="true" />
             </button>
           </form>
-        </details>
-      ) : null}
-    </li>
+          {owner ? <RemoveClient client={client} /> : null}
+        </span>
+      </Cell>
+    </tr>
   );
 }
 
 function NewClient(): ReactNode {
   return (
-    <form action={createClient} className={`space-y-5 p-5 ${panelClass}`}>
-      <div className="grid gap-4 sm:grid-cols-2">
+    <form action={createClient} className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-2">
         <Field label="Client name">
           <input name="name" required maxLength={80} placeholder="Bright Smiles Dental" className={inputClass} />
         </Field>
@@ -109,6 +115,8 @@ function NewClient(): ReactNode {
   );
 }
 
+const sumOpen = (clients: readonly ClientSummary[], severity: Severity): number => clients.reduce((total, client) => total + client.open[severity], 0);
+
 export default async function ClientsPage({ searchParams }: { readonly searchParams: SearchParams }): Promise<ReactNode> {
   const { workspace } = await requireWorkspace();
   if (workspace.parentId) redirect("/app");
@@ -116,36 +124,47 @@ export default async function ClientsPage({ searchParams }: { readonly searchPar
   const plan = planFor(workspace.plan);
   const [clients, targets] = await Promise.all([listClients(workspace.id), familyTargetCount(workspace.id)]);
   const manage = canManage(workspace);
+  const canAdd = manage && clients.length < plan.clients;
+  const stats: readonly StatItem[] = [
+    { label: "Client workspaces", value: `${clients.length} of ${plan.clients}`, icon: Building2 },
+    { label: "Targets used", value: `${targets} of ${plan.maxTargets}`, icon: Globe, sub: "Across all clients" },
+    { label: "Critical", value: sumOpen(clients, "critical"), icon: SEVERITY_ICON.critical, tone: "critical" },
+    { label: "High", value: sumOpen(clients, "high"), icon: SEVERITY_ICON.high, tone: "high" },
+    { label: "Medium", value: sumOpen(clients, "medium"), icon: SEVERITY_ICON.medium, tone: "medium" },
+  ];
   return (
     <>
-      <PageTitle title="Clients" icon={PAGE_ICON.clients}>
-        Keep each client in a workspace of its own, with its own targets, findings, reports, alerts and people. Your team opens every client with the role it has here.
+      <PageTitle
+        title="Clients"
+        icon={PAGE_ICON.clients}
+        action={plan.clients && canAdd ? <ButtonLink href="#new" icon={Plus}>Add a client</ButtonLink> : undefined}
+      >
+        Each client gets its own workspace, and your team opens it with the role it has here.
       </PageTitle>
       <Flash error={param(raw.error)} ok={OK_TEXT[param(raw.ok) ?? ""]} />
       {plan.clients ? (
         <>
-          <section id="clients" className="mb-12">
-            <SectionTitle icon={Building2}>Your clients</SectionTitle>
-            {clients.length ? (
-              <ul className="space-y-3">
+          <StatStrip items={stats} />
+          <div className="mt-8">
+            <Section id="clients" icon={Building2} title="Your clients" meta={`${clients.length} of ${plan.clients}`}>
+              <Sheet
+                columns={CLIENT_COLUMNS}
+                label="Your clients"
+                minWidth="980px"
+                empty={clients.length ? undefined : <Empty title="No clients yet" icon={Building2}><p>Add your first client below, then add the domains you look after for them.</p></Empty>}
+              >
                 {clients.map((client) => (
                   <ClientRow key={client.id} client={client} owner={workspace.role === "owner"} />
                 ))}
-              </ul>
-            ) : (
-              <Empty title="No clients yet" icon={Building2}>
-                <p>Add your first client below. Then open it and add the domains and servers you look after for them.</p>
-              </Empty>
-            )}
-            <p className="mt-3 text-sm text-fg-4">
-              {clients.length} of {plan.clients} client workspaces. {targets} of {plan.maxTargets} targets used across all of them.
-            </p>
-          </section>
-          {manage && clients.length < plan.clients ? (
-            <section id="new">
-              <SectionTitle icon={Plus}>Add a client</SectionTitle>
-              <NewClient />
-            </section>
+              </Sheet>
+            </Section>
+          </div>
+          {canAdd ? (
+            <div className="mt-8">
+              <Section id="new" icon={Plus} title="Add a client">
+                <NewClient />
+              </Section>
+            </div>
           ) : null}
         </>
       ) : (

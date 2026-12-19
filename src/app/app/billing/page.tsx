@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { ArrowUpRight, BellRing, Braces, FileScan, Building2, CalendarClock, Check, CircleAlert, CircleCheck, Cpu, CreditCard, Minus, Network, Palette, Receipt, Send, Server, Sparkles, Swords, Target, Upload, Users, type LucideIcon } from "lucide-react";
+import { Activity, ArrowUpRight, BellRing, Braces, FileScan, Building2, CalendarClock, Check, CircleAlert, CircleCheck, Cpu, CreditCard, DollarSign, Gauge, Gem, Leaf, ListChecks, Minus, MousePointerClick, Network, Palette, Receipt, Rocket, Send, Server, Sparkles, Swords, Target, Upload, Users, type LucideIcon } from "lucide-react";
+import { Cell, Prop, Props, Section, Sheet, StatStrip, TitleCell, type Column, type StatItem } from "@/components/app/Kit";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { PAGE_ICON } from "@/components/icons";
-import { IconTile, Notice, SectionTitle, buttonClass, panelClass } from "@/components/ui";
+import { Notice, buttonClass } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
 import { billingReady } from "@/lib/billing";
 import { sql } from "@/lib/db";
-import { PLANS, PLAN_IDS, PORT_DEPTH_LABEL, SCHEDULE_LABEL, fastestSchedule, fileSizeLabel, planFor, type PlanId } from "@/lib/plans";
+import { PLANS, PLAN_IDS, PORT_DEPTH_LABEL, SCHEDULE_LABEL, fastestSchedule, fileSizeLabel, planFor, type Plan, type PlanId } from "@/lib/plans";
+import { fileQuota } from "@/lib/file-scans";
+import { clientCount, familyTargetCount, seatsUsed } from "@/lib/teams";
 import { choosePlan, openPortal } from "./actions";
 
 /** Where a plan's alerts can go, in a few words. */
@@ -60,20 +63,8 @@ function StatusChip({ billing }: { readonly billing: Billing }): ReactNode {
   return null;
 }
 
-function Row({ icon: Icon, label, children }: { readonly icon: LucideIcon; readonly label: string; readonly children: ReactNode }): ReactNode {
-  return (
-    <div className="flex items-center justify-between gap-3 border-t border-line pt-2.5">
-      <dt className="flex shrink-0 items-center gap-2 whitespace-nowrap text-fg-4">
-        <Icon size={15} aria-hidden="true" />
-        {label}
-      </dt>
-      <dd className="text-right text-fg-1">{children}</dd>
-    </div>
-  );
-}
-
 const Yes = ({ on }: { readonly on: boolean }): ReactNode =>
-  on ? <Check size={17} aria-label="Yes" className="ml-auto text-ok" /> : <Minus size={17} aria-label="No" className="ml-auto text-fg-6" />;
+  on ? <Check size={16} aria-label="Yes" className="inline text-ok" /> : <Minus size={16} aria-label="No" className="inline text-fg-6" />;
 
 function PlanButton({ id, current, canPay, hasPaidPlan, ready }: { readonly id: PlanId; readonly current: PlanId; readonly canPay: boolean; readonly hasPaidPlan: boolean; readonly ready: boolean }): ReactNode {
   if (id === current) {
@@ -105,68 +96,77 @@ function PlanButton({ id, current, canPay, hasPaidPlan, ready }: { readonly id: 
   );
 }
 
-function PlanCard(props: { readonly id: PlanId; readonly current: PlanId; readonly canPay: boolean; readonly hasPaidPlan: boolean; readonly ready: boolean }): ReactNode {
-  const plan = PLANS[props.id];
+interface Feature {
+  readonly label: string;
+  readonly icon: LucideIcon;
+  readonly value: (plan: Plan) => ReactNode;
+}
+
+const countOrNo = (count: number): ReactNode => (count ? count : <Yes on={false} />);
+
+const FEATURES: readonly Feature[] = [
+  { label: "Price", icon: CreditCard, value: (plan) => <span className="font-semibold text-fg-1">${plan.priceMonthly}<span className="font-normal text-fg-4"> /mo</span></span> },
+  { label: "Targets", icon: Target, value: (plan) => plan.maxTargets },
+  { label: "Fastest scans", icon: CalendarClock, value: (plan) => fastestLabel(plan) },
+  { label: "Port scan", icon: Network, value: (plan) => PORT_DEPTH_LABEL[plan.ports] },
+  { label: "OpenVAS", icon: Server, value: (plan) => <Yes on={plan.openvas} /> },
+  { label: "Attack, API, login", icon: Swords, value: (plan) => <Yes on={plan.attack} /> },
+  { label: "Internal agents", icon: Cpu, value: (plan) => countOrNo(plan.agents) },
+  { label: "Nessus import", icon: Upload, value: (plan) => <Yes on={plan.nessus} /> },
+  { label: "Alerts to", icon: BellRing, value: (plan) => alertReach(plan.alertKinds) },
+  { label: "File scans a month", icon: FileScan, value: (plan) => `${plan.fileScans.toLocaleString("en-US")}, ${fileSizeLabel(plan.fileMb)} each` },
+  { label: "API", icon: Braces, value: (plan) => <Yes on={plan.api} /> },
+  { label: "Emailed reports", icon: Send, value: (plan) => countOrNo(plan.reportSchedules) },
+  { label: "Your own branding", icon: Palette, value: (plan) => <Yes on={plan.whiteLabel} /> },
+  { label: "People per workspace", icon: Users, value: (plan) => plan.seats },
+  { label: "Client workspaces", icon: Building2, value: (plan) => countOrNo(plan.clients) },
+];
+
+function fastestLabel(plan: Plan): string {
   const fastest = fastestSchedule(plan);
-  const isCurrent = props.id === props.current;
+  return fastest ? SCHEDULE_LABEL[fastest] : "Manual";
+}
+
+const PLAN_ICON: Readonly<Record<PlanId, LucideIcon>> = { free: Leaf, starter: Rocket, pro: Gem, msp: Building2 };
+
+interface Choice {
+  readonly current: PlanId;
+  readonly canPay: boolean;
+  readonly hasPaidPlan: boolean;
+  readonly ready: boolean;
+}
+
+function PlanSheet({ choice }: { readonly choice: Choice }): ReactNode {
+  const columns: readonly Column[] = [
+    { label: "Feature", icon: ListChecks },
+    ...PLAN_IDS.map((id): Column => ({ label: id === choice.current ? `${PLANS[id].name} (yours)` : PLANS[id].name, icon: PLAN_ICON[id], align: "center", width: "17%" })),
+  ];
   return (
-    <div className={`flex flex-col ${isCurrent ? "sl-card sl-card--featured" : "sl-card"}`}>
-      <div className="flex items-center justify-between">
-        <span className="font-bold text-fg-1">{plan.name}</span>
-        {isCurrent ? <span className="text-sm font-semibold text-lamp-ink">Current</span> : null}
-      </div>
-      <p className="title-2 mt-3 text-fg-1">
-        ${plan.priceMonthly}
-        <span className="small text-fg-4"> a month</span>
-      </p>
-      <dl className="mt-5 mb-6 space-y-2.5 text-sm">
-        <Row icon={Target} label="Targets">
-          {plan.maxTargets}
-        </Row>
-        <Row icon={CalendarClock} label="Fastest scans">
-          {fastest ? SCHEDULE_LABEL[fastest] : "Manual"}
-        </Row>
-        <Row icon={Network} label="Port scan">
-          {PORT_DEPTH_LABEL[plan.ports]}
-        </Row>
-        <Row icon={Server} label="OpenVAS">
-          <Yes on={plan.openvas} />
-        </Row>
-        <Row icon={Swords} label="Attack, API, login">
-          <Yes on={plan.attack} />
-        </Row>
-        <Row icon={Cpu} label="Internal agents">
-          {plan.agents ? plan.agents : <Yes on={false} />}
-        </Row>
-        <Row icon={Upload} label="Nessus import">
-          <Yes on={plan.nessus} />
-        </Row>
-        <Row icon={BellRing} label="Alerts to">
-          {alertReach(plan.alertKinds)}
-        </Row>
-        <Row icon={FileScan} label="File scans a month">
-          {plan.fileScans.toLocaleString("en-US")}, up to {fileSizeLabel(plan.fileMb)} each
-        </Row>
-        <Row icon={Braces} label="API">
-          <Yes on={plan.api} />
-        </Row>
-        <Row icon={Send} label="Emailed reports">
-          {plan.reportSchedules ? plan.reportSchedules : <Yes on={false} />}
-        </Row>
-        <Row icon={Palette} label="Your own branding">
-          <Yes on={plan.whiteLabel} />
-        </Row>
-        <Row icon={Users} label="People per workspace">
-          {plan.seats}
-        </Row>
-        <Row icon={Building2} label="Client workspaces">
-          {plan.clients ? plan.clients : <Yes on={false} />}
-        </Row>
-      </dl>
-      <div className="mt-auto">
-        <PlanButton {...props} />
-      </div>
-    </div>
+    <Sheet columns={columns} label="Plans" minWidth="860px">
+      {FEATURES.map((feature) => (
+        <tr key={feature.label}>
+          <TitleCell icon={feature.icon}>{feature.label}</TitleCell>
+          {PLAN_IDS.map((id) => (
+            <Cell key={id} align="center">
+              <span className={id === choice.current ? "font-medium text-fg-1" : "text-fg-2"}>{feature.value(PLANS[id])}</span>
+            </Cell>
+          ))}
+        </tr>
+      ))}
+      <tr>
+        <Cell muted>
+          <span className="inline-flex items-center gap-2">
+            <MousePointerClick size={15} aria-hidden="true" />
+            Choose
+          </span>
+        </Cell>
+        {PLAN_IDS.map((id) => (
+          <Cell key={id} align="center">
+            <PlanButton id={id} {...choice} />
+          </Cell>
+        ))}
+      </tr>
+    </Sheet>
   );
 }
 
@@ -182,6 +182,8 @@ function ClientBilling({ name, plan }: { readonly name: string; readonly plan: s
   );
 }
 
+const ofLimit = (used: number, limit: number): string => `${used.toLocaleString("en-US")} of ${limit.toLocaleString("en-US")}`;
+
 export default async function BillingPage({ searchParams }: { readonly searchParams: SearchParams }): Promise<ReactNode> {
   const query = await searchParams;
   const { workspace } = await requireWorkspace();
@@ -192,10 +194,30 @@ export default async function BillingPage({ searchParams }: { readonly searchPar
   const current = PLAN_IDS.find((id) => PLANS[id] === plan) ?? "free";
   const canPay = workspace.role === "owner" || workspace.role === "admin";
   const ready = billingReady();
-  const renews = billing.periodEnd && !billing.cancelAtEnd && current !== "free" ? `Renews on ${dateText(billing.periodEnd)}.` : "";
+  const [targets, seats, files, clients] = await Promise.all([familyTargetCount(workspace.id), seatsUsed(workspace.id), fileQuota(workspace.id, plan), clientCount(workspace.id)]);
+  const usage: readonly StatItem[] = [
+    { label: "Targets", value: ofLimit(targets, plan.maxTargets), icon: Target, href: "/app/targets", tone: targets >= plan.maxTargets ? "high" : undefined },
+    { label: "People", value: ofLimit(seats, plan.seats), icon: Users, href: "/app/team", tone: seats >= plan.seats ? "high" : undefined, sub: "Counting open invites" },
+    { label: "File scans this month", value: ofLimit(files.used, files.limit), icon: FileScan, tone: files.used >= files.limit ? "high" : undefined },
+    ...(plan.clients ? [{ label: "Client workspaces", value: ofLimit(clients, plan.clients), icon: Building2, href: "/app/clients" }] : []),
+  ];
+  const portal = billing.customer && canPay && ready;
   return (
     <>
-      <PageTitle title="Billing" icon={PAGE_ICON.billing}>
+      <PageTitle
+        title="Billing"
+        icon={PAGE_ICON.billing}
+        action={
+          portal ? (
+            <form action={openPortal}>
+              <button type="submit" className={buttonClass("shade")}>
+                <Receipt aria-hidden="true" />
+                Card, invoices and cancel
+              </button>
+            </form>
+          ) : undefined
+        }
+      >
         Pick the plan that fits. Stripe handles your card, receipts and invoices.
       </PageTitle>
       <Flash error={param(query.error)} ok={OK_TEXT[param(query.ok) ?? ""]} />
@@ -210,34 +232,32 @@ export default async function BillingPage({ searchParams }: { readonly searchPar
         </div>
       )}
 
-      <section className={`mb-10 flex flex-wrap items-center gap-6 overflow-hidden p-6 sm:p-8 ${panelClass}`}>
-        <IconTile icon={CreditCard} tone="lamp" size="l" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="title-3 text-fg-1">{plan.name} plan</p>
-            <StatusChip billing={billing} />
-          </div>
-          <p className="mt-1 text-fg-3">
-            ${plan.priceMonthly} a month. {renews}
-          </p>
-        </div>
-        {billing.customer && canPay && ready ? (
-          <form action={openPortal}>
-            <button type="submit" className={buttonClass("shade")}>
-              <Receipt aria-hidden="true" />
-              Card, invoices and cancel
-            </button>
-          </form>
-        ) : null}
-      </section>
-
-      <SectionTitle icon={Sparkles}>Plans</SectionTitle>
-      <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
-        {PLAN_IDS.map((id) => (
-          <PlanCard key={id} id={id} current={current} canPay={canPay} hasPaidPlan={current !== "free" && billing.customer} ready={ready} />
-        ))}
+      <div className="grid gap-8 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <Section icon={CreditCard} title="Your plan">
+          <Props>
+            <Prop icon={PLAN_ICON[current]} label="Plan">
+              <span className="font-semibold text-fg-1">{plan.name}</span>
+            </Prop>
+            <Prop icon={Activity} label="Status">
+              <StatusChip billing={billing} />
+            </Prop>
+            <Prop icon={DollarSign} label="Price">${plan.priceMonthly} a month</Prop>
+            <Prop icon={CalendarClock} label={billing.cancelAtEnd ? "Ends" : "Renews"}>
+              {billing.periodEnd && current !== "free" ? dateText(billing.periodEnd) : null}
+            </Prop>
+          </Props>
+        </Section>
+        <Section icon={Gauge} title="Usage">
+          <StatStrip items={usage} />
+        </Section>
       </div>
-      <p className="mt-6 text-sm text-fg-4">Prices are in US dollars. Upgrades start right away; Stripe charges the difference for the rest of the month.</p>
+
+      <div className="mt-8">
+        <Section icon={Sparkles} title="Plans" meta="Prices in US dollars">
+          <PlanSheet choice={{ current, canPay, hasPaidPlan: current !== "free" && billing.customer, ready }} />
+        </Section>
+        <p className="mt-3 text-[13px] text-fg-4">Upgrades start right away; Stripe charges the difference for the rest of the month.</p>
+      </div>
     </>
   );
 }

@@ -188,3 +188,89 @@
 /* ---------- Links ---------- */
 .w-app.sl-tech .sl-link { text-decoration-color: color-mix(in oklab, var(--lamp) 50%, transparent); }
 .w-app.sl-tech ::selection { background: var(--w-lime); color: #000; }
+
+/* ======================================================================
+ * App kit (Kit.tsx): sections, spreadsheet tables, property lists, stat strips.
+ * Every screen is built from these, so sizes and rhythm match across screens.
+ * ====================================================================== */
+
+/* Sections: same gap everywhere. */
+.w-app.sl-tech .sl-section + .sl-section { margin-top: 32px; }
+.w-app.sl-tech .sl-section__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; margin-bottom: 10px; }
+.w-app.sl-tech .sl-section__head .sl-section-title { margin: 0; }
+
+/* Spreadsheet tables (Sheet) and the older .sl-table, styled the same. */
+.w-app.sl-tech .sl-sheet-wrap { overflow-x: auto; background: var(--bg-7); box-shadow: 0 0 0 1px var(--line); }
+.w-app.sl-tech .sl-sheet,
+.w-app.sl-tech .sl-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; line-height: 19px; font-variant-numeric: tabular-nums; }
+.w-app.sl-tech .sl-sheet th,
+.w-app.sl-tech .sl-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 34px;
+  padding: 0 10px;
+  background: var(--ground-deep);
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  color: var(--fg-4);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.w-app.sl-tech .sl-sheet th svg { color: var(--fg-5); }
+.w-app.sl-tech .sl-sheet td,
+.w-app.sl-tech .sl-table td {
+  height: 40px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  color: var(--fg-2);
+  vertical-align: middle;
+}
+.w-app.sl-tech .sl-sheet tr > :last-child,
+.w-app.sl-tech .sl-table tr > :last-child { border-right: 0; }
+.w-app.sl-tech .sl-sheet tbody tr:last-child td,
+.w-app.sl-tech .sl-table tbody tr:last-child td { border-bottom: 0; }
+.w-app.sl-tech .sl-sheet tbody tr:hover td,
+.w-app.sl-tech .sl-table tbody tr:hover td { background: var(--lamp-soft); }
+.w-app.sl-tech .sl-sheet a { color: inherit; text-decoration: none; }
+.w-app.sl-tech .sl-sheet a:hover .font-medium { text-decoration: underline; text-underline-offset: 3px; }
+.w-app.sl-tech .sl-sheet-empty { padding: 28px 16px; text-align: center; color: var(--fg-4); font-size: 13px; border-top: 1px solid var(--line); }
+.w-app.sl-tech .sl-sheet-wrap > .sl-table, .w-app.sl-tech .overflow-x-auto > .sl-table { box-shadow: none; }
+
+/* Notion-style property list. */
+.w-app.sl-tech .sl-props { display: flex; flex-direction: column; }
+.w-app.sl-tech .sl-prop { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: start; gap: 12px; min-height: 34px; padding: 6px 8px; margin: 0 -8px; }
+.w-app.sl-tech .sl-prop:hover { background: var(--bg-6); }
+.w-app.sl-tech .sl-prop dt { display: flex; align-items: center; gap: 8px; min-height: 22px; color: var(--fg-4); font-size: 13px; }
+.w-app.sl-tech .sl-prop dt svg { flex: none; color: var(--fg-5); }
+.w-app.sl-tech .sl-prop dd { min-height: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--fg-1); font-size: 13.5px; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .w-app.sl-tech .sl-prop { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Stat strip: one row of numbers. */
+.w-app.sl-tech .sl-stats { display: grid; gap: 1px; background: var(--line); box-shadow: 0 0 0 1px var(--line); }
+@media (max-width: 639px) { .w-app.sl-tech .sl-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+.w-app.sl-tech .sl-stat { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--bg-7); color: inherit; text-decoration: none; }
+.w-app.sl-tech .sl-stat--link:hover { background: var(--bg-6); }
+.w-app.sl-tech .sl-stat dt { display: flex; align-items: center; gap: 6px; color: var(--fg-4); font-size: 12.5px; }
+.w-app.sl-tech .sl-stat dt svg { color: var(--fg-5); }
+.w-app.sl-tech .sl-stat dd { font-family: var(--font-mono); font-size: 24px; line-height: 1; font-weight: 500; letter-spacing: -0.03em; color: var(--fg-1); }
+.w-app.sl-tech .sl-stat dd[data-zero] { color: var(--fg-5); }
+.w-app.sl-tech .sl-stat__sub { font-size: 12px; color: var(--fg-4); }
+.w-app.sl-tech .sl-stat--critical dd, .w-app.sl-tech .sl-stat--critical dt svg { color: var(--critical); }
+.w-app.sl-tech .sl-stat--high dd, .w-app.sl-tech .sl-stat--high dt svg { color: var(--high); }
+.w-app.sl-tech .sl-stat--medium dd, .w-app.sl-tech .sl-stat--medium dt svg { color: var(--medium); }
+.w-app.sl-tech .sl-stat--low dd, .w-app.sl-tech .sl-stat--low dt svg { color: var(--low); }
+.w-app.sl-tech .sl-stat--ok dd, .w-app.sl-tech .sl-stat--ok dt svg { color: var(--ok); }
+.w-app.sl-tech .sl-stat--lamp dd, .w-app.sl-tech .sl-stat--lamp dt svg { color: var(--lamp-ink); }
+
+/* Page header: one size on every screen. */
+.w-app.sl-tech .sl-page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding-bottom: 18px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
+.w-app.sl-tech .sl-page-head h1 { font-family: var(--font-mono); font-size: 24px; line-height: 30px; font-weight: 500; letter-spacing: -0.035em; color: var(--fg-1); overflow-wrap: anywhere; }
+.w-app.sl-tech .sl-page-head__icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--lamp-ink); background: var(--bg-7); }
+.w-app.sl-tech .sl-page-head__lead { margin-top: 4px; max-width: 72ch; font-size: 13.5px; line-height: 20px; color: var(--fg-4); }

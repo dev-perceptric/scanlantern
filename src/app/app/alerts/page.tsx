@@ -1,12 +1,13 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { BellRing, CodeXml, History, KeyRound, Mail, MessageSquareText, Pause, Play, Plus, Send, Trash2, Users, Webhook, type LucideIcon } from "lucide-react";
+import { Activity, BellRing, CircleDashed, Clock, CodeXml, Filter, History, Info, KeyRound, Mail, MessageSquareText, MoreHorizontal, Pause, Play, Plus, Radio, RotateCw, Send, Trash2, Users, Webhook, Zap, type LucideIcon } from "lucide-react";
+import { Cell, Section, Sheet, TitleCell, type Column } from "@/components/app/Kit";
 import { PAGE_ICON } from "@/components/icons";
 import { AlertKindFields } from "@/components/app/AlertKindFields";
 import { AutoRefresh } from "@/components/app/AutoRefresh";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
-import { Field, Notice, SectionTitle, buttonClass, inputClass, panelClass, rowsClass, timeAgo } from "@/components/ui";
+import { Field, Notice, buttonClass, inputClass, panelClass, timeAgo } from "@/components/ui";
 import { ALERT_EVENTS, CHANNEL_LABEL, EVENT_HINT, EVENT_LABEL, isAlertEvent, type ChannelKind } from "@/lib/alert-types";
 import { listChannels, listDeliveries, webhookSecrets, type AlertChannel, type Delivery } from "@/lib/alerts";
 import { canEdit, requireWorkspace } from "@/lib/auth";
@@ -46,58 +47,67 @@ function ChannelState({ channel }: { readonly channel: AlertChannel }): ReactNod
   return <span className="sl-chip sl-chip--lamp">Not used yet</span>;
 }
 
-function ChannelCard({ channel, secret, editable }: { readonly channel: AlertChannel; readonly secret: string | undefined; readonly editable: boolean }): ReactNode {
-  const Icon = KIND_ICON[channel.kind];
+const CHANNEL_COLUMNS: readonly Column[] = [
+  { label: "Channel", icon: Radio },
+  { label: "Status", icon: Activity, width: "150px" },
+  { label: "Events", icon: Zap },
+  { label: "Covers", icon: Filter, width: "190px" },
+  { label: "Last try", icon: Clock, width: "110px" },
+];
+const ACTION_COLUMN: Column = { label: "Actions", icon: MoreHorizontal, align: "right", width: "290px" };
+
+function ChannelRow({ channel, secret, editable }: { readonly channel: AlertChannel; readonly secret: string | undefined; readonly editable: boolean }): ReactNode {
   const findingEvents = channel.events.some((event) => event === "finding.new" || event === "finding.fixed");
   return (
-    <li className={`flex flex-col gap-4 p-5 lg:flex-row lg:items-start ${panelClass} ${channel.enabled ? "" : "opacity-70"}`}>
-      <Icon size={20} aria-hidden="true" className="mt-0.5 hidden shrink-0 text-lamp lg:block" />
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-fg-1">{channel.name}</span>
-          <ChannelState channel={channel} />
-        </p>
-        <p className="mt-1 text-sm text-fg-3">
-          {CHANNEL_LABEL[channel.kind]} to <span className="font-mono text-fg-2">{channel.destination}</span>
-        </p>
-        <p className="mt-2 flex flex-wrap gap-1.5">
+    <tr className={channel.enabled ? undefined : "opacity-70"}>
+      <TitleCell icon={KIND_ICON[channel.kind]} sub={channel.destination}>
+        {channel.name}
+        <span className="ml-2 text-[12px] font-normal text-fg-4">{CHANNEL_LABEL[channel.kind]}</span>
+      </TitleCell>
+      <Cell>
+        <ChannelState channel={channel} />
+        {channel.lastStatus === "failed" && channel.lastError ? <span className="mt-1 block text-xs text-critical">{channel.lastError}</span> : null}
+      </Cell>
+      <Cell>
+        <span className="flex flex-wrap gap-1">
           {channel.events.map((event) => (
             <span key={event} className="sl-chip">{EVENT_LABEL[event]}</span>
           ))}
-        </p>
-        <p className="mt-2 text-sm text-fg-4">
-          {findingEvents ? `Problems rated ${SEVERITY_LABEL[channel.minSeverity].toLowerCase()} and up` : "All severities"}
-          {channel.tag ? `, only targets tagged ${channel.tag}` : ", all targets"}.
-          {channel.lastSentAt ? ` Last try ${timeAgo(channel.lastSentAt)}.` : ""}
-        </p>
-        {channel.lastStatus === "failed" && channel.lastError ? <p className="mt-1 text-sm text-critical">{channel.lastError}</p> : null}
-        {editable && secret ? (
-          <details className="mt-3 text-sm">
-            <summary className="flex cursor-pointer items-center gap-1.5 text-fg-2"><KeyRound size={14} aria-hidden="true" />Signing secret</summary>
-            <input readOnly value={secret} aria-label="Signing secret" className={`${inputClass} mt-2 font-mono text-sm`} />
-          </details>
-        ) : null}
-      </div>
+        </span>
+      </Cell>
+      <Cell muted>
+        <span className="block">{findingEvents ? `${SEVERITY_LABEL[channel.minSeverity]} and up` : "All severities"}</span>
+        <span className="block">{channel.tag ? `Tagged ${channel.tag}` : "All targets"}</span>
+      </Cell>
+      <Cell muted>{channel.lastSentAt ? timeAgo(channel.lastSentAt) : "Never"}</Cell>
       {editable ? (
-        <div className="flex flex-wrap gap-2">
-          <form action={sendTest}>
-            <input type="hidden" name="channelId" value={channel.id} />
-            <button type="submit" className={buttonClass("shade")}><Send aria-hidden="true" />Send test</button>
-          </form>
-          <form action={toggleChannel}>
-            <input type="hidden" name="channelId" value={channel.id} />
-            <button type="submit" className={buttonClass("ghost")}>
-              {channel.enabled ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-              {channel.enabled ? "Pause" : "Resume"}
-            </button>
-          </form>
-          <form action={removeChannel}>
-            <input type="hidden" name="channelId" value={channel.id} />
-            <button type="submit" className={buttonClass("ghost")}><Trash2 aria-hidden="true" />Remove</button>
-          </form>
-        </div>
+        <Cell align="right">
+          <span className="inline-flex flex-wrap justify-end gap-1.5">
+            <form action={sendTest}>
+              <input type="hidden" name="channelId" value={channel.id} />
+              <button type="submit" className={buttonClass("shade")}><Send aria-hidden="true" />Send test</button>
+            </form>
+            <form action={toggleChannel}>
+              <input type="hidden" name="channelId" value={channel.id} />
+              <button type="submit" className={buttonClass("ghost")}>
+                {channel.enabled ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+                {channel.enabled ? "Pause" : "Resume"}
+              </button>
+            </form>
+            <form action={removeChannel}>
+              <input type="hidden" name="channelId" value={channel.id} />
+              <button type="submit" className={buttonClass("ghost")}><Trash2 aria-hidden="true" />Remove</button>
+            </form>
+          </span>
+          {secret ? (
+            <details className="mt-2 text-left text-sm">
+              <summary className="flex cursor-pointer items-center justify-end gap-1.5 text-fg-2"><KeyRound size={14} aria-hidden="true" />Signing secret</summary>
+              <input readOnly value={secret} aria-label="Signing secret" className={`${inputClass} mt-2 font-mono text-sm`} />
+            </details>
+          ) : null}
+        </Cell>
       ) : null}
-    </li>
+    </tr>
   );
 }
 
@@ -107,7 +117,7 @@ function AddChannel({ allowed, tags }: { readonly allowed: readonly ChannelKind[
       <AlertKindFields allowed={allowed} />
       <fieldset>
         <legend className="mb-2 text-sm font-semibold text-fg-2">Tell me when</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {ALERT_EVENTS.map((event) => (
             <label key={event} className="flex gap-2.5 rounded-lg border border-line px-3 py-2.5 has-[:checked]:border-lamp">
               <input type="checkbox" name="events" value={event} defaultChecked={event !== "finding.fixed"} className="mt-1 accent-lamp" />
@@ -174,46 +184,50 @@ function verify(rawBody, header, secret) {
 
 function WebhookDocs(): ReactNode {
   return (
-    <section id="webhooks" className="mb-12">
-      <SectionTitle icon={CodeXml}>Webhook format</SectionTitle>
+    <Section id="webhooks" icon={CodeXml} title="Webhook format">
       <div className={`space-y-4 p-5 text-sm text-fg-2 ${panelClass}`}>
         <p>
           Each alert is one HTTPS POST with a JSON body. Headers: <code className="font-mono">X-ScanLantern-Event</code>, <code className="font-mono">X-ScanLantern-Delivery</code> and{" "}
           <code className="font-mono">X-ScanLantern-Signature: t=&lt;unix time&gt;,v1=&lt;hex&gt;</code>. The signature is an HMAC-SHA256 of the time, a dot, and the raw body, made with the channel&apos;s signing secret.
         </p>
         <p>Answer with any 2xx code within 10 seconds. Other answers and timeouts retry after 2, 4, 8 and 16 minutes. A 4xx answer other than 429 stops the retries.</p>
-        <pre className="overflow-x-auto rounded-lg bg-bg-6 p-4 font-mono text-xs leading-relaxed text-fg-2">{SAMPLE_BODY}</pre>
-        <pre className="overflow-x-auto rounded-lg bg-bg-6 p-4 font-mono text-xs leading-relaxed text-fg-2">{VERIFY_CODE}</pre>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <pre className="overflow-x-auto rounded-lg bg-bg-6 p-4 font-mono text-xs leading-relaxed text-fg-2">{SAMPLE_BODY}</pre>
+          <pre className="overflow-x-auto rounded-lg bg-bg-6 p-4 font-mono text-xs leading-relaxed text-fg-2">{VERIFY_CODE}</pre>
+        </div>
       </div>
-    </section>
+    </Section>
   );
 }
 
+const DELIVERY_COLUMNS: readonly Column[] = [
+  { label: "Status", icon: CircleDashed, width: "110px" },
+  { label: "Sent", icon: Send },
+  { label: "Details", icon: Info },
+  { label: "Tries", icon: RotateCw, align: "right", width: "80px" },
+  { label: "When", icon: Clock, width: "120px" },
+];
+
 function Deliveries({ deliveries }: { readonly deliveries: readonly Delivery[] }): ReactNode {
-  if (!deliveries.length) return <p className={`p-5 text-fg-3 ${panelClass}`}>Nothing sent yet. Press Send test on a channel to try it.</p>;
   return (
-    <ul className={rowsClass}>
-      {deliveries.map((delivery) => {
-        const Icon = KIND_ICON[delivery.channelKind];
-        return (
-          <li key={delivery.id} className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4">
-            <span className={`${chipFor(delivery).className} sm:w-20 sm:justify-center`}>{chipFor(delivery).label}</span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 font-semibold text-fg-1">
-                <Icon size={14} aria-hidden="true" className="text-fg-4" />
-                {eventLabel(delivery.event)} to {delivery.channelName}
-              </span>
-              <span className="block text-sm text-fg-4">
-                {delivery.summary || "No details"}
-                {delivery.attempts > 1 ? `. ${delivery.attempts} tries` : ""}
-                {delivery.error ? `. ${delivery.error}` : ""}
-              </span>
-            </span>
-            <span className="text-sm text-fg-4 sm:w-28 sm:text-right">{timeAgo(delivery.createdAt)}</span>
-          </li>
-        );
-      })}
-    </ul>
+    <Sheet columns={DELIVERY_COLUMNS} label="Recent sends" minWidth="760px" empty={deliveries.length ? undefined : "Nothing sent yet. Press Send test on a channel to try it."}>
+      {deliveries.map((delivery) => (
+        <tr key={delivery.id}>
+          <Cell>
+            <span className={chipFor(delivery).className}>{chipFor(delivery).label}</span>
+          </Cell>
+          <TitleCell icon={KIND_ICON[delivery.channelKind]}>
+            {eventLabel(delivery.event)} to {delivery.channelName}
+          </TitleCell>
+          <Cell muted>
+            {delivery.summary || "No details"}
+            {delivery.error ? <span className="block text-critical">{delivery.error}</span> : null}
+          </Cell>
+          <Cell num>{delivery.attempts}</Cell>
+          <Cell muted>{timeAgo(delivery.createdAt)}</Cell>
+        </tr>
+      ))}
+    </Sheet>
   );
 }
 
@@ -234,40 +248,47 @@ export default async function AlertsPage({ searchParams }: { readonly searchPara
     <>
       {sending ? <AutoRefresh /> : null}
       <PageTitle title="Alerts" icon={PAGE_ICON.alerts}>
-        Get told the moment something changes: by email, in Slack or Teams, or at your own webhook. Each channel picks its events, its lowest severity and, if you like, one tag.
+        Get told the moment something changes: by email, in Slack or Teams, or at your own webhook.
       </PageTitle>
       <Flash error={param(raw.error)} ok={OK_TEXT[param(raw.ok) ?? ""]} />
 
-      <section id="channels" className="mb-12">
-        <SectionTitle icon={BellRing}>Channels</SectionTitle>
-        {channels.length ? (
-          <ul className="space-y-3">
-            {channels.map((channel) => (
-              <ChannelCard key={channel.id} channel={channel} secret={secrets.get(channel.id)} editable={editable} />
-            ))}
-          </ul>
-        ) : (
-          <p className={`p-5 text-fg-3 ${panelClass}`}>No alert channels. Nothing tells you when a scan finds a problem until you add one.</p>
-        )}
-        {editable && room ? (
-          <div className="mt-6">
-            <h3 className="mb-3 font-bold text-fg-1">Add a channel</h3>
+      <Section id="channels" icon={BellRing} title="Channels" meta={`${channels.length} of ${plan.alertChannels}`}>
+        <Sheet
+          columns={editable ? [...CHANNEL_COLUMNS, ACTION_COLUMN] : CHANNEL_COLUMNS}
+          label="Alert channels"
+          minWidth={editable ? "1080px" : "760px"}
+          empty={channels.length ? undefined : "No alert channels. Nothing tells you when a scan finds a problem until you add one."}
+        >
+          {channels.map((channel) => (
+            <ChannelRow key={channel.id} channel={channel} secret={secrets.get(channel.id)} editable={editable} />
+          ))}
+        </Sheet>
+      </Section>
+
+      {editable && room ? (
+        <div className="mt-8">
+          <Section icon={Plus} title="Add a channel" meta="Pick its events, lowest severity and one tag">
             <AddChannel allowed={plan.alertKinds} tags={tags} />
-          </div>
-        ) : null}
-        {editable && !room ? (
-          <div className="mt-6">
-            <Notice kind="lamp">Your plan keeps up to {plan.alertChannels} alert channels. <Link href="/app/billing" className="sl-link">See plans</Link></Notice>
-          </div>
-        ) : null}
-      </section>
+          </Section>
+        </div>
+      ) : null}
+      {editable && !room ? (
+        <div className="mt-8">
+          <Notice kind="lamp">Your plan keeps up to {plan.alertChannels} alert channels. <Link href="/app/billing" className="sl-link">See plans</Link></Notice>
+        </div>
+      ) : null}
 
-      <section id="sends" className="mb-12">
-        <SectionTitle icon={History}>Recent sends</SectionTitle>
-        <Deliveries deliveries={deliveries} />
-      </section>
+      <div className="mt-8">
+        <Section id="sends" icon={History} title="Recent sends">
+          <Deliveries deliveries={deliveries} />
+        </Section>
+      </div>
 
-      {plan.alertKinds.includes("webhook") || channels.some((channel) => channel.kind === "webhook") ? <WebhookDocs /> : null}
+      {plan.alertKinds.includes("webhook") || channels.some((channel) => channel.kind === "webhook") ? (
+        <div className="mt-8">
+          <WebhookDocs />
+        </div>
+      ) : null}
     </>
   );
 }

@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { BookOpen, FileScan, KeyRound, RefreshCw, Trash2 } from "lucide-react";
+import { Archive, ArrowLeftRight, BookOpen, Braces, CalendarPlus, Clock, FileScan, FileSignature, Gauge, Hash, Info, KeyRound, KeySquare, Link2, ListChecks, MoreHorizontal, Plus, RefreshCw, Route, Rows3, ScanSearch, ShieldAlert, ShieldCheck, Trash2, Webhook } from "lucide-react";
+import { Cell, Prop, Props, Section, Sheet, TitleCell, type Column } from "@/components/app/Kit";
 import { PAGE_ICON } from "@/components/icons";
 import { ApiKeyForm } from "@/components/app/ApiKeyForm";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
-import { Notice, SectionTitle, buttonClass, panelClass, rowsClass, timeAgo } from "@/components/ui";
+import { ButtonLink, Notice, buttonClass, timeAgo } from "@/components/ui";
 import { canManage, requireWorkspace } from "@/lib/auth";
 import { appUrl } from "@/lib/email";
 import { planFor } from "@/lib/plans";
@@ -56,19 +57,29 @@ const METHOD_CHIP: Readonly<Record<Endpoint["method"], string>> = { GET: "sl-chi
 
 const codeBlock = "overflow-x-auto rounded-lg bg-bg-6 p-4 font-mono text-xs leading-relaxed text-fg-2";
 
-function EndpointList({ endpoints }: { readonly endpoints: readonly Endpoint[] }): ReactNode {
+const ENDPOINT_COLUMNS: readonly Column[] = [
+  { label: "Method", icon: ArrowLeftRight, width: "90px" },
+  { label: "Path", icon: Route, width: "230px" },
+  { label: "What it does", icon: Info },
+];
+
+function EndpointList({ endpoints, label }: { readonly endpoints: readonly Endpoint[]; readonly label: string }): ReactNode {
   return (
-    <ul className={rowsClass}>
+    <Sheet columns={ENDPOINT_COLUMNS} label={label} minWidth="720px">
       {endpoints.map((endpoint) => (
-        <li key={`${endpoint.method} ${endpoint.path}`} className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-baseline sm:gap-4">
-          <span className={`${METHOD_CHIP[endpoint.method]} w-14 justify-center`}>{endpoint.method}</span>
-          <code className="font-mono text-fg-1 sm:w-56 sm:shrink-0">{endpoint.path}</code>
-          <span className="text-fg-3">{endpoint.what}</span>
-        </li>
+        <tr key={`${endpoint.method} ${endpoint.path}`}>
+          <Cell>
+            <span className={`${METHOD_CHIP[endpoint.method]} w-14 justify-center`}>{endpoint.method}</span>
+          </Cell>
+          <Cell mono>{endpoint.path}</Cell>
+          <Cell>{endpoint.what}</Cell>
+        </tr>
       ))}
-    </ul>
+    </Sheet>
   );
 }
+
+const code = "font-mono text-[12.5px] text-fg-1";
 
 function FileDocs({ base, secret, manage }: { readonly base: string; readonly secret: string | null; readonly manage: boolean }): ReactNode {
   const example = `# Scan a file and wait for the answer
@@ -83,38 +94,57 @@ curl -H "Authorization: Bearer $SCANLANTERN_KEY" -F "file=@upload.zip" \\
     "file": { "name": "invoice.pdf", "size": 68, "mime": "text/plain", "sha256": "…", "sha1": "…", "md5": "…" },
     "metadata": {}, "callback": null, "created_at": "…", "finished_at": "…" } }`;
   return (
-    <section id="files" className="mb-12">
-      <SectionTitle icon={FileScan}>File scanning</SectionTitle>
-      <div className={`space-y-5 p-5 text-sm text-fg-2 ${panelClass}`}>
-        <p>
-          Check files your users upload, or files you download, for viruses and risky content. Each file goes through ClamAV, YARA malware rules, checks for hidden programs, Office macros and PDF scripts, and an adult image model. We throw the file away after the scan and keep only the result for 90 days.
-        </p>
-        <EndpointList endpoints={FILE_ENDPOINTS} />
-        <pre className={codeBlock}>{example}</pre>
-        <pre className={codeBlock}>{reply}</pre>
-        <p>
-          A <code className="font-mono">verdict</code> of <code className="font-mono">malicious</code> means a virus, a known bad file or a strong malware rule matched. <code className="font-mono">risky</code> means something needs a careful look, like a macro that runs on open, a PDF with scripts or an adult image. Findings with level <code className="font-mono">info</code> don&apos;t change the verdict.
-        </p>
-        <p>
-          Callbacks are a POST with <code className="font-mono">{"{ \"type\": \"file.scanned\", \"data\": { … } }"}</code>. Check the <code className="font-mono">X-ScanLantern-Signature</code> header: it reads <code className="font-mono">t=TIMESTAMP,v1=HMAC</code>, where HMAC is the hex HMAC-SHA256 of <code className="font-mono">TIMESTAMP.BODY</code> made with your signing secret. Failed callbacks retry for about an hour.
-        </p>
-        {secret ? (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <details className="min-w-0 flex-1">
-              <summary className="cursor-pointer font-semibold text-fg-1">Show the signing secret</summary>
-              <code className="mt-2 block break-all font-mono text-fg-1">{secret}</code>
-            </details>
-            {manage ? (
-              <form action={rotateCallbackSecretAction}>
-                <button type="submit" className={buttonClass("ghost")}><RefreshCw aria-hidden="true" />Make a new secret</button>
-              </form>
-            ) : null}
+    <div className="mt-8">
+      <Section id="files" icon={FileScan} title="File scanning">
+        <div className="space-y-5 text-sm text-fg-2">
+          <Props>
+            <Prop icon={ScanSearch} label="Checks">
+              ClamAV, YARA malware rules, hidden programs, Office macros, PDF scripts and an adult image model.
+            </Prop>
+            <Prop icon={Archive} label="Kept">
+              We throw the file away after the scan and keep only the result for 90 days.
+            </Prop>
+            <Prop icon={ShieldAlert} label="Verdicts">
+              <span>
+                <code className={code}>malicious</code>: a virus, a known bad file or a strong malware rule matched. <code className={code}>risky</code>: needs a careful look, like a macro that runs on open, a PDF with scripts or an adult image. Findings with level <code className={code}>info</code> don&apos;t change the verdict.
+              </span>
+            </Prop>
+            <Prop icon={Webhook} label="Callbacks">
+              <span>
+                A POST with <code className={code}>{"{ \"type\": \"file.scanned\", \"data\": { … } }"}</code>. Failed callbacks retry for about an hour.
+              </span>
+            </Prop>
+            <Prop icon={FileSignature} label="Signature">
+              <span>
+                The <code className={code}>X-ScanLantern-Signature</code> header reads <code className={code}>t=TIMESTAMP,v1=HMAC</code>, where HMAC is the hex HMAC-SHA256 of <code className={code}>TIMESTAMP.BODY</code> made with your signing secret.
+              </span>
+            </Prop>
+            <Prop icon={KeySquare} label="Signing secret">
+              {secret ? (
+                <span className="flex w-full flex-col gap-3 sm:flex-row sm:items-center">
+                  <details className="min-w-0 flex-1">
+                    <summary className="cursor-pointer font-semibold text-fg-1">Show the signing secret</summary>
+                    <code className="mt-2 block break-all font-mono text-fg-1">{secret}</code>
+                  </details>
+                  {manage ? (
+                    <form action={rotateCallbackSecretAction}>
+                      <button type="submit" className={buttonClass("ghost")}><RefreshCw aria-hidden="true" />Make a new secret</button>
+                    </form>
+                  ) : null}
+                </span>
+              ) : (
+                <span className="text-fg-4">Only owners and admins can see the signing secret.</span>
+              )}
+            </Prop>
+          </Props>
+          <EndpointList endpoints={FILE_ENDPOINTS} label="File endpoints" />
+          <div className="grid gap-4 xl:grid-cols-2">
+            <pre className={codeBlock}>{example}</pre>
+            <pre className={codeBlock}>{reply}</pre>
           </div>
-        ) : (
-          <p className="text-fg-4">Only owners and admins can see the signing secret.</p>
-        )}
-      </div>
-    </section>
+        </div>
+      </Section>
+    </div>
   );
 }
 
@@ -134,27 +164,55 @@ curl -H "Authorization: Bearer $SCANLANTERN_KEY" "${base}/findings?status=open&s
 
 { "error": { "code": "read_only", "message": "This key can only read. …" } }`;
   return (
-    <section id="docs" className="mb-12">
-      <SectionTitle icon={BookOpen}>How to use it</SectionTitle>
-      <div className={`space-y-5 p-5 text-sm text-fg-2 ${panelClass}`}>
-        <p>
-          Base URL: <code className="font-mono text-fg-1">{base}</code>. Send the key in a header: <code className="font-mono text-fg-1">Authorization: Bearer sl_…</code>. Replies are JSON. Lists come in{" "}
-          <code className="font-mono">data</code>, and errors in <code className="font-mono">error</code> with a code and a plain message.
-        </p>
-        <p>
-          Each key can make {REQUESTS_PER_MINUTE} requests a minute. Lists return {DEFAULT_PAGE} items by default and up to {MAX_PAGE} with ?limit=. For changes pushed to you as they happen, add a
-          webhook on the <Link href="/app/alerts" className="sl-link">Alerts</Link> page.
-        </p>
-        <EndpointList endpoints={ENDPOINTS} />
-        <p>
-          Scan names for <code className="font-mono">checks</code>: {DEFAULT_STEPS.map((step) => <code key={step} className="mr-1.5 font-mono text-fg-1">{step}</code>)}
-        </p>
-        <pre className={codeBlock}>{example}</pre>
-        <pre className={codeBlock}>{reply}</pre>
-      </div>
-    </section>
+    <div className="mt-8">
+      <Section id="docs" icon={BookOpen} title="How to use it">
+        <div className="space-y-5 text-sm text-fg-2">
+          <Props>
+            <Prop icon={Link2} label="Base URL">
+              <code className={code}>{base}</code>
+            </Prop>
+            <Prop icon={KeyRound} label="Auth header">
+              <code className={code}>Authorization: Bearer sl_…</code>
+            </Prop>
+            <Prop icon={Braces} label="Replies">
+              <span>
+                JSON. Lists come in <code className={code}>data</code>, errors in <code className={code}>error</code> with a code and a plain message.
+              </span>
+            </Prop>
+            <Prop icon={Gauge} label="Rate limit">{REQUESTS_PER_MINUTE} requests a minute per key</Prop>
+            <Prop icon={Rows3} label="Page size">
+              {DEFAULT_PAGE} by default, up to {MAX_PAGE} with ?limit=
+            </Prop>
+            <Prop icon={ListChecks} label="Scan checks">
+              <span className="flex flex-wrap gap-1.5">
+                {DEFAULT_STEPS.map((step) => <code key={step} className="sl-chip font-mono">{step}</code>)}
+              </span>
+            </Prop>
+            <Prop icon={Webhook} label="Push updates">
+              <span>
+                Add a webhook on the <Link href="/app/alerts" className="sl-link">Alerts</Link> page.
+              </span>
+            </Prop>
+          </Props>
+          <EndpointList endpoints={ENDPOINTS} label="Endpoints" />
+          <div className="grid gap-4 xl:grid-cols-2">
+            <pre className={codeBlock}>{example}</pre>
+            <pre className={codeBlock}>{reply}</pre>
+          </div>
+        </div>
+      </Section>
+    </div>
   );
 }
+
+const KEY_COLUMNS: readonly Column[] = [
+  { label: "Name", icon: KeyRound },
+  { label: "Key", icon: Hash, width: "130px" },
+  { label: "Access", icon: ShieldCheck, width: "130px" },
+  { label: "Made", icon: CalendarPlus, width: "200px" },
+  { label: "Last used", icon: Clock, width: "130px" },
+  { label: "Actions", icon: MoreHorizontal, align: "right", width: "120px" },
+];
 
 export default async function ApiPage({ searchParams }: { readonly searchParams: SearchParams }): Promise<ReactNode> {
   const { workspace } = await requireWorkspace();
@@ -165,8 +223,8 @@ export default async function ApiPage({ searchParams }: { readonly searchParams:
   const secret = manage && plan.api ? await callbackSecret(workspace.id) : null;
   return (
     <>
-      <PageTitle title="API" icon={PAGE_ICON.api}>
-        Connect ScanLantern to your own tools: add targets, start scans, scan files and pull problems into a ticket system, a SIEM or a client portal.
+      <PageTitle title="API" icon={PAGE_ICON.api} action={manage && plan.api ? <ButtonLink href="#new-key" icon={Plus}>Make a key</ButtonLink> : undefined}>
+        Add targets, start scans, scan files and pull findings into your own tools.
         {workspace.parentId ? " Keys made here only reach this client workspace." : ""}
       </PageTitle>
       <Flash error={param(raw.error)} ok={OK_TEXT[param(raw.ok) ?? ""]} />
@@ -175,39 +233,39 @@ export default async function ApiPage({ searchParams }: { readonly searchParams:
           <Notice kind="lamp">The API comes with paid plans. <Link href="/app/billing" className="sl-link">See plans</Link></Notice>
         </div>
       )}
-      <section id="keys" className="mb-12">
-        <SectionTitle icon={KeyRound}>Keys</SectionTitle>
-        {keys.length ? (
-          <ul className={rowsClass}>
-            {keys.map((key) => (
-              <li key={key.id} className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4">
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold text-fg-1">{key.name}</span>
-                  <span className="block text-sm text-fg-4">
-                    <code className="font-mono">{key.prefix}…</code> Made {timeAgo(key.createdAt)}{key.createdBy ? ` by ${key.createdBy}` : ""}. {key.lastUsedAt ? `Last used ${timeAgo(key.lastUsedAt)}.` : "Not used yet."}
-                  </span>
-                </span>
+      <Section id="keys" icon={KeyRound} title="Keys" meta={manage ? `${keys.length} ${keys.length === 1 ? "key" : "keys"}` : "Only owners and admins can make or revoke keys"}>
+        <Sheet columns={KEY_COLUMNS} label="API keys" minWidth="820px" empty={keys.length ? undefined : "No API keys yet."}>
+          {keys.map((key) => (
+            <tr key={key.id}>
+              <TitleCell icon={KeyRound}>{key.name}</TitleCell>
+              <Cell mono muted>{key.prefix}…</Cell>
+              <Cell>
                 <span className={key.access === "write" ? "sl-chip sl-chip--lamp" : "sl-chip"}>{API_ACCESS_LABEL[key.access]}</span>
+              </Cell>
+              <Cell muted>
+                {timeAgo(key.createdAt)}
+                {key.createdBy ? ` by ${key.createdBy}` : ""}
+              </Cell>
+              <Cell muted>{key.lastUsedAt ? timeAgo(key.lastUsedAt) : "Not used yet"}</Cell>
+              <Cell align="right">
                 {manage ? (
-                  <form action={revokeApiKey}>
+                  <form action={revokeApiKey} className="inline-flex">
                     <input type="hidden" name="keyId" value={key.id} />
                     <button type="submit" className={buttonClass("ghost")}><Trash2 aria-hidden="true" />Revoke</button>
                   </form>
                 ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={`p-5 text-fg-3 ${panelClass}`}>No API keys yet.</p>
-        )}
-        {manage && plan.api ? (
-          <div className="mt-6">
-            <h3 className="mb-3 font-bold text-fg-1">Make a key</h3>
+              </Cell>
+            </tr>
+          ))}
+        </Sheet>
+      </Section>
+      {manage && plan.api ? (
+        <div className="mt-8">
+          <Section id="new-key" icon={Plus} title="Make a key">
             <ApiKeyForm />
-          </div>
-        ) : null}
-        {manage ? null : <p className="mt-4 text-sm text-fg-4">Only owners and admins can make or revoke keys.</p>}
-      </section>
+          </Section>
+        </div>
+      ) : null}
       <Docs base={appUrl("/api/v1")} />
       <FileDocs base={appUrl("/api/v1")} secret={secret} manage={manage} />
     </>

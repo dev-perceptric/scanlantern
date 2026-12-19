@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 import { AutoRefresh } from "@/components/app/AutoRefresh";
 import { NessusUpload } from "@/components/app/NessusUpload";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
-import { CircleAlert, CircleCheck, CloudDownload, FileUp, Link2, Link2Off, Lock, PlugZap, RefreshCw, Save, Sparkles } from "lucide-react";
+import { Activity, CircleAlert, CircleCheck, CloudDownload, FileUp, Info, KeyRound, Link2, Link2Off, ListChecks, Lock, PlugZap, Radar, RefreshCw, Save, Sparkles, SquareCheck, Timer } from "lucide-react";
+import { Cell, Prop, Props, Section, Sheet, TitleCell, type Column } from "@/components/app/Kit";
 import { PAGE_ICON } from "@/components/icons";
-import { ButtonLink, Field, SectionTitle, buttonClass, inputClass, panelClass, timeAgo } from "@/components/ui";
+import { ButtonLink, Field, Notice, buttonClass, inputClass, panelClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { planFor } from "@/lib/plans";
 import { getNessusLink, type NessusLinkRow, type NessusScanRow } from "@/lib/queries";
@@ -48,8 +49,7 @@ function ConnectForm({ link }: { readonly link?: NessusLinkRow }): ReactNode {
         <span>Nessus uses its own certificate (the self-signed one it makes when installed)</span>
       </label>
       <p className="text-sm text-fg-4">
-        Make keys for a user that can only view scans. We store them encrypted and only read scan results. Nessus must be reachable from the internet; if it isn&apos;t,
-        upload files instead.
+        Use keys for a user that can only view scans. We store them encrypted. Nessus must be reachable from the internet; if not, upload files instead.
       </p>
       <button type="submit" className={buttonClass("primary")}>
         {link ? <Save aria-hidden="true" /> : <PlugZap aria-hidden="true" />}
@@ -59,23 +59,29 @@ function ConnectForm({ link }: { readonly link?: NessusLinkRow }): ReactNode {
   );
 }
 
+const SCAN_COLUMNS: readonly Column[] = [
+  { label: "Import", icon: SquareCheck, align: "center", width: "72px" },
+  { label: "Scan", icon: Radar },
+  { label: "State", icon: Activity, width: "240px" },
+];
+
 function ScanPicks({ link, editable }: { readonly link: NessusLinkRow; readonly editable: boolean }): ReactNode {
   if (!link.scans.length) {
-    return <p className="text-fg-3">{link.syncPending || !link.syncedAt ? "Listing your scans…" : "This account has no scans the keys can see."}</p>;
+    return <p className={`p-5 text-fg-3 ${panelClass}`}>{link.syncPending || !link.syncedAt ? "Listing your scans…" : "This account has no scans the keys can see."}</p>;
   }
   return (
     <form action={pickNessusScans} className="space-y-5">
-      <ul className="divide-y divide-bg-6 rounded-md bg-bg-6">
+      <Sheet columns={SCAN_COLUMNS} label="Nessus scans" minWidth="560px">
         {link.scans.map((scan) => (
-          <li key={scan.scanId}>
-            <label className="flex items-center gap-3 px-4 py-3 text-sm">
-              <input type="checkbox" name="scan" value={scan.scanId} defaultChecked={scan.picked} disabled={!editable} className="size-4 shrink-0" />
-              <span className="min-w-0 flex-1 truncate text-fg-1">{scan.name}</span>
-              <span className="shrink-0 text-fg-4">{scanState(scan)}</span>
-            </label>
-          </li>
+          <tr key={scan.scanId}>
+            <Cell align="center">
+              <input type="checkbox" name="scan" value={scan.scanId} defaultChecked={scan.picked} disabled={!editable} aria-label={`Import ${scan.name}`} className="size-4 align-middle" />
+            </Cell>
+            <TitleCell icon={Radar}>{scan.name}</TitleCell>
+            <Cell muted>{scanState(scan)}</Cell>
+          </tr>
         ))}
-      </ul>
+      </Sheet>
       {editable ? (
         <button type="submit" className={buttonClass("primary")}>
           <CloudDownload aria-hidden="true" />
@@ -87,36 +93,43 @@ function ScanPicks({ link, editable }: { readonly link: NessusLinkRow; readonly 
 }
 
 function syncStatus(link: NessusLinkRow): string {
-  if (link.syncPending) return "Sync waiting to start";
-  return link.syncedAt ? `Last synced ${timeAgo(link.syncedAt)}` : "Not synced yet";
+  if (link.syncPending) return "Waiting to start";
+  return link.syncedAt ? timeAgo(link.syncedAt) : "Not yet";
 }
 
-function Account({ link, editable }: { readonly link: NessusLinkRow; readonly editable: boolean }): ReactNode {
-  const status = syncStatus(link);
+function LinkState({ link }: { readonly link?: NessusLinkRow }): ReactNode {
+  if (!link) return <span className="sl-chip">Not connected</span>;
+  if (link.error) {
+    return (
+      <span className="sl-chip sl-chip--high">
+        <CircleAlert aria-hidden="true" />
+        Sync failed
+      </span>
+    );
+  }
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        <span className="flex items-center gap-2 font-mono text-fg-1">
-          <Link2 size={15} aria-hidden="true" className="text-fg-4" />
-          {link.baseUrl}
-        </span>
-        {link.error ? (
-          <span className="sl-chip sl-chip--high">
-            <CircleAlert aria-hidden="true" />
-            Sync failed
-          </span>
-        ) : (
-          <span className="sl-chip sl-chip--ok">
-            <CircleCheck aria-hidden="true" />
-            Connected
-          </span>
-        )}
-        <span className="text-fg-4">{status}. Picked scans sync every 6 hours.</span>
-      </div>
-      {link.error ? <p className="rounded-md bg-bg-6 p-4 text-sm text-fg-2">{link.error}</p> : null}
-      <ScanPicks link={link} editable={editable} />
-      {editable ? (
-        <div className="flex flex-wrap items-center gap-6 text-sm">
+    <span className="sl-chip sl-chip--ok">
+      <CircleCheck aria-hidden="true" />
+      Connected
+    </span>
+  );
+}
+
+function Facts({ link, editable }: { readonly link?: NessusLinkRow; readonly editable: boolean }): ReactNode {
+  return (
+    <div className="space-y-5">
+      <Props>
+        <Prop icon={PlugZap} label="Account">
+          <LinkState link={link} />
+        </Prop>
+        <Prop icon={Link2} label="Address">{link ? <span className="break-all font-mono text-[12.5px]">{link.baseUrl}</span> : null}</Prop>
+        <Prop icon={RefreshCw} label="Last sync">{link ? syncStatus(link) : null}</Prop>
+        <Prop icon={ListChecks} label="Picked scans">{link ? `${link.scans.filter((scan) => scan.picked).length} of ${link.scans.length}` : null}</Prop>
+        <Prop icon={Timer} label="Syncs every">6 hours</Prop>
+        <Prop icon={FileUp} label="Files">.nessus, up to 24 MB</Prop>
+      </Props>
+      {link && editable ? (
+        <div className="flex flex-wrap items-center gap-4 text-sm">
           <form action={syncNessusNow}>
             <button type="submit" className={buttonClass("shade")}>
               <RefreshCw aria-hidden="true" />
@@ -145,47 +158,56 @@ export default async function NessusPage({ searchParams }: { readonly searchPara
   return (
     <>
       {waiting ? <AutoRefresh /> : null}
-      <PageTitle title="Bring your own Nessus" icon={PAGE_ICON.nessus}>
-        Already run Nessus or Tenable? Bring the results here. Each host goes to the target it belongs to, and its problems join your other findings, reports and
-        alerts. Problems Nessus stops seeing are marked fixed.
+      <PageTitle title="Bring your own Nessus" icon={PAGE_ICON.nessus} action={allowed ? undefined : <ButtonLink href="/#pricing" kind="shade" icon={Sparkles}>See plans</ButtonLink>}>
+        Bring Nessus or Tenable results here. They join your findings, reports and alerts.
       </PageTitle>
       <Flash error={param(query.error)} ok={OK_TEXT[param(query.ok) ?? ""]} />
       {allowed ? null : (
-        <section className={`mb-10 p-6 sm:p-8 ${panelClass}`}>
-          <SectionTitle icon={Lock}>Paid plans only</SectionTitle>
-          <p className="text-fg-3">Nessus imports come with every paid plan.</p>
-          <div className="mt-4">
-            <ButtonLink href="/#pricing" kind="shade" icon={Sparkles}>
-              See plans
-            </ButtonLink>
-          </div>
-        </section>
+        <div className="mb-8">
+          <Notice kind="lamp">
+            <span className="inline-flex items-center gap-1.5"><Lock size={14} aria-hidden="true" />Nessus imports come with every paid plan.</span>
+          </Notice>
+        </div>
       )}
 
-      <section className="mb-10 grid gap-10 lg:grid-cols-2">
-        <div className={`p-6 sm:p-8 ${panelClass}`}>
-          <SectionTitle icon={FileUp}>Upload a .nessus file</SectionTitle>
-          <p className="mb-5 text-sm text-fg-3">
-            Works with every Nessus, including Professional and Essentials. Open a finished scan, pick Export, then Nessus. Up to 24 MB. Hosts match a target by
-            name, by an address a domain points to, or by a private network an agent scans.
-          </p>
-          <NessusUpload disabled={!allowed || !editable} />
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div>
+          <Section icon={FileUp} title="Upload a .nessus file" meta="Any Nessus, up to 24 MB">
+            <div className={`p-5 ${panelClass}`}>
+              <p className="mb-5 text-sm text-fg-3">
+                Open a finished scan, pick Export, then Nessus. Hosts match a target by name, by an address a domain points to, or by a network an agent scans.
+              </p>
+              <NessusUpload disabled={!allowed || !editable} />
+            </div>
+          </Section>
+          <div className="mt-8">
+            <Section icon={PlugZap} title={link ? "Scans in the connected account" : "Connect an account"} meta="Tenable VM or Nessus Manager">
+              {link ? <ScanPicks link={link} editable={editable} /> : null}
+              {editable && allowed && !link ? (
+                <div className={`p-5 ${panelClass}`}>
+                  <ConnectForm />
+                </div>
+              ) : null}
+              {!link && !(editable && allowed) ? <p className={`p-5 text-fg-3 ${panelClass}`}>No account connected.</p> : null}
+              {editable && allowed && link ? (
+                <details className={`mt-5 p-5 ${panelClass}`}>
+                  <summary className="sl-link inline-flex cursor-pointer items-center gap-1.5 text-sm">
+                    <KeyRound size={14} aria-hidden="true" />
+                    Change the address or keys
+                  </summary>
+                  <div className="mt-5">
+                    <ConnectForm link={link} />
+                  </div>
+                </details>
+              ) : null}
+            </Section>
+          </div>
         </div>
-        <div className={`p-6 sm:p-8 ${panelClass}`}>
-          <SectionTitle icon={PlugZap}>{link ? "Connected account" : "Connect an account"}</SectionTitle>
-          <p className="mb-5 text-sm text-fg-3">For Tenable Vulnerability Management or Nessus Manager. We pull the scans you pick and keep them up to date.</p>
-          {link ? <Account link={link} editable={editable} /> : null}
-          {editable && allowed && !link ? <ConnectForm /> : null}
-          {editable && allowed && link ? (
-            <details className="mt-8">
-              <summary className="sl-link cursor-pointer text-sm">Change the address or keys</summary>
-              <div className="mt-5">
-                <ConnectForm link={link} />
-              </div>
-            </details>
-          ) : null}
-        </div>
-      </section>
+        <Section icon={Info} title="Connection">
+          {link?.error ? <p className="mb-4 rounded-md bg-bg-6 p-4 text-sm text-fg-2">{link.error}</p> : null}
+          <Facts link={link} editable={editable} />
+        </Section>
+      </div>
     </>
   );
 }

@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Clock, LogOut, MailPlus, RefreshCw, Save, Trash2, UserMinus, Users } from "lucide-react";
-import { PAGE_ICON } from "@/components/icons";
+import { Armchair, Building2, CalendarPlus, CircleUser, Clock, Crown, Eye, Hourglass, KeyRound, LogOut, Mail, MailPlus, MoreHorizontal, RefreshCw, Save, Send, ShieldCheck, Trash2, User, UserMinus, Users } from "lucide-react";
+import { PAGE_ICON, type LucideIcon } from "@/components/icons";
+import { Cell, Prop, Props, Section, Sheet, StatStrip, TitleCell, type Column, type StatItem } from "@/components/app/Kit";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
-import { Field, Notice, SectionTitle, buttonClass, inputClass, panelClass, rowsClass, timeAgo } from "@/components/ui";
+import { ButtonLink, Field, Notice, buttonClass, inputClass, timeAgo } from "@/components/ui";
 import { ROLES, ROLE_LABEL, ROLE_TEXT, canManage, requireWorkspace, type Role, type Workspace } from "@/lib/auth";
 import { planFor } from "@/lib/plans";
 import { INVITE_DAYS, INVITE_ROLES, listInvites, listMembers, seatsUsed, type Invite, type Member } from "@/lib/teams";
@@ -42,67 +43,96 @@ function RoleForm({ member, roles }: { readonly member: Member; readonly roles: 
   );
 }
 
+const MEMBER_COLUMNS: readonly Column[] = [
+  { label: "Person", icon: User },
+  { label: "Role", icon: ShieldCheck, width: "200px" },
+  { label: "Joined", icon: CalendarPlus, width: "200px" },
+  { label: "Actions", icon: MoreHorizontal, align: "right", width: "130px" },
+];
+
 function MemberRow({ member, workspace, me }: { readonly member: Member; readonly workspace: Workspace; readonly me: string }): ReactNode {
   const self = member.userId === me;
   const ownerOnly = member.role === "owner" && workspace.role !== "owner";
   const editable = canManage(workspace) && !member.fromParent && !ownerOnly;
   return (
-    <li className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4">
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-2 font-semibold text-fg-1">
+    <tr>
+      <TitleCell icon={member.fromParent ? Building2 : CircleUser} sub={member.name ? member.email : undefined}>
+        <span className="inline-flex flex-wrap items-center gap-2">
           {member.name || member.email}
-          {self ? <span className="text-sm font-normal text-fg-4">(you)</span> : null}
+          {self ? <span className="text-[13px] font-normal text-fg-4">(you)</span> : null}
         </span>
-        <span className="block text-sm text-fg-4">
-          {member.name ? `${member.email}. ` : ""}
-          {member.fromParent ? `Comes in from ${workspace.parentName ?? "the MSP workspace"}, where this is managed.` : `Joined ${timeAgo(member.joinedAt)}.`}
-        </span>
-      </span>
-      {editable && !self ? <RoleForm member={member} roles={rolesFor(workspace)} /> : <span className={ROLE_CHIP[member.role]}>{ROLE_LABEL[member.role]}</span>}
-      {(editable && !self) || (self && !member.fromParent) ? (
-        <form action={removeMember}>
-          <input type="hidden" name="userId" value={member.userId} />
-          <button type="submit" className={buttonClass("ghost")}>
-            {self ? <LogOut aria-hidden="true" /> : <UserMinus aria-hidden="true" />}
-            {self ? "Leave" : "Remove"}
-          </button>
-        </form>
-      ) : null}
-    </li>
+      </TitleCell>
+      <Cell>{editable && !self ? <RoleForm member={member} roles={rolesFor(workspace)} /> : <span className={ROLE_CHIP[member.role]}>{ROLE_LABEL[member.role]}</span>}</Cell>
+      <Cell muted>{member.fromParent ? `From ${workspace.parentName ?? "the MSP workspace"}` : timeAgo(member.joinedAt)}</Cell>
+      <Cell align="right">
+        {(editable && !self) || (self && !member.fromParent) ? (
+          <form action={removeMember} className="inline-flex">
+            <input type="hidden" name="userId" value={member.userId} />
+            <button type="submit" className={buttonClass("ghost")}>
+              {self ? <LogOut aria-hidden="true" /> : <UserMinus aria-hidden="true" />}
+              {self ? "Leave" : "Remove"}
+            </button>
+          </form>
+        ) : null}
+      </Cell>
+    </tr>
   );
 }
 
+const INVITE_COLUMNS: readonly Column[] = [
+  { label: "Email", icon: Mail },
+  { label: "Role", icon: ShieldCheck, width: "120px" },
+  { label: "Sent", icon: Send, width: "200px" },
+  { label: "Status", icon: Hourglass, width: "110px" },
+  { label: "Actions", icon: MoreHorizontal, align: "right", width: "230px" },
+];
+
 function InviteRow({ invite, manage }: { readonly invite: Invite; readonly manage: boolean }): ReactNode {
   return (
-    <li className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4">
-      <Clock size={16} aria-hidden="true" className="hidden shrink-0 text-fg-4 sm:block" />
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-fg-1">{invite.email}</span>
-        <span className="block text-sm text-fg-4">
-          {ROLE_LABEL[invite.role]}. {invite.expired ? "The link has expired." : `Sent ${timeAgo(invite.createdAt)}${invite.invitedBy ? ` by ${invite.invitedBy}` : ""}.`}
-        </span>
-      </span>
-      {invite.expired ? <span className="sl-chip sl-chip--critical">Expired</span> : <span className="sl-chip">Waiting</span>}
-      {manage ? (
-        <div className="flex gap-2">
-          <form action={resendInvite}>
-            <input type="hidden" name="inviteId" value={invite.id} />
-            <button type="submit" className={buttonClass("ghost")}><RefreshCw aria-hidden="true" />Send again</button>
-          </form>
-          <form action={revokeInvite}>
-            <input type="hidden" name="inviteId" value={invite.id} />
-            <button type="submit" className={buttonClass("ghost")}><Trash2 aria-hidden="true" />Cancel</button>
-          </form>
-        </div>
-      ) : null}
-    </li>
+    <tr>
+      <TitleCell icon={Clock}>{invite.email}</TitleCell>
+      <Cell>{ROLE_LABEL[invite.role]}</Cell>
+      <Cell muted>
+        {timeAgo(invite.createdAt)}
+        {invite.invitedBy ? ` by ${invite.invitedBy}` : ""}
+      </Cell>
+      <Cell>{invite.expired ? <span className="sl-chip sl-chip--critical">Expired</span> : <span className="sl-chip">Waiting</span>}</Cell>
+      <Cell align="right">
+        {manage ? (
+          <div className="inline-flex gap-2">
+            <form action={resendInvite}>
+              <input type="hidden" name="inviteId" value={invite.id} />
+              <button type="submit" className={buttonClass("ghost")}><RefreshCw aria-hidden="true" />Send again</button>
+            </form>
+            <form action={revokeInvite}>
+              <input type="hidden" name="inviteId" value={invite.id} />
+              <button type="submit" className={buttonClass("ghost")}><Trash2 aria-hidden="true" />Cancel</button>
+            </form>
+          </div>
+        ) : null}
+      </Cell>
+    </tr>
+  );
+}
+
+const ROLE_ICON: Readonly<Record<Role, LucideIcon>> = { owner: Crown, admin: ShieldCheck, member: User, viewer: Eye };
+
+function RoleGuide(): ReactNode {
+  return (
+    <Props>
+      {ROLES.map((role) => (
+        <Prop key={role} icon={ROLE_ICON[role]} label={ROLE_LABEL[role]}>
+          <span className="text-fg-3">{ROLE_TEXT[role]}</span>
+        </Prop>
+      ))}
+    </Props>
   );
 }
 
 function InviteForm(): ReactNode {
   return (
-    <form action={inviteMember} className={`space-y-5 p-5 ${panelClass}`}>
-      <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
+    <form action={inviteMember} className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-2">
         <Field label="Email">
           <input name="email" type="email" required placeholder="name@company.com" className={inputClass} />
         </Field>
@@ -114,11 +144,7 @@ function InviteForm(): ReactNode {
           </select>
         </Field>
       </div>
-      <ul className="grid gap-1 text-sm text-fg-4 sm:grid-cols-2">
-        {ROLES.map((role) => (
-          <li key={role}><span className="font-semibold text-fg-2">{ROLE_LABEL[role]}:</span> {ROLE_TEXT[role]}</li>
-        ))}
-      </ul>
+      <p className="text-[13px] text-fg-4">The link works for {INVITE_DAYS} days. New people make a password; people with an account just log in.</p>
       <button type="submit" className={buttonClass("primary")}>
         <MailPlus aria-hidden="true" />
         Send invite
@@ -134,51 +160,65 @@ export default async function TeamPage({ searchParams }: { readonly searchParams
   const plan = planFor(workspace.plan);
   const [members, invites, used] = await Promise.all([listMembers(workspace.id), listInvites(workspace.id), seatsUsed(workspace.id)]);
   const room = used < plan.seats;
+  const stats: readonly StatItem[] = [
+    { label: "People", value: members.length, icon: Users },
+    { label: "Open invites", value: invites.length, icon: Clock, href: invites.length ? "#invites" : undefined },
+    { label: "Seats used", value: `${used} of ${plan.seats}`, icon: Armchair, tone: room ? undefined : "high", sub: `${plan.name} plan, counting open invites` },
+  ];
   return (
     <>
-      <PageTitle title="Team" icon={PAGE_ICON.team}>
+      <PageTitle
+        title="Team"
+        icon={PAGE_ICON.team}
+        action={manage && room ? <ButtonLink href="#invite" icon={MailPlus}>Invite someone</ButtonLink> : undefined}
+      >
         {workspace.parentId
-          ? `People who can open ${workspace.name}. Give your client's staff a viewer seat so they can see results and reports.`
-          : `People who can open ${workspace.name}. ${plan.clients ? "Everyone here can also open your client workspaces, with the same role." : ""}`}
+          ? `People who can open ${workspace.name}. Give your client's staff a viewer seat.`
+          : `People who can open ${workspace.name}.${plan.clients ? " They open your client workspaces with the same role." : ""}`}
       </PageTitle>
       <Flash error={param(raw.error)} ok={OK_TEXT[param(raw.ok) ?? ""]} />
+      <StatStrip items={stats} />
 
-      <section id="members" className="mb-12">
-        <SectionTitle icon={Users}>People</SectionTitle>
-        <ul className={rowsClass}>
-          {members.map((member) => (
-            <MemberRow key={member.userId} member={member} workspace={workspace} me={user.id} />
-          ))}
-        </ul>
-        <p className="mt-3 text-sm text-fg-4">
-          {used} of {plan.seats} {plan.seats === 1 ? "seat" : "seats"} used on the {plan.name} plan, counting open invites.
-        </p>
-      </section>
+      <div className="mt-8">
+        <Section id="members" icon={Users} title="People" meta={`${members.length} ${members.length === 1 ? "person" : "people"}`}>
+          <Sheet columns={MEMBER_COLUMNS} label="People" minWidth="720px">
+            {members.map((member) => (
+              <MemberRow key={member.userId} member={member} workspace={workspace} me={user.id} />
+            ))}
+          </Sheet>
+        </Section>
+      </div>
 
       {invites.length ? (
-        <section id="invites" className="mb-12">
-          <SectionTitle icon={Clock}>Open invites</SectionTitle>
-          <ul className={rowsClass}>
-            {invites.map((invite) => (
-              <InviteRow key={invite.id} invite={invite} manage={manage} />
-            ))}
-          </ul>
-        </section>
+        <div className="mt-8">
+          <Section id="invites" icon={Clock} title="Open invites" meta={`${invites.length} waiting`}>
+            <Sheet columns={INVITE_COLUMNS} label="Open invites" minWidth="820px">
+              {invites.map((invite) => (
+                <InviteRow key={invite.id} invite={invite} manage={manage} />
+              ))}
+            </Sheet>
+          </Section>
+        </div>
       ) : null}
 
-      {manage && room ? (
-        <section id="invite" className="mb-12">
-          <SectionTitle icon={MailPlus}>Invite someone</SectionTitle>
-          <p className="mb-4 max-w-2xl text-sm text-fg-3">They get an email with a link that works for {INVITE_DAYS} days. New people make a password; people with an account just log in.</p>
-          <InviteForm />
-        </section>
-      ) : null}
-      {manage && !room ? (
-        <Notice kind="lamp">
-          Your plan has room for {plan.seats} {plan.seats === 1 ? "person" : "people"} per workspace. <Link href="/app/billing" className="sl-link">See plans</Link>
-        </Notice>
-      ) : null}
-      {manage ? null : <Notice>Only owners and admins can invite people or change roles.</Notice>}
+      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div>
+          {manage && room ? (
+            <Section id="invite" icon={MailPlus} title="Invite someone">
+              <InviteForm />
+            </Section>
+          ) : null}
+          {manage && !room ? (
+            <Notice kind="lamp">
+              Your plan has room for {plan.seats} {plan.seats === 1 ? "person" : "people"} per workspace. <Link href="/app/billing" className="sl-link">See plans</Link>
+            </Notice>
+          ) : null}
+          {manage ? null : <Notice>Only owners and admins can invite people or change roles.</Notice>}
+        </div>
+        <Section icon={KeyRound} title="What each role can do">
+          <RoleGuide />
+        </Section>
+      </div>
     </>
   );
 }

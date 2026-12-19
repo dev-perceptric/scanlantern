@@ -1,12 +1,13 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { FileText, Play, Radar } from "lucide-react";
+import { Activity, Clock, FileText, Globe, ListChecks, MoreHorizontal, Play, Radar, Zap } from "lucide-react";
+import { Cell, Sheet, TitleCell, type Column } from "@/components/app/Kit";
 import { PAGE_ICON, TRIGGER_ICON } from "@/components/icons";
 import { AutoRefresh } from "@/components/app/AutoRefresh";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { ScanStatus } from "@/components/app/ScanStatus";
-import { ButtonLink, Empty, panelClass, timeAgo } from "@/components/ui";
+import { ButtonLink, Empty, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { listScans } from "@/lib/queries";
 import { describeChecks } from "@/lib/scans";
@@ -18,6 +19,15 @@ const SCAN_LIST_LIMIT = 100;
 const TRIGGER_LABEL: Readonly<Record<string, string>> = {
   manual: "Started by hand", schedule: "Scheduled", verify: "First scan", rescan: "Rescan", import: "Imported",
 };
+
+const COLUMNS: readonly Column[] = [
+  { label: "Target", icon: Globe },
+  { label: "Scans", icon: ListChecks },
+  { label: "How it started", icon: Zap, width: "160px" },
+  { label: "Status", icon: Activity, width: "120px" },
+  { label: "Started", icon: Clock, width: "120px" },
+  { label: "Actions", icon: MoreHorizontal, align: "right", width: "100px" },
+];
 
 export default async function ScansPage({ searchParams }: { readonly searchParams: SearchParams }): Promise<ReactNode> {
   const { workspace } = await requireWorkspace();
@@ -34,55 +44,37 @@ export default async function ScansPage({ searchParams }: { readonly searchParam
       </PageTitle>
       <Flash error={param(query.error)} ok={ok} />
       {scans.length ? (
-        <div className={`overflow-x-auto ${panelClass}`}>
-          <table className="sl-table min-w-[720px]">
-            <thead>
-              <tr>
-                <th>Target</th>
-                <th>Scans</th>
-                <th>How it started</th>
-                <th>Status</th>
-                <th>Started</th>
-                <th>
-                  <span className="sr-only">Report</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {scans.map((scan) => {
-                const Trigger = TRIGGER_ICON[scan.trigger] ?? Radar;
-                return (
-                <tr key={scan.id}>
-                  <td className="sl-cell-host">
-                    <Link href={`/app/scans/${scan.id}`} className="text-fg-1">
-                      {scan.host}
+        <Sheet columns={COLUMNS} label="Scans" minWidth="760px">
+          {scans.map((scan) => {
+            const Trigger = TRIGGER_ICON[scan.trigger] ?? Radar;
+            return (
+              <tr key={scan.id}>
+                <TitleCell href={`/app/scans/${scan.id}`} icon={Globe}>
+                  <span className="font-mono text-[13px]">{scan.host}</span>
+                </TitleCell>
+                <Cell>{describeChecks(scan.checks)}</Cell>
+                <Cell>
+                  <span className="inline-flex items-center gap-2">
+                    <Trigger size={14} className="text-fg-4" aria-hidden="true" />
+                    {TRIGGER_LABEL[scan.trigger] ?? "Scan"}
+                  </span>
+                </Cell>
+                <Cell>
+                  <ScanStatus status={scan.status} />
+                </Cell>
+                <Cell muted>{timeAgo(scan.createdAt)}</Cell>
+                <Cell align="right">
+                  {scan.status === "done" ? (
+                    <Link href={`/app/report?target=${scan.targetId}`} className="sl-link inline-flex items-center gap-1.5 text-xs">
+                      <FileText size={14} aria-hidden="true" />
+                      Report
                     </Link>
-                  </td>
-                  <td>{describeChecks(scan.checks)}</td>
-                  <td>
-                    <span className="inline-flex items-center gap-2">
-                      <Trigger size={15} className="text-fg-4" aria-hidden="true" />
-                      {TRIGGER_LABEL[scan.trigger] ?? "Scan"}
-                    </span>
-                  </td>
-                  <td>
-                    <ScanStatus status={scan.status} />
-                  </td>
-                  <td className="text-fg-4">{timeAgo(scan.createdAt)}</td>
-                  <td className="text-right">
-                    {scan.status === "done" ? (
-                      <Link href={`/app/report?target=${scan.targetId}`} className="sl-link inline-flex items-center gap-1.5 text-xs">
-                        <FileText size={14} aria-hidden="true" />
-                        Report
-                      </Link>
-                    ) : null}
-                  </td>
-                </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                  ) : null}
+                </Cell>
+              </tr>
+            );
+          })}
+        </Sheet>
       ) : (
         <Empty title="No scans yet" icon={Radar}>
           <p>Start one with New scan. You can scan now or set a schedule.</p>

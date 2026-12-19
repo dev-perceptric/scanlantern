@@ -1,14 +1,15 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { CircleDot, ExternalLink, KeyRound, ListTodo, Plug, Settings2, SquareKanban, Unplug, type LucideIcon } from "lucide-react";
+import { Activity, CircleCheck, CircleDot, Clock, ExternalLink, FolderInput, Globe, Hourglass, KeyRound, ListTodo, Plug, Settings2, SquareKanban, Ticket, Unplug, Zap, type LucideIcon } from "lucide-react";
+import { Cell, Prop, Props, Section, Sheet, TitleCell, type Column } from "@/components/app/Kit";
 import { PAGE_ICON } from "@/components/icons";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
-import { Field, Notice, SectionTitle, buttonClass, inputClass, panelClass, timeAgo } from "@/components/ui";
+import { Field, Notice, buttonClass, inputClass, timeAgo } from "@/components/ui";
 import { canManage, requireWorkspace } from "@/lib/auth";
 import { SEVERITIES, SEVERITY_LABEL } from "@/lib/findings";
 import { planFor } from "@/lib/plans";
-import { MAX_BACKFILL, backfillCount, credentialsFor, linkStats, listLinks, type TicketLink } from "@/lib/tickets";
+import { MAX_BACKFILL, backfillCount, credentialsFor, linkStats, listLinks, type LinkStats, type TicketLink } from "@/lib/tickets";
 import { TRACKER_KINDS, TRACKER_LABEL, TrackerError, jiraFor, trackerFor, type Choice, type TrackerKind } from "@/lib/trackers";
 import { changeProject, connectTracker, disconnectTracker, pickProject, saveTicketSettings } from "../ticket-actions";
 
@@ -45,19 +46,21 @@ function ConnectForm({ kind, again }: { readonly kind: TrackerKind; readonly aga
   return (
     <form action={connectTracker} className="space-y-4">
       <input type="hidden" name="kind" value={kind} />
-      {kind === "jira" ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Jira site" hint="Like https://your-team.atlassian.net">
-            <input name="site" required placeholder="https://your-team.atlassian.net" className={inputClass} autoComplete="off" />
-          </Field>
-          <Field label="Atlassian account email" hint="The account the token belongs to. Tickets show it as the reporter.">
-            <input name="account" type="email" required className={inputClass} autoComplete="off" />
-          </Field>
-        </div>
-      ) : null}
-      <Field label={help.label} hint={help.hint}>
-        <input name="token" type="password" required className={inputClass} autoComplete="off" spellCheck={false} />
-      </Field>
+      <div className="grid gap-4 md:grid-cols-2">
+        {kind === "jira" ? (
+          <>
+            <Field label="Jira site" hint="Like https://your-team.atlassian.net">
+              <input name="site" required placeholder="https://your-team.atlassian.net" className={inputClass} autoComplete="off" />
+            </Field>
+            <Field label="Atlassian account email" hint="The account the token belongs to. Tickets show it as the reporter.">
+              <input name="account" type="email" required className={inputClass} autoComplete="off" />
+            </Field>
+          </>
+        ) : null}
+        <Field label={help.label} hint={help.hint}>
+          <input name="token" type="password" required className={inputClass} autoComplete="off" spellCheck={false} />
+        </Field>
+      </div>
       <div className="flex flex-wrap items-center gap-4">
         <button type="submit" className={buttonClass(again ? "shade" : "primary")}>
           <Plug aria-hidden="true" />
@@ -191,8 +194,10 @@ function StatusChip({ link }: { readonly link: TicketLink }): ReactNode {
   return <span className="sl-chip sl-chip--ok">Syncing</span>;
 }
 
-async function Connected({ link, manage }: { readonly link: TicketLink; readonly manage: boolean }): Promise<ReactNode> {
-  const stats = await linkStats(link.id);
+const madeText = (link: TicketLink): string =>
+  link.mode === "auto" ? `${SEVERITY_LABEL[link.minSeverity]}${link.minSeverity === "info" ? "" : " and above"}, on their own` : "Only by the button";
+
+function Connected({ link, stats, manage }: { readonly link: TicketLink; readonly stats: LinkStats; readonly manage: boolean }): ReactNode {
   const word = PROJECT_WORD[link.kind];
   return (
     <div className="space-y-4">
@@ -201,35 +206,28 @@ async function Connected({ link, manage }: { readonly link: TicketLink; readonly
           {link.lastError ?? "The tracker stopped accepting our calls."} Tickets wait in line until you save a working token{link.kind === "github" ? "" : " or pick a new " + word}. Nothing is lost.
         </Notice>
       ) : null}
-      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-        <div>
-          <dt className="text-fg-4">Tickets go to</dt>
-          <dd className="text-fg-1">
-            {link.projectName}
-            {link.issueTypeName ? `, as ${link.issueTypeName}` : ""}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-fg-4">Made</dt>
-          <dd className="text-fg-1">{link.mode === "auto" ? `${SEVERITY_LABEL[link.minSeverity]}${link.minSeverity === "info" ? "" : " and above"}, on their own` : "Only by the button"}</dd>
-        </div>
-        <div>
-          <dt className="text-fg-4">Tickets</dt>
-          <dd className="text-fg-1">
-            {stats.open} open, {stats.closed} closed by scans
-          </dd>
-        </div>
-        <div>
-          <dt className="text-fg-4">In line</dt>
-          <dd className="text-fg-1">
-            {stats.queued} waiting{stats.failed ? `, ${stats.failed} failed this week` : ""}
-          </dd>
-        </div>
-      </dl>
-      {link.site ? <p className="text-sm text-fg-4">{link.site}, as {link.account}. Connected {timeAgo(link.createdAt)}.</p> : <p className="text-sm text-fg-4">Connected {timeAgo(link.createdAt)}.</p>}
+      <Props>
+        <Prop icon={FolderInput} label="Tickets go to">
+          {link.projectName}
+          {link.issueTypeName ? `, as ${link.issueTypeName}` : ""}
+        </Prop>
+        <Prop icon={Zap} label="Made">{madeText(link)}</Prop>
+        <Prop icon={Ticket} label="Tickets">
+          {stats.open} open, {stats.closed} closed by scans
+        </Prop>
+        <Prop icon={Hourglass} label="In line">
+          {stats.queued} waiting{stats.failed ? `, ${stats.failed} failed this week` : ""}
+        </Prop>
+        {link.site ? (
+          <Prop icon={Globe} label="Site">
+            <span className="break-all">{link.site}, as {link.account}</span>
+          </Prop>
+        ) : null}
+        <Prop icon={Clock} label="Connected">{timeAgo(link.createdAt)}</Prop>
+      </Props>
       {manage ? (
         <div className="space-y-3">
-          <details className="rounded-lg bg-bg-6/40 p-4">
+          <details className="rounded-lg border border-line p-4">
             <summary className="flex cursor-pointer items-center gap-2 font-semibold text-fg-1">
               <Settings2 size={15} aria-hidden="true" /> Settings
             </summary>
@@ -237,7 +235,7 @@ async function Connected({ link, manage }: { readonly link: TicketLink; readonly
               <SettingsForm link={link} first={false} />
             </div>
           </details>
-          <details className="rounded-lg bg-bg-6/40 p-4" open={link.status === "broken"}>
+          <details className="rounded-lg border border-line p-4" open={link.status === "broken"}>
             <summary className="flex cursor-pointer items-center gap-2 font-semibold text-fg-1">
               <KeyRound size={15} aria-hidden="true" /> New token
             </summary>
@@ -249,6 +247,7 @@ async function Connected({ link, manage }: { readonly link: TicketLink; readonly
             <form action={changeProject}>
               <input type="hidden" name="kind" value={link.kind} />
               <button type="submit" className={buttonClass("outline")}>
+                <FolderInput aria-hidden="true" />
                 Pick another {word}
               </button>
             </form>
@@ -266,24 +265,26 @@ async function Connected({ link, manage }: { readonly link: TicketLink; readonly
   );
 }
 
-async function TrackerCard({ kind, link, manage, allowed }: { readonly kind: TrackerKind; readonly link: TicketLink | undefined; readonly manage: boolean; readonly allowed: boolean }): Promise<ReactNode> {
-  const Icon = KIND_ICON[kind];
-  const body = await cardBody(kind, link, manage, allowed);
+interface TrackerState {
+  readonly kind: TrackerKind;
+  readonly link: TicketLink | undefined;
+  readonly stats: LinkStats | null;
+}
+
+function TrackerSection({ state, manage, allowed }: { readonly state: TrackerState; readonly manage: boolean; readonly allowed: boolean }): ReactNode {
+  const { kind, link, stats } = state;
   return (
-    <section id={kind} className={`scroll-mt-24 p-5 ${panelClass}`}>
-      <header className="mb-4 flex flex-wrap items-center gap-3">
-        <Icon size={20} className="text-lamp-ink" aria-hidden="true" />
-        <h2 className="font-semibold text-fg-1">{TRACKER_LABEL[kind]}</h2>
-        {link ? <StatusChip link={link} /> : <span className="sl-chip">Not connected</span>}
-      </header>
-      {body}
-    </section>
+    <div className="mt-8 scroll-mt-24" id={kind}>
+      <Section icon={KIND_ICON[kind]} title={TRACKER_LABEL[kind]} meta={link ? <StatusChip link={link} /> : <span className="sl-chip">Not connected</span>}>
+        {cardBody(kind, link, stats, manage, allowed)}
+      </Section>
+    </div>
   );
 }
 
-async function cardBody(kind: TrackerKind, link: TicketLink | undefined, manage: boolean, allowed: boolean): Promise<ReactNode> {
+function cardBody(kind: TrackerKind, link: TicketLink | undefined, stats: LinkStats | null, manage: boolean, allowed: boolean): ReactNode {
   if (!link) return manage && allowed ? <ConnectForm kind={kind} again={false} /> : <p className="text-sm text-fg-3">Not connected.</p>;
-  if (link.status !== "setup") return <Connected link={link} manage={manage} />;
+  if (link.status !== "setup" && stats) return <Connected link={link} stats={stats} manage={manage} />;
   if (!manage) return <p className="text-sm text-fg-3">An owner or admin is still setting this up.</p>;
   const step = link.project ? <SettingsForm link={link} first /> : <ProjectStep link={link} />;
   return (
@@ -307,18 +308,49 @@ async function cardBody(kind: TrackerKind, link: TicketLink | undefined, manage:
   );
 }
 
+const TRACKER_COLUMNS: readonly Column[] = [
+  { label: "Tracker", icon: Plug },
+  { label: "Status", icon: Activity, width: "130px" },
+  { label: "Tickets go to", icon: FolderInput },
+  { label: "Open", icon: Ticket, align: "right", width: "90px" },
+  { label: "Closed", icon: CircleCheck, align: "right", width: "90px" },
+  { label: "Waiting", icon: Hourglass, align: "right", width: "90px" },
+  { label: "Connected", icon: Clock, width: "130px" },
+];
+
+function TrackerRow({ state }: { readonly state: TrackerState }): ReactNode {
+  const { kind, link, stats } = state;
+  return (
+    <tr>
+      <TitleCell href={`#${kind}`} icon={KIND_ICON[kind]}>{TRACKER_LABEL[kind]}</TitleCell>
+      <Cell>{link ? <StatusChip link={link} /> : <span className="sl-chip">Not connected</span>}</Cell>
+      <Cell muted={!link?.projectName}>{link?.projectName ?? "–"}</Cell>
+      <Cell num>{stats ? stats.open : "–"}</Cell>
+      <Cell num>{stats ? stats.closed : "–"}</Cell>
+      <Cell num>{stats ? stats.queued : "–"}</Cell>
+      <Cell muted>{link ? timeAgo(link.createdAt) : "–"}</Cell>
+    </tr>
+  );
+}
+
 export default async function IntegrationsPage({ searchParams }: { readonly searchParams: SearchParams }): Promise<ReactNode> {
   const { workspace } = await requireWorkspace();
   const raw = await searchParams;
   const plan = planFor(workspace.plan);
   const manage = canManage(workspace);
   const links = await listLinks(workspace.id);
+  const states: readonly TrackerState[] = await Promise.all(
+    TRACKER_KINDS.map(async (kind) => {
+      const link = links.find((item) => item.kind === kind);
+      return { kind, link, stats: link && link.status !== "setup" ? await linkStats(link.id) : null };
+    }),
+  );
   const count = Number(param(raw.count) ?? "0");
   const ok = param(raw.ok) === "backfill" && count ? `Saved. ${fixedFor(count)} are getting tickets now, worst first.` : OK_TEXT[param(raw.ok) ?? ""];
   return (
     <>
       <PageTitle title="Ticket sync" icon={PAGE_ICON.integrations}>
-        Findings become tickets in Jira, Linear or GitHub. When a scan shows the problem is gone, we comment and close the ticket. If it comes back, we reopen it.
+        Findings become tickets in Jira, Linear or GitHub, closed when a scan shows the fix and reopened if the problem comes back.
       </PageTitle>
       <Flash error={param(raw.error)} ok={ok} />
       {!plan.tickets ? (
@@ -333,15 +365,19 @@ export default async function IntegrationsPage({ searchParams }: { readonly sear
           <Notice kind="info">Only owners and admins can connect trackers. You can still make tickets from a finding once one is connected.</Notice>
         </div>
       ) : null}
-      <SectionTitle icon={Plug}>Trackers</SectionTitle>
-      <div className="space-y-4">
-        {TRACKER_KINDS.map((kind) => (
-          <TrackerCard key={kind} kind={kind} link={links.find((link) => link.kind === kind)} manage={manage} allowed={plan.tickets} />
-        ))}
-      </div>
-      <p className="mt-6 max-w-[70ch] text-sm text-fg-4">
-        We never reopen a ticket someone closed by hand. If the problem is still there, we add one comment a week at most. Tickets someone deletes stay deleted.
-      </p>
+      <Section icon={Plug} title="Trackers" meta={`${links.length} of ${TRACKER_KINDS.length} connected`}>
+        <Sheet columns={TRACKER_COLUMNS} label="Trackers" minWidth="860px">
+          {states.map((state) => (
+            <TrackerRow key={state.kind} state={state} />
+          ))}
+        </Sheet>
+        <p className="mt-3 text-[13px] text-fg-4">
+          We never reopen a ticket someone closed by hand. If the problem is still there, we add one comment a week at most. Tickets someone deletes stay deleted.
+        </p>
+      </Section>
+      {states.map((state) => (
+        <TrackerSection key={state.kind} state={state} manage={manage} allowed={plan.tickets} />
+      ))}
     </>
   );
 }

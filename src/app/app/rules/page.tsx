@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { ArrowDownUp, CalendarX, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowDownUp, CalendarX, Clock, Filter, Gavel, Hash, MapPin, MessageSquareQuote, MoreHorizontal, Plus, ShieldCheck, Trash2, Zap } from "lucide-react";
+import { Cell, Section, Sheet, TitleCell, type Column } from "@/components/app/Kit";
 import { PAGE_ICON } from "@/components/icons";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
-import { Empty, Field, SectionTitle, buttonClass, inputClass, panelClass, timeAgo } from "@/components/ui";
+import { Empty, Field, buttonClass, inputClass, panelClass, timeAgo } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { SEVERITIES, SEVERITY_LABEL } from "@/lib/findings";
 import { listTags, listTargets, looksLikeId, type TargetRow } from "@/lib/queries";
@@ -25,41 +26,61 @@ function describeMatch(rule: RiskRule, hosts: ReadonlyMap<string, string>): stri
   return `${what}${rated}${where}`;
 }
 
-function RuleCard({ rule, hosts, count, editable }: { readonly rule: RiskRule; readonly hosts: ReadonlyMap<string, string>; readonly count: number; readonly editable: boolean }): ReactNode {
+const COLUMNS: readonly Column[] = [
+  { label: "Do this", icon: Gavel, width: "170px" },
+  { label: "Matches", icon: Filter },
+  { label: "Why", icon: MessageSquareQuote },
+  { label: "Findings", icon: Hash, align: "right", width: "100px" },
+  { label: "Ends", icon: CalendarX, width: "120px" },
+  { label: "Made", icon: Clock, width: "110px" },
+];
+const ACTION_COLUMN: Column = { label: "Actions", icon: MoreHorizontal, align: "right", width: "120px" };
+
+function RuleRow({ rule, hosts, count, editable }: { readonly rule: RiskRule; readonly hosts: ReadonlyMap<string, string>; readonly count: number; readonly editable: boolean }): ReactNode {
   const expired = rule.expiresAt !== null && rule.expiresAt <= new Date();
   return (
-    <li className={`p-5 ${panelClass}`}>
-      <div className="flex flex-wrap items-center gap-2">
+    <tr className={expired ? "opacity-70" : undefined}>
+      <Cell>
         {rule.action === "accept" ? (
           <span className="sl-chip sl-chip--low"><ShieldCheck aria-hidden="true" />Accept the risk</span>
         ) : (
           <span className="sl-chip sl-chip--lamp"><ArrowDownUp aria-hidden="true" />Set to {SEVERITY_LABEL[rule.newSeverity ?? "info"]}</span>
         )}
-        {expired ? <span className="sl-chip"><CalendarX aria-hidden="true" />Ended</span> : null}
-        <span className="ml-auto text-sm text-fg-4">{count} finding{count === 1 ? "" : "s"} now</span>
-      </div>
-      <p className="mt-3 font-semibold text-fg-1">{describeMatch(rule, hosts)}</p>
-      <p className="mt-1 text-fg-2">“{rule.reason}”</p>
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-fg-4">
-        <span>Made {timeAgo(rule.createdAt)}</span>
-        <span>{rule.expiresAt ? `${expired ? "Ended" : "Ends"} ${rule.expiresAt.toISOString().slice(0, "yyyy-mm-dd".length)}` : "No end date"}</span>
-        {editable ? (
-          <form action={removeRule} className="ml-auto">
+      </Cell>
+      <TitleCell icon={Filter}>{describeMatch(rule, hosts)}</TitleCell>
+      <Cell>
+        <span className="text-fg-2">“{rule.reason}”</span>
+      </Cell>
+      <Cell num>{count}</Cell>
+      <Cell muted>
+        {rule.expiresAt ? (
+          <span className="inline-flex items-center gap-1.5">
+            {expired ? <span className="sl-chip">Ended</span> : null}
+            {rule.expiresAt.toISOString().slice(0, "yyyy-mm-dd".length)}
+          </span>
+        ) : (
+          "Never"
+        )}
+      </Cell>
+      <Cell muted>{timeAgo(rule.createdAt)}</Cell>
+      {editable ? (
+        <Cell align="right">
+          <form action={removeRule}>
             <input type="hidden" name="ruleId" value={rule.id} />
             <button type="submit" className={buttonClass("ghost")}>
               <Trash2 aria-hidden="true" />
               Remove
             </button>
           </form>
-        ) : null}
-      </div>
-    </li>
+        </Cell>
+      ) : null}
+    </tr>
   );
 }
 
 function RuleForm({ title, targetId, targets, tags }: { readonly title: string; readonly targetId: string; readonly targets: readonly TargetRow[]; readonly tags: readonly string[] }): ReactNode {
   return (
-    <form action={createRule} className={`space-y-4 p-5 ${panelClass}`}>
+    <form action={createRule} className={`grid gap-5 p-5 md:grid-cols-2 ${panelClass}`}>
       <Field label="Finding title" hint="Exact title, as on the Findings page. Leave empty to match by severity only.">
         <input name="matchTitle" defaultValue={title} maxLength={300} className={inputClass} />
       </Field>
@@ -72,7 +93,7 @@ function RuleForm({ title, targetId, targets, tags }: { readonly title: string; 
         </select>
       </Field>
       <fieldset className="space-y-2">
-        <legend className="mb-2 text-sm font-semibold text-fg-2">Where</legend>
+        <legend className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-fg-2"><MapPin size={14} aria-hidden="true" className="text-fg-4" />Where</legend>
         <label className="flex items-center gap-2 text-fg-2">
           <input type="radio" name="scope" value="all" defaultChecked={!targetId} className="size-4" />
           Every target
@@ -98,7 +119,7 @@ function RuleForm({ title, targetId, targets, tags }: { readonly title: string; 
         </label>
       </fieldset>
       <fieldset className="space-y-2">
-        <legend className="mb-2 text-sm font-semibold text-fg-2">Do this</legend>
+        <legend className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-fg-2"><Zap size={14} aria-hidden="true" className="text-fg-4" />Do this</legend>
         <label className="flex items-center gap-2 text-fg-2">
           <input type="radio" name="action" value="accept" defaultChecked className="size-4" />
           Accept the risk
@@ -119,10 +140,12 @@ function RuleForm({ title, targetId, targets, tags }: { readonly title: string; 
       <Field label="End date" hint="Optional. The rule stops and findings open again after this day.">
         <input type="date" name="expires" className={inputClass} />
       </Field>
-      <button type="submit" className={buttonClass("primary")}>
-        <Plus aria-hidden="true" />
-        Make rule
-      </button>
+      <div className="md:col-span-2">
+        <button type="submit" className={buttonClass("primary")}>
+          <Plus aria-hidden="true" />
+          Make rule
+        </button>
+      </div>
     </form>
   );
 }
@@ -140,32 +163,29 @@ export default async function RulesPage({ searchParams }: { readonly searchParam
   return (
     <>
       <PageTitle title="Risk rules" icon={PAGE_ICON.rules}>
-        Accept a known risk or change its severity once, and every scan follows the rule. Each rule keeps its reason for your auditors.
+        Accept a known risk or change its severity once, and every scan follows the rule.
       </PageTitle>
       <Flash error={param(query.error)} ok={ok} />
-      <div className="grid gap-10 lg:grid-cols-[3fr_2fr]">
-        <section>
-          <SectionTitle icon={PAGE_ICON.rules}>Your rules</SectionTitle>
-          {rules.length ? (
-            <ul className="space-y-4">
-              {rules.map((rule, index) => (
-                <RuleCard key={rule.id} rule={rule} hosts={hosts} count={counts[index] ?? 0} editable={editable} />
-              ))}
-            </ul>
-          ) : (
-            <Empty title="No rules yet" icon={PAGE_ICON.rules}>
-              <p>Make one when a finding is a risk you've chosen to live with, like an SSH port only your office can reach.</p>
-            </Empty>
-          )}
-          {rules.length > 1 ? <p className="mt-4 text-sm text-fg-4">When two rules match the same finding, the older rule wins.</p> : null}
-        </section>
-        {editable ? (
-          <section>
-            <SectionTitle icon={Plus}>New rule</SectionTitle>
+      <Section icon={PAGE_ICON.rules} title="Your rules" meta={rules.length > 1 ? "When two rules match, the older one wins" : undefined}>
+        {rules.length ? (
+          <Sheet columns={editable ? [...COLUMNS, ACTION_COLUMN] : COLUMNS} label="Risk rules" minWidth="900px">
+            {rules.map((rule, index) => (
+              <RuleRow key={rule.id} rule={rule} hosts={hosts} count={counts[index] ?? 0} editable={editable} />
+            ))}
+          </Sheet>
+        ) : (
+          <Empty title="No rules yet" icon={PAGE_ICON.rules}>
+            <p>Make one when a finding is a risk you&apos;ve chosen to live with, like an SSH port only your office can reach.</p>
+          </Empty>
+        )}
+      </Section>
+      {editable ? (
+        <div className="mt-8">
+          <Section icon={Plus} title="New rule" meta="Auditors see the reason">
             <RuleForm title={param(query.title) ?? ""} targetId={looksLikeId(target) ? target : ""} targets={targets} tags={tags} />
-          </section>
-        ) : null}
-      </div>
+          </Section>
+        </div>
+      ) : null}
     </>
   );
 }

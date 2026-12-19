@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowRight, CircleCheck, Circle, Rocket } from "lucide-react";
-import { panelClass } from "@/components/ui";
 
 export interface StartStep {
   readonly done: boolean;
@@ -11,48 +10,44 @@ export interface StartStep {
   readonly action: string;
 }
 
-/** First steps for a new workspace, in order. Hidden once every step is done. The next step to take is the one shown as a link. */
+/** First steps for a new workspace, in order, as one compact bordered row. Hidden once every step is done. The next step to take is highlighted with its action. */
 export function GettingStarted({ steps }: { readonly steps: readonly StartStep[] }): ReactNode {
   const left = steps.filter((step) => !step.done);
   if (!left.length) return null;
   const next = left[0];
   return (
-    <section aria-labelledby="start-title" className={`mb-10 p-5 ${panelClass}`}>
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="start-title" className="flex items-center gap-2 font-semibold text-fg-1">
-          <Rocket size={17} className="text-lamp-ink" aria-hidden="true" />
+    <section aria-labelledby="start-title" className="mb-8 overflow-hidden rounded-lg border border-line bg-bg-7">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line px-4 py-2.5">
+        <h2 id="start-title" className="flex items-center gap-2 text-[13px] font-semibold text-fg-1">
+          <Rocket size={15} className="text-lamp-ink" aria-hidden="true" />
           Getting started
+          <span className="font-normal text-fg-4">
+            {steps.length - left.length} of {steps.length} done
+          </span>
         </h2>
-        <p className="text-sm text-fg-4">
-          {steps.length - left.length} of {steps.length} done
-        </p>
+        <Link href={next.href} className="inline-flex items-center gap-1.5 text-[13px] text-fg-3 hover:text-fg-1">
+          <span className="text-fg-4">Next:</span> {next.detail}
+          <span className="inline-flex items-center gap-1 font-semibold text-lamp-ink">
+            {next.action} <ArrowRight size={14} aria-hidden="true" />
+          </span>
+        </Link>
       </div>
-      <ol className="grid gap-2 md:grid-cols-2 xl:grid-cols-5">
-        {steps.map((step) => {
+      <ol className="flex flex-wrap divide-x divide-line">
+        {steps.map((step, index) => {
           const isNext = step === next;
           const Icon = step.done ? CircleCheck : Circle;
-          const body = (
-            <>
-              <Icon size={18} aria-hidden="true" className={`mt-0.5 shrink-0 ${step.done ? "text-ok" : "text-fg-4"}`} />
-              <span className="min-w-0">
-                <span className={`block font-semibold ${step.done ? "text-fg-3 line-through decoration-fg-5" : "text-fg-1"}`}>{step.title}</span>
-                <span className="block text-sm text-fg-4">{step.detail}</span>
-                {isNext ? (
-                  <span className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-lamp-ink">
-                    {step.action} <ArrowRight size={14} aria-hidden="true" />
-                  </span>
-                ) : null}
-              </span>
-            </>
-          );
           return (
-            <li key={step.title}>
+            <li key={step.title} className="min-w-[9rem] flex-1">
               <Link
                 href={step.href}
+                title={step.detail}
                 aria-label={`${step.title}${step.done ? ", done" : ""}`}
-                className={`flex h-full gap-3 rounded-lg p-3 transition-colors hover:bg-bg-6 ${isNext ? "bg-bg-6 shadow-[inset_0_0_0_1px_var(--lamp)]" : ""}`}
+                aria-current={isNext ? "step" : undefined}
+                className={`flex h-full items-center gap-2 px-4 py-2.5 text-[13px] transition-colors hover:bg-bg-6 ${isNext ? "bg-bg-6 shadow-[inset_0_-2px_0_var(--lamp)]" : ""}`}
               >
-                {body}
+                <Icon size={15} aria-hidden="true" className={`shrink-0 ${step.done ? "text-ok" : "text-fg-4"}`} />
+                <span className="font-mono text-[12px] text-fg-5">{index + 1}</span>
+                <span className={step.done ? "text-fg-4 line-through decoration-fg-5" : "font-medium text-fg-1"}>{step.title}</span>
               </Link>
             </li>
           );

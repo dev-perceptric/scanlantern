@@ -1,13 +1,14 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Braces, CalendarClock, Check, Globe, KeyRound, Lock, Play, Swords, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, Braces, CalendarClock, Check, Clock, Globe, KeyRound, ListChecks, Lock, Play, Radar, SquareCheck, Swords, Zap } from "lucide-react";
+import { Cell, Prop, Props, Section, Sheet, TitleCell, type Column } from "@/components/app/Kit";
 import { STEP_ICON } from "@/components/icons";
 import { Flash, PageTitle, param, type SearchParams } from "@/components/app/PageTitle";
 import { AttackConsent, ScanCards } from "@/components/app/ScanPicker";
 import { ScheduleFields } from "@/components/app/ScheduleFields";
 import { CheckAll } from "@/components/app/TimeZoneSelect";
-import { Empty, SectionTitle, buttonClass, panelClass } from "@/components/ui";
+import { Empty, buttonClass, panelClass } from "@/components/ui";
 import { canEdit, requireWorkspace } from "@/lib/auth";
 import { fastestSchedule, isSchedule, planFor, type Plan, type Schedule } from "@/lib/plans";
 import { listTargets, looksLikeId, type TargetRow } from "@/lib/queries";
@@ -104,79 +105,83 @@ function ScansStep({ picks, plan }: { readonly picks: Picks; readonly plan: Plan
   );
 }
 
+const TARGET_COLUMNS: readonly Column[] = [
+  { label: "Pick", icon: SquareCheck, align: "center", width: "56px" },
+  { label: "Target", icon: Globe },
+  { label: "Last scan", icon: Clock, width: "130px" },
+];
+
 function TargetRows({ targets, picked }: { readonly targets: readonly TargetRow[]; readonly picked: readonly string[] }): ReactNode {
   return (
-    <div className={`overflow-x-auto ${panelClass}`}>
-      <table className="sl-table min-w-[480px]">
-        <thead>
-          <tr>
-            <th className="w-10">
-              <CheckAll disabled={false} />
-            </th>
-            <th>Target</th>
-            <th>Last scan</th>
+    <Sheet columns={TARGET_COLUMNS} label="Targets" minWidth="480px">
+      {targets.map((target) => {
+        const ready = Boolean(target.verifiedAt) && !target.verifyLapsed;
+        return (
+          <tr key={target.id}>
+            <Cell align="center">
+              <input type="checkbox" name="targetId" value={target.id} defaultChecked={ready && picked.includes(target.id)} disabled={!ready} aria-label={`Scan ${target.host}`} className="size-4 align-middle" />
+            </Cell>
+            <TitleCell icon={Globe}>
+              <span className="inline-flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[13px]">{target.host}</span>
+                {ready ? null : <span className="sl-chip sl-chip--lamp"><KeyRound aria-hidden="true" />Needs proof</span>}
+                {target.hasApi ? <span className="sl-chip"><Braces aria-hidden="true" />API</span> : null}
+              </span>
+            </TitleCell>
+            <Cell muted>{target.lastScanAt ? target.lastScanAt.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "Never"}</Cell>
           </tr>
-        </thead>
-        <tbody>
-          {targets.map((target) => {
-            const ready = Boolean(target.verifiedAt) && !target.verifyLapsed;
-            return (
-              <tr key={target.id}>
-                <td>
-                  <input type="checkbox" name="targetId" value={target.id} defaultChecked={ready && picked.includes(target.id)} disabled={!ready} aria-label={`Scan ${target.host}`} className="size-4" />
-                </td>
-                <td className="sl-cell-host">
-                  <span className="inline-flex items-center gap-2 text-fg-1">
-                    <Globe size={15} className="text-fg-4" aria-hidden="true" />
-                    {target.host}
-                  </span>
-                  {ready ? null : <span className="sl-chip sl-chip--lamp ml-3"><KeyRound aria-hidden="true" />Needs proof</span>}
-                  {target.hasApi ? <span className="sl-chip ml-3"><Braces aria-hidden="true" />API</span> : null}
-                </td>
-                <td className="text-fg-4">{target.lastScanAt ? target.lastScanAt.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "Never"}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+        );
+      })}
+    </Sheet>
   );
 }
+
+const CHOICE =
+  "flex cursor-pointer items-center gap-3 rounded-md bg-bg-6 px-4 py-3 font-semibold text-fg-1 shadow-[inset_0_0_0_1px_var(--line)] has-[:checked]:shadow-[0_0_0_1.5px_var(--lamp)]";
 
 function TargetsStep({ picks, targets, plan, savedZone }: { readonly picks: Picks; readonly targets: readonly TargetRow[]; readonly plan: Plan; readonly savedZone: string | null }): ReactNode {
   const hasStart = Boolean(picks.startDate && picks.startTime);
   return (
-    <form action="/app/scans/new" method="get" className="space-y-8">
+    <form action="/app/scans/new" method="get">
       <input type="hidden" name="step" value="review" />
       <Hidden pairs={picks.checks.map((name) => ["checks", name] as const)} />
-      <section>
-        <SectionTitle icon={Globe}>Targets</SectionTitle>
+      <Section
+        icon={Globe}
+        title="Targets"
+        meta={
+          <label className="inline-flex cursor-pointer items-center gap-2">
+            <CheckAll disabled={false} />
+            Pick all
+          </label>
+        }
+      >
         <TargetRows targets={targets} picked={picks.targetIds} />
-      </section>
-      <section className={`space-y-5 p-6 sm:p-8 ${panelClass}`}>
-        <SectionTitle icon={CalendarClock}>When</SectionTitle>
-        <div className="flex flex-wrap gap-6">
-          <label className="flex cursor-pointer items-center gap-3 rounded-md bg-bg-6 px-4 py-3 font-semibold text-fg-1 shadow-[inset_0_0_0_1px_var(--line)] has-[:checked]:shadow-[0_0_0_1.5px_var(--lamp)]">
-            <input type="radio" name="when" value="now" defaultChecked={picks.when === "now"} className="size-4" />
-            <Zap size={16} className="text-lamp-ink" aria-hidden="true" />
-            Start now
-          </label>
-          <label className="flex cursor-pointer items-center gap-3 rounded-md bg-bg-6 px-4 py-3 font-semibold text-fg-1 shadow-[inset_0_0_0_1px_var(--line)] has-[:checked]:shadow-[0_0_0_1.5px_var(--lamp)]">
-            <input type="radio" name="when" value="schedule" defaultChecked={picks.when === "schedule"} className="size-4" />
-            <CalendarClock size={16} className="text-lamp-ink" aria-hidden="true" />
-            On a schedule
-          </label>
+      </Section>
+      <Section icon={CalendarClock} title="When">
+        <div className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-2">
+            <label className={CHOICE}>
+              <input type="radio" name="when" value="now" defaultChecked={picks.when === "now"} className="size-4" />
+              <Zap size={16} className="text-lamp-ink" aria-hidden="true" />
+              Start now
+            </label>
+            <label className={CHOICE}>
+              <input type="radio" name="when" value="schedule" defaultChecked={picks.when === "schedule"} className="size-4" />
+              <CalendarClock size={16} className="text-lamp-ink" aria-hidden="true" />
+              On a schedule
+            </label>
+          </div>
+          <p className="text-[13px] text-fg-4">The fields below only count when you pick a schedule.</p>
+          <ScheduleFields
+            plan={plan}
+            values={{ schedule: picks.schedule, start: hasStart ? `${picks.startDate}T${picks.startTime}` : null, timeZone: picks.timeZone || savedZone }}
+            disabled={false}
+            wide
+            repeatingOnly
+          />
         </div>
-        <p className="text-sm text-fg-4">The fields below only count when you pick a schedule.</p>
-        <ScheduleFields
-          plan={plan}
-          values={{ schedule: picks.schedule, start: hasStart ? `${picks.startDate}T${picks.startTime}` : null, timeZone: picks.timeZone || savedZone }}
-          disabled={false}
-          wide
-          repeatingOnly
-        />
-      </section>
-      <div className="flex flex-wrap gap-3">
+      </Section>
+      <div className="mt-8 flex flex-wrap gap-3">
         <Link href={stepHref("scans", picks, "scans")} className={buttonClass("shade")}>
           <ArrowLeft aria-hidden="true" />
           Back
@@ -190,71 +195,65 @@ function TargetsStep({ picks, targets, plan, savedZone }: { readonly picks: Pick
   );
 }
 
-function ReviewRow({ label, children }: { readonly label: string; readonly children: ReactNode }): ReactNode {
-  return (
-    <div className="grid gap-2 px-6 py-5 sm:grid-cols-[10rem_minmax(0,1fr)]">
-      <dt className="text-sm font-bold text-fg-4">{label}</dt>
-      <dd className="text-fg-2">{children}</dd>
-    </div>
-  );
-}
-
 function ReviewStep({ picks, targets, firstRun }: { readonly picks: Picks; readonly targets: readonly TargetRow[]; readonly firstRun: Date | null }): ReactNode {
   const steps = stepsFor(picks.checks);
   const timeZone = picks.timeZone || DEFAULT_TIME_ZONE;
   const action = picks.when === "schedule" ? "Save schedule" : `Start ${targets.length === 1 ? "scan" : `${targets.length} scans`}`;
   return (
-    <form action={startScans} className="space-y-8">
+    <form action={startScans}>
       <Hidden pairs={pickPairs(picks, "review")} />
-      <dl className={`divide-y divide-line ${panelClass}`}>
-        <ReviewRow label="Scans">
-          <ul className="space-y-1">
-            {steps.map((name) => {
-              const Icon = STEP_ICON[name];
-              return (
-                <li key={name} className="flex items-center gap-2">
-                  <Icon size={15} className="text-fg-4" aria-hidden="true" />
-                  {STEP_LABEL[name]} <span className="text-sm text-fg-4">({SCAN_INFO[name].time.toLowerCase()})</span>
-                </li>
-              );
-            })}
-          </ul>
-        </ReviewRow>
-        <ReviewRow label={targets.length === 1 ? "Target" : `${targets.length} targets`}>
-          <ul className="space-y-1 font-mono text-sm">
-            {targets.map((target) => (
-              <li key={target.id}>{target.host}</li>
-            ))}
-          </ul>
-        </ReviewRow>
-        <ReviewRow label="When">
-          {picks.when === "schedule" && firstRun ? (
-            <>
-              {describeSchedule(ruleOf(picks))}, {timeZone.replaceAll("_", " ")} time.
-              <span className="block text-sm text-fg-4">First scan {formatRun(firstRun, timeZone)}.</span>
-            </>
-          ) : (
-            "Right away. Scans run one after another."
-          )}
-        </ReviewRow>
-      </dl>
+      <Section icon={ListChecks} title="Your picks">
+        <Props>
+          <Prop icon={Radar} label="Scans">
+            <ul className="space-y-1">
+              {steps.map((name) => {
+                const Icon = STEP_ICON[name];
+                return (
+                  <li key={name} className="flex items-center gap-2">
+                    <Icon size={15} className="text-fg-4" aria-hidden="true" />
+                    {STEP_LABEL[name]} <span className="text-[13px] text-fg-4">({SCAN_INFO[name].time.toLowerCase()})</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </Prop>
+          <Prop icon={Globe} label={targets.length === 1 ? "Target" : `${targets.length} targets`}>
+            <ul className="space-y-1 font-mono text-[13px]">
+              {targets.map((target) => (
+                <li key={target.id}>{target.host}</li>
+              ))}
+            </ul>
+          </Prop>
+          <Prop icon={CalendarClock} label="When">
+            {picks.when === "schedule" && firstRun ? (
+              <span>
+                {describeSchedule(ruleOf(picks))}, {timeZone.replaceAll("_", " ")} time.
+                <span className="block text-[13px] text-fg-4">First scan {formatRun(firstRun, timeZone)}.</span>
+              </span>
+            ) : (
+              "Right away. Scans run one after another."
+            )}
+          </Prop>
+        </Props>
+      </Section>
       {wantsAttack(steps) ? (
-        <section className={`space-y-4 p-6 shadow-[inset_3px_0_0_var(--high)] sm:p-8 ${panelClass}`}>
-          <SectionTitle icon={Swords}>Before these scans run</SectionTitle>
-          <p className="text-sm text-fg-3">
-            Attack and API scans send real attack requests to every form, link and endpoint they find. Run them on a staging copy if you can. On a live site,
-            expect test entries in forms and databases, emails from contact forms and alerts from your firewall.
-          </p>
-          {steps.includes("api") && targets.some((target) => !target.hasApi) ? (
+        <Section icon={Swords} title="Before these scans run">
+          <div className="space-y-4 border-l-[3px] border-high pl-4">
             <p className="text-sm text-fg-3">
-              The API scan skips {targets.filter((target) => !target.hasApi).map((target) => target.host).join(", ")}: no API is set up there yet. Set it up on the
-              target&apos;s page.
+              Attack and API scans send real attack requests to every form, link and endpoint they find. Run them on a staging copy if you can. On a live site,
+              expect test entries in forms and databases, emails from contact forms and alerts from your firewall.
             </p>
-          ) : null}
-          <AttackConsent required />
-        </section>
+            {steps.includes("api") && targets.some((target) => !target.hasApi) ? (
+              <p className="text-sm text-fg-3">
+                The API scan skips {targets.filter((target) => !target.hasApi).map((target) => target.host).join(", ")}: no API is set up there yet. Set it up on the
+                target&apos;s page.
+              </p>
+            ) : null}
+            <AttackConsent required />
+          </div>
+        </Section>
       ) : null}
-      <div className="flex flex-wrap gap-3">
+      <div className="mt-8 flex flex-wrap gap-3">
         <Link href={stepHref("targets", picks, "review")} className={buttonClass("shade")}>
           <ArrowLeft aria-hidden="true" />
           Back
