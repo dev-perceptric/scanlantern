@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowRight, Bell, Check, Copy, Cpu, FileCheck2, FileText, Folder, FolderOpen, Globe, LayoutDashboard, Palette, Terminal, TicketCheck } from "lucide-react";
 import { QuickCheck } from "@/components/QuickCheck";
+import { GlowStrip, Plate, type PlateTone } from "@/components/Plate";
+import { FilesPlate, FindingsPlate, SubdomainPlate, WorkflowPlate } from "./home-plates";
 import { SiteShell } from "@/components/SiteChrome";
 import type { LucideIcon } from "@/components/icons";
 import { PLANS, PLAN_IDS, PORT_DEPTH_LABEL, SCHEDULE_LABEL, fastestSchedule, fileSizeLabel, type PlanId } from "@/lib/plans";
@@ -132,23 +134,6 @@ function EngineStrip(): ReactNode {
 
 /* ---------- Two column: forgotten hosts ---------- */
 
-const SUBDOMAINS = [
-  { host: "www.acme-dental.com", note: "200 · nginx", hot: false },
-  { host: "staging.acme-dental.com", note: "Docker API open on 2375", hot: true },
-  { host: "old-admin.acme-dental.com", note: "Login page, no HTTPS", hot: false },
-  { host: "mail.acme-dental.com", note: "DMARC missing", hot: false },
-  { host: "dev-api.acme-dental.com", note: "Swagger UI public", hot: false },
-  { host: "backup.acme-dental.com", note: "Directory listing on", hot: false },
-] as const;
-
-const SIDEBAR = [
-  { icon: LayoutDashboard, label: "Overview" },
-  { icon: Globe, label: "Targets" },
-  { icon: FileCheck2, label: "Findings" },
-  { icon: FileText, label: "Reports" },
-] as const;
-
-const SIDEBAR_PICK = "Targets";
 
 function Forgotten(): ReactNode {
   return (
@@ -164,27 +149,7 @@ function Forgotten(): ReactNode {
             <ArrowRight aria-hidden="true" />
           </Link>
         </div>
-        <figure className="w-fig">
-          <figcaption className="w-fig__cap">[ fig. 2 — subdomains found ]</figcaption>
-          <div className="w-plate grid text-sm sm:grid-cols-[150px_1fr]">
-            <ul className="hidden border-r border-[var(--w-rule)] bg-[#fbfaff] p-3 sm:block" aria-hidden="true">
-              {SIDEBAR.map((item) => (
-                <li key={item.label} className={item.label === SIDEBAR_PICK ? "flex items-center gap-2 bg-[var(--w-blue)] px-3 py-2 text-white" : "flex items-center gap-2 px-3 py-2 text-[var(--w-ink-2)]"}>
-                  <item.icon size={14} />
-                  {item.label}
-                </li>
-              ))}
-            </ul>
-            <ul className="w-rows m-3">
-              {SUBDOMAINS.map((item) => (
-                <li key={item.host} className={item.hot ? "flex flex-wrap items-center justify-between gap-2 bg-[var(--w-blue-4)] px-3 py-2.5" : "flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"}>
-                  <span className="w-mono text-[13px]">{item.host}</span>
-                  <span className={item.hot ? "w-tag !border-[var(--critical)] !text-[var(--critical)]" : "w-caption"}>{item.note}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </figure>
+        <SubdomainPlate />
       </div>
     </section>
   );
@@ -284,12 +249,16 @@ const NUMBER_PAD = 2;
 function Checks(): ReactNode {
   return (
     <section id="checks" className="w-rail">
-      <div className="w-pad pt-24">
-        <h2 className="w-h2 max-w-2xl">Eight kinds of checks. One list of findings.</h2>
-        <Link href="/scanner" className="w-link mt-6">
-          How our scanner behaves
-          <ArrowRight aria-hidden="true" />
-        </Link>
+      <div className="w-pad grid gap-12 pt-24 lg:grid-cols-[5fr_7fr] lg:items-center">
+        <div>
+          <h2 className="w-h2 max-w-2xl">Eight kinds of checks. One list of findings.</h2>
+          <p className="w-body mt-6 max-w-md">Every scanner feeds the same list, ranked by how bad it is and how often it shows up, so you always know what to fix first.</p>
+          <Link href="/scanner" className="w-link mt-8">
+            How our scanner behaves
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        </div>
+        <FindingsPlate />
       </div>
       <ol className="mt-14 grid border-t border-[var(--w-rule)] sm:grid-cols-2 lg:grid-cols-4">
         {CHECKS.map((check, index) => (
@@ -314,13 +283,6 @@ const FEATURES = [
   { icon: Cpu, name: "Internal agent", text: "Scan office networks and private servers from the inside." },
 ] as const;
 
-const SYNC_ROWS = [
-  { title: "Docker API open on 2375", where: "Jira SEC-412" },
-  { title: "TLS 1.0 still enabled", where: "Linear OPS-88" },
-  { title: "DMARC record missing", where: "GitHub #231" },
-] as const;
-
-const SYNC_PROGRESS = "64%";
 
 function Features(): ReactNode {
   return (
@@ -340,35 +302,7 @@ function Features(): ReactNode {
             ))}
           </ul>
         </div>
-        <figure className="w-grey p-6 sm:p-10">
-          <figcaption className="sr-only">Example of findings sent to ticket trackers</figcaption>
-          <div className="w-plate p-6">
-            <div className="flex items-center justify-between">
-              <p className="w-label">Ticket sync</p>
-              <p className="w-caption">3 of 3 sent</p>
-            </div>
-            <ul className="mt-5 space-y-3">
-              {SYNC_ROWS.map((row) => (
-                <li key={row.title} className="flex items-center gap-3 border border-[var(--w-rule)] px-3 py-3">
-                  <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[var(--w-lime)]" aria-hidden="true">
-                    <Check size={12} strokeWidth={3} />
-                  </span>
-                  <span className="flex-1 text-sm">{row.title}</span>
-                  <span className="w-caption hidden sm:inline">{row.where}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-6">
-              <div className="flex justify-between">
-                <span className="w-caption">Next scan</span>
-                <span className="w-caption">Mon 02:00 UTC</span>
-              </div>
-              <div className="mt-2 h-1.5 bg-[var(--w-blue-3)]">
-                <div className="h-full bg-[var(--w-blue)]" style={{ width: SYNC_PROGRESS }} />
-              </div>
-            </div>
-          </div>
-        </figure>
+        <WorkflowPlate />
       </div>
     </section>
   );
@@ -396,15 +330,16 @@ function Files(): ReactNode {
             Scan a file
             <ArrowRight aria-hidden="true" />
           </Link>
+          <dl className="w-rows mt-10">
+            {FILE_FACTS.map(([key, value]) => (
+              <div key={key} className="flex justify-between gap-6 py-4">
+                <dt className="w-label">{key}</dt>
+                <dd className="w-mono text-right text-sm">{value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-        <dl className="w-rows">
-          {FILE_FACTS.map(([key, value]) => (
-            <div key={key} className="flex justify-between gap-6 py-4">
-              <dt className="w-label">{key}</dt>
-              <dd className="w-mono text-right text-sm">{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <FilesPlate />
       </div>
     </section>
   );
@@ -504,6 +439,13 @@ function Layers(): ReactNode {
 
 /* ---------- Quick check ---------- */
 
+/** The lantern sits behind the form: "x y" as fractions of the plate. */
+const TRY_LIGHT = ((spec: string): readonly [number, number] => {
+  const [x, y] = spec.split(" ").map(Number);
+  return [x, y];
+})("0.5 0.5");
+const TRY_BEAMS = 12;
+
 function TryIt(): ReactNode {
   return (
     <section id="check" className="w-rail w-rail--cols scroll-mt-6">
@@ -512,12 +454,11 @@ function TryIt(): ReactNode {
           <h2 className="w-h2">Try it on your own domain.</h2>
           <p className="w-body mt-6 max-w-md">A quick check looks at SSL, email spoofing and website settings in about ten seconds. No account needed.</p>
         </div>
-        <div className="w-fig">
-          <p className="w-fig__cap">[ fig. 5 — quick check ]</p>
-          <div className="w-plate p-5 sm:p-6">
+        <Plate tone="blue" light={TRY_LIGHT} beams={TRY_BEAMS} seed={21} label="Quick check form" className="!min-h-[360px]">
+          <div className="w-lit__card p-5 sm:p-6">
             <QuickCheck />
           </div>
-        </div>
+        </Plate>
       </div>
     </section>
   );
@@ -604,6 +545,7 @@ function Pricing(): ReactNode {
 
 interface Place {
   readonly icon: LucideIcon;
+  readonly tone: PlateTone;
   readonly name: string;
   readonly text: string;
   readonly cta: string;
@@ -612,9 +554,9 @@ interface Place {
 }
 
 const PLACES: readonly Place[] = [
-  { icon: LayoutDashboard, name: "Web app", text: "Add a domain, prove you own it, and get your first findings in minutes.", cta: "Sign up free", href: "/signup" },
-  { icon: Terminal, name: "API", text: "Start scans and pull findings from your own scripts and CI.", cta: "Read the API", href: "#api", code: "curl scanlantern.com/api/v1/scans" },
-  { icon: Cpu, name: "Internal agent", text: "Run one small program on Linux or Windows to scan private networks.", cta: "Get the agent", href: "/signup" },
+  { icon: LayoutDashboard, tone: "lilac", name: "Web app", text: "Add a domain, prove you own it, and get your first findings in minutes.", cta: "Sign up free", href: "/signup" },
+  { icon: Terminal, tone: "blue", name: "API", text: "Start scans and pull findings from your own scripts and CI.", cta: "Read the API", href: "#api", code: "curl scanlantern.com/api/v1/scans" },
+  { icon: Cpu, tone: "ink", name: "Internal agent", text: "Run one small program on Linux or Windows to scan private networks.", cta: "Get the agent", href: "/signup" },
 ];
 
 function Everywhere(): ReactNode {
@@ -623,14 +565,14 @@ function Everywhere(): ReactNode {
       <div className="w-pad w-section">
         <h2 className="w-h2 max-w-2xl">Use ScanLantern everywhere.</h2>
         <div className="mt-12 grid gap-4 md:grid-cols-3">
-          {PLACES.map((place) => (
-            <div key={place.name} className="w-grey flex flex-col p-6">
-              <place.icon size={20} aria-hidden="true" />
-              <h3 className="w-h3 mt-10">{place.name}</h3>
+          {PLACES.map((place, index) => (
+            <div key={place.name} className="w-grey flex flex-col overflow-hidden p-6">
+              <GlowStrip tone={place.tone} icon={place.icon} index={index} />
+              <h3 className="w-h3 mt-8">{place.name}</h3>
               <p className="w-body mt-2 flex-1">{place.text}</p>
               {place.code ? (
                 <p className="w-mono mt-5 flex items-center justify-between gap-3 bg-white px-3 py-2.5 text-[12px]">
-                  <span className="truncate">{place.code}</span>
+                  <span className="min-w-0 break-all">{place.code}</span>
                   <Copy size={13} aria-hidden="true" className="shrink-0 text-[var(--w-ink-3)]" />
                 </p>
               ) : null}
