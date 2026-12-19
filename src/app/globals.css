@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "../../brand/scanlantern.css" layer(components);
 @import "../../brand/site.css" layer(components);
+@import "../../brand/app-warp.css";
 
 /* Brand tokens as Tailwind utilities (bg-bg-7, text-fg-3, text-critical ...).
    "inline" keeps the var() so the light theme can override them. */

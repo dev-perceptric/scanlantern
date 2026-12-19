@@ -1,0 +1,190 @@
+/*
+ * The signed-in app in the marketing site's style: lavender paper, mono titles, Figtree text,
+ * hairlines, square panels, black pill buttons, an electric blue accent and lime for "on".
+ * Dark mode keeps the same shapes on a deep ink ground.
+ * Selectors start with .w-app.sl-tech so they beat the unlayered tech-mode rules.
+ */
+
+/* ---------- Tokens ---------- */
+.w-app.sl-tech {
+  --font-sans: "Figtree", system-ui, sans-serif;
+  --font-mono: "Azeret Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --w-blue: #2b1cff;
+  --w-lime: #eaff6b;
+  --radius-xs: 0px;
+  --radius-s: 0px;
+  --radius-m: 0px;
+  --radius-l: 0px;
+  --radius-xl: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --lift: none;
+  font-family: var(--font-sans);
+}
+[data-theme="light"] .w-app.sl-tech {
+  --ground: #f9f8fd;
+  --ground-deep: #f2f1f7;
+  --bg-4: #dedde3;
+  --bg-5: #e9e7f1;
+  --bg-6: #f2f1f7;
+  --bg-7: #ffffff;
+  --fg-1: #1a1522;
+  --fg-2: #2c2636;
+  --fg-3: rgba(26, 21, 34, 0.74);
+  --fg-4: rgba(26, 21, 34, 0.56);
+  --fg-5: #9a95a6;
+  --fg-6: #bdb8c8;
+  --fg-7: #d6d2de;
+  --line: #e6e3ee;
+  --line-strong: #d4d0de;
+  --lamp: #2b1cff;
+  --lamp-ink: #2b1cff;
+  --lamp-soft: #f0eeff;
+  --on-signal: #ffffff;
+  --low: #2b1cff;
+  --grid-line: rgba(26, 21, 34, 0.045);
+  --contour: 0 0 0 1px var(--line);
+  --contour-strong: 0 0 0 1px var(--line-strong);
+  --focus-ring: 0 0 0 2px var(--ground), 0 0 0 4px #2b1cff;
+  --w-btn: #000000;
+  --w-btn-fg: #ffffff;
+  --w-btn-hover: #2a2433;
+}
+:root:not([data-theme="light"]) .w-app.sl-tech {
+  --ground: #0f0d14;
+  --ground-deep: #0b0a10;
+  --bg-4: #2a2633;
+  --bg-5: #221f2a;
+  --bg-6: #1a1721;
+  --bg-7: #15131b;
+  --fg-1: #f4f1fa;
+  --fg-2: #dcd7e6;
+  --fg-3: #b3adc0;
+  --fg-4: #8f89a0;
+  --fg-5: #6a6479;
+  --fg-6: #4d4859;
+  --fg-7: #38343f;
+  --line: #26222e;
+  --line-strong: #353040;
+  --lamp: #7d74ff;
+  --lamp-ink: #9b94ff;
+  --lamp-soft: rgba(125, 116, 255, 0.14);
+  --on-signal: #ffffff;
+  --low: #8f88ff;
+  --grid-line: rgba(255, 255, 255, 0.035);
+  --contour: 0 0 0 1px var(--line);
+  --contour-strong: 0 0 0 1px var(--line-strong);
+  --focus-ring: 0 0 0 2px var(--ground), 0 0 0 4px #7d74ff;
+  --w-btn: #f4f1fa;
+  --w-btn-fg: #0f0d14;
+  --w-btn-hover: #ffffff;
+}
+
+/* ---------- Page frame: rails on the work area ---------- */
+.w-app.sl-tech { background: var(--ground); }
+.w-app.sl-tech > main {
+  background-image: repeating-linear-gradient(90deg, transparent 0 calc(100% / 6 - 1px), var(--grid-line) calc(100% / 6 - 1px) calc(100% / 6));
+  box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line);
+}
+
+/* ---------- Type ---------- */
+.w-app.sl-tech .display,
+.w-app.sl-tech .title-1,
+.w-app.sl-tech .title-2,
+.w-app.sl-tech .title-3,
+.w-app.sl-tech .grade { font-family: var(--font-mono); font-variation-settings: normal; }
+.w-app.sl-tech .title-1 { font-size: 40px; line-height: 1.05; font-weight: 500; letter-spacing: -0.04em; }
+.w-app.sl-tech .title-2 { font-size: 28px; line-height: 1.1; font-weight: 500; letter-spacing: -0.04em; }
+.w-app.sl-tech .title-3 { font-size: 18px; line-height: 1.3; font-weight: 500; letter-spacing: -0.02em; }
+.w-app.sl-tech .grade { font-weight: 500; letter-spacing: -0.06em; }
+.w-app.sl-tech .sl-label,
+.w-app.sl-tech .sl-section-title,
+.w-app.sl-tech .sl-table th {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-variation-settings: normal;
+}
+.w-app.sl-tech .sl-section-title { color: var(--fg-2); }
+.w-app.sl-tech .sl-num { font-family: var(--font-mono); }
+
+/* ---------- Buttons: pills, uppercase ---------- */
+.w-app.sl-tech .sl-btn {
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-variation-settings: normal;
+}
+.w-app.sl-tech .sl-btn--icon { letter-spacing: 0; }
+.w-app.sl-tech .sl-btn--primary,
+.w-app.sl-tech .sl-btn--beam {
+  --btn-bg: var(--w-btn);
+  --btn-fg: var(--w-btn-fg);
+  --btn-ring: var(--w-btn);
+  box-shadow: inset 0 0 0 1px var(--btn-ring);
+  background: var(--btn-bg);
+}
+.w-app.sl-tech .sl-btn--primary:hover,
+.w-app.sl-tech .sl-btn--beam:hover { --btn-bg: var(--w-btn-hover); --btn-fg: var(--w-btn-fg); }
+.w-app.sl-tech .sl-btn--beam::before,
+.w-app.sl-tech .sl-btn--beam::after { display: none; }
+.w-app.sl-tech .sl-btn:disabled,
+.w-app.sl-tech .sl-btn[aria-disabled="true"] { --btn-bg: var(--bg-6); --btn-fg: var(--fg-5); --btn-ring: var(--line); }
+
+/* ---------- Panels ---------- */
+.w-app.sl-tech .sl-card,
+.w-app.sl-tech .sl-window { border-radius: 0; box-shadow: 0 0 0 1px var(--line); }
+.w-app.sl-tech .sl-card__head { border-radius: 0; font-family: var(--font-mono); font-size: 12px; }
+.w-app.sl-tech .sl-card--featured { box-shadow: 0 0 0 1px var(--line), inset 0 3px 0 var(--lamp); }
+.w-app.sl-tech .sl-card--featured::before { display: none; }
+.w-app.sl-tech .sl-icon-tile { border-radius: 0; }
+.w-app.sl-tech .sl-notice { border-radius: 0; }
+.w-app.sl-tech .sl-input,
+.w-app.sl-tech .sl-command,
+.w-app.sl-tech .sl-scanbar { border-radius: 0; }
+.w-app.sl-tech .sl-input { font-family: var(--font-mono); font-size: 14px; }
+
+/* ---------- Chips, badges ---------- */
+.w-app.sl-tech .sl-sev,
+.w-app.sl-tech .sl-chip {
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.w-app.sl-tech .sl-grade { border-radius: 0; font-family: var(--font-mono); font-weight: 500; }
+
+/* ---------- Tables: hairline rows ---------- */
+.w-app.sl-tech .sl-table th { color: var(--fg-4); }
+.w-app.sl-tech .sl-table tbody tr:hover { background: var(--lamp-soft); }
+
+/* ---------- Side nav: paper column, solid blue current row ---------- */
+.w-app.sl-tech > aside { background: var(--ground); }
+.w-app.sl-tech .sl-side-heading { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-5); }
+.w-app.sl-tech .sl-side-heading::before { content: ""; }
+.w-app.sl-tech .sl-side-link { border-radius: 0; font-weight: 500; font-variation-settings: normal; }
+.w-app.sl-tech .sl-side-link[aria-current="page"] { background: var(--w-blue); color: #fff; box-shadow: none; }
+.w-app.sl-tech .sl-side-link[aria-current="page"] svg { color: #fff; }
+.w-app.sl-tech .sl-side-link[aria-current="page"]::before { display: none; }
+
+/* ---------- Segmented control: black pill for the picked one ---------- */
+.w-app.sl-tech .sl-seg { border-radius: 999px; }
+.w-app.sl-tech .sl-seg > a,
+.w-app.sl-tech .sl-seg > button { border-radius: 999px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 700; }
+.w-app.sl-tech .sl-seg > [aria-pressed="true"],
+.w-app.sl-tech .sl-seg > [aria-current="true"],
+.w-app.sl-tech .sl-seg > [aria-current="page"] { background: var(--w-btn); color: var(--w-btn-fg); box-shadow: none; }
+
+/* ---------- Path bar: the figure caption look ---------- */
+.w-app.sl-tech .sl-path { font-size: 12px; letter-spacing: 0.02em; }
+
+/* ---------- Links ---------- */
+.w-app.sl-tech .sl-link { text-decoration-color: color-mix(in oklab, var(--lamp) 50%, transparent); }
+.w-app.sl-tech ::selection { background: var(--w-lime); color: #000; }

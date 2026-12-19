@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: { readonly children: React
   const hasClients = !workspace.parentId && planFor(workspace.plan).clients > 0;
   const hide = workspace.parentId ? ["/app/clients"] : [];
   return (
-    <div className="sl-tech min-h-screen md:grid md:grid-cols-[16.5rem_1fr] print:block">
+    <div className="sl-tech w-app min-h-screen md:grid md:grid-cols-[16.5rem_1fr] print:block">
       <aside className="no-print bg-deep shadow-[1px_0_0_var(--line)] md:sticky md:top-0 md:flex md:h-screen md:flex-col md:overflow-y-auto">
         <div className="flex items-center justify-between gap-4 px-5 pb-4 pt-5 md:block md:px-5 md:pb-6">
           <Link href="/app" aria-label="Overview" className="inline-flex">
