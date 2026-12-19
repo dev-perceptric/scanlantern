@@ -2,7 +2,7 @@ ScanLantern scans the domains a company puts online and tells it what to fix fir
 
 ## Voice
 
-Write like a calm engineer talking to a busy owner. Short sentences, plain words, exact numbers.
+Write like a calm engineer talking to a busy owner. Plain words and exact numbers, in a warm and patient tone. Mix short and longer sentences so each point comes with its reason.
 
 - Lead with what we found, then the fix. "Port 2375 is open to the internet. Close it or put it behind a firewall."
 - Name the real thing: the host, the port, the header, the date. Put it in `code` style so it can be copied.
