@@ -257,7 +257,8 @@ export async function rateLimit(key: string, limit: number, windowSeconds: numbe
   return row.count <= limit;
 }
 
-export async function audit(workspaceId: string | null, userId: string | null, action: string, detail: Record<string, unknown> = {}): Promise<void> {
+/** Writes to the audit log. API routes pass the IP they read from the request; otherwise it comes from Next's request headers. */
+export async function audit(workspaceId: string | null, userId: string | null, action: string, detail: Record<string, unknown> = {}, ip?: string): Promise<void> {
   // postgres.js types json input as its own JSONValue; a plain record of strings and numbers is always valid JSON
-  await sql`insert into audit_log (workspace_id, user_id, action, detail, ip) values (${workspaceId}, ${userId}, ${action}, ${sql.json(detail as Parameters<typeof sql.json>[0])}, ${await clientIp()})`;
+  await sql`insert into audit_log (workspace_id, user_id, action, detail, ip) values (${workspaceId}, ${userId}, ${action}, ${sql.json(detail as Parameters<typeof sql.json>[0])}, ${ip ?? (await clientIp())})`;
 }

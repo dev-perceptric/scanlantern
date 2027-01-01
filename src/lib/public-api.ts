@@ -18,7 +18,7 @@ export const KEY_PREFIX = "sl_";
 const SHOWN_CHARS = 10;
 export const MAX_KEYS = 20;
 export const REQUESTS_PER_MINUTE = 120;
-const MINUTE_SECONDS = 60;
+export const MINUTE_SECONDS = 60;
 export const MAX_PAGE = 200;
 export const DEFAULT_PAGE = 50;
 

@@ -3,20 +3,17 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { sql } from "@/lib/db";
-import { audit, clientIp, completeTwoFactor, endSession, getSession, hashPassword, pickWorkspace, rateLimit, requireUser, safeNext, startSession, verifyPassword } from "@/lib/auth";
+import { audit, clientIp, completeTwoFactor, endSession, getSession, hashPassword, pickWorkspace, rateLimit, requireUser, safeNext, startSession } from "@/lib/auth";
+import { checkCode, checkPassword } from "@/lib/credentials";
 import { sha256 } from "@/lib/crypto";
 import { appUrl, sendMessage } from "@/lib/email";
 import { acceptInvite, findInvite } from "@/lib/teams";
 import { sendResetLink } from "@/lib/reset";
-import { codeMatches } from "@/lib/totp";
 
 const MIN_PASSWORD = 10;
 const MAX_PASSWORD = 200;
 const MAX_TEXT = 120;
-const LOGIN_TRIES = 10;
 const SIGNUPS_PER_IP = 5;
-const CODE_TRIES = 6;
-const WINDOW_SECONDS = 900;
 const HOUR_SECONDS = 3600;
 const RESETS_PER_HOUR = 5;
 
@@ -76,22 +73,19 @@ export async function logIn(form: FormData): Promise<void> {
   const keep: Record<string, string> = next === "/app" ? {} : { next };
   const parsed = LogIn.safeParse(Object.fromEntries(form));
   if (!parsed.success) back("/login", "Enter your email and password.", keep);
-  const email = parsed.data.email.trim().toLowerCase();
-  if (!(await rateLimit(`login:${email}`, LOGIN_TRIES, WINDOW_SECONDS))) back("/login", "Too many tries. Wait 15 minutes and try again.", keep);
-  const [user] = await sql`select id, password_hash, totp_enabled from users where email = ${email}`;
-  const ok = user ? await verifyPassword(user.password_hash, parsed.data.password) : false;
-  if (!user || !ok) back("/login", "That email and password don't match.", keep);
-  await startSession(user.id, user.totp_enabled);
-  await audit(null, user.id, "user.login");
-  redirect(user.totp_enabled ? `/login/2fa?${new URLSearchParams(keep).toString()}` : next);
+  const check = await checkPassword(parsed.data.email, parsed.data.password);
+  if (!check.ok) back("/login", check.reason === "limited" ? "Too many tries. Wait 15 minutes and try again." : "That email and password don't match.", keep);
+  await startSession(check.userId, check.totpEnabled);
+  await audit(null, check.userId, "user.login");
+  redirect(check.totpEnabled ? `/login/2fa?${new URLSearchParams(keep).toString()}` : next);
 }
 
 export async function checkTwoFactor(form: FormData): Promise<void> {
   const session = await getSession();
   if (!session) redirect("/login");
-  if (!(await rateLimit(`2fa:${session.user.id}`, CODE_TRIES, WINDOW_SECONDS))) back("/login/2fa", "Too many wrong codes. Wait 15 minutes.");
-  const [row] = await sql`select totp_secret from users where id = ${session.user.id}`;
-  if (!row?.totp_secret || !codeMatches(row.totp_secret, String(form.get("code") ?? ""))) back("/login/2fa", "That code didn't work. Check the time on your phone and try again.");
+  const result = await checkCode(session.user.id, String(form.get("code") ?? ""));
+  if (result === "limited") back("/login/2fa", "Too many wrong codes. Wait 15 minutes.");
+  if (result === "wrong") back("/login/2fa", "That code didn't work. Check the time on your phone and try again.");
   await completeTwoFactor(session.user.id);
   redirect(safeNext(String(form.get("next") ?? "")));
 }
