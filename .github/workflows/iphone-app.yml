@@ -87,6 +87,8 @@ jobs:
           app=build/Build/Products/Release-iphonesimulator/ScanLantern.app
           test -d "$app/PlugIns/ScanWidget.appex" && test -d "$app/Metadata.appintents"
           xcrun simctl terminate "$device" com.scanlantern.app
+          # Nobody is there to tap "Open" when this test simulator asks about the link.
+          xcrun simctl spawn "$device" defaults write com.apple.launchservices.schemeapproval "com.apple.CoreSimulator.CoreSimulatorBridge-->scanlantern" -string com.scanlantern.app
           xcrun simctl openurl "$device" scanlantern://do/codes
           sleep 15
           xcrun simctl io "$device" screenshot from-outside.png
