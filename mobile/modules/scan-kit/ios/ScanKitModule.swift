@@ -79,12 +79,20 @@ public final class ScanKitModule: Module {
       try Pictures.render(options)
     }
 
+    AsyncFunction("stamp") { (source: URL, output: URL, text: String) in
+      try Pictures.stamp(source, to: output, text: text)
+    }
+
     AsyncFunction("writePdf") { (options: PdfOptions) in
       try PdfWriter.write(options)
     }
 
     AsyncFunction("pdfInfo") { (source: URL, password: String?) -> [String: Any] in
       try PdfReader.info(source, password: password)
+    }
+
+    AsyncFunction("pdfText") { (source: URL, password: String?) -> String in
+      try PdfReader.text(source, password: password)
     }
 
     AsyncFunction("pdfPage") { (source: URL, index: Int, password: String?, output: URL) in

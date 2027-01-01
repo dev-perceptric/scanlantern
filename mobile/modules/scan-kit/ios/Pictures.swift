@@ -113,6 +113,29 @@ enum Pictures {
     try save(picture, to: output)
   }
 
+  /// Writes the same line all over a copy of the page, so it's hard to use for anything else.
+  static func stamp(_ source: URL, to output: URL, text: String) throws {
+    let page = try load(source)
+    let size = CGSize(width: page.width, height: page.height)
+    let letters = max(size.width, size.height) / 42
+    let font = UIFont.systemFont(ofSize: letters, weight: .semibold)
+    // A pale edge keeps the line visible on dark pages.
+    let style: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink.withAlphaComponent(0.3), .strokeColor: UIColor.white.withAlphaComponent(0.25), .strokeWidth: -2]
+    let line = text as NSString
+    let step = CGSize(width: line.size(withAttributes: style).width + letters * 3, height: letters * 5)
+    let reach = hypot(size.width, size.height) / 2
+    let picture = redraw(UIImage(cgImage: page), size: size) { canvas in
+      canvas.translateBy(x: size.width / 2, y: size.height / 2)
+      canvas.rotate(by: -.pi / 7)
+      UIGraphicsPushContext(canvas)
+      for (row, y) in stride(from: -reach, to: reach, by: step.height).enumerated() {
+        for x in stride(from: -reach - (row % 2 == 0 ? 0 : step.width / 2), to: reach, by: step.width) { line.draw(at: CGPoint(x: x, y: y), withAttributes: style) }
+      }
+      UIGraphicsPopContext()
+    }
+    try save(picture, to: output)
+  }
+
   private static let ink = UIColor(red: 0.06, green: 0.12, blue: 0.35, alpha: 1)
 
   /// Typed text, as large as its box allows.

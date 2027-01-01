@@ -33,6 +33,7 @@ function Screens(): ReactNode {
         <Stack.Screen name="sort" options={{ ...SHEET, title: "Sort and filter" }} />
         <Stack.Screen name="folder" options={{ ...SHEET, title: "Folder" }} />
         <Stack.Screen name="backup" options={{ title: "Backup" }} />
+        <Stack.Screen name="scan/[id]/private" options={{ ...SHEET, title: "Private details" }} />
         <Stack.Screen name="scan/[id]/translate" options={{ title: "Translate" }} />
         <Stack.Screen name="scan/[id]/add" options={{ ...SHEET, title: "Add pages" }} />
         <Stack.Screen name="scan/[id]/share" options={{ ...SHEET, title: "Share" }} />

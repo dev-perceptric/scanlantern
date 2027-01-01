@@ -17,6 +17,13 @@ enum PdfReader {
     return ["pages": document.pageCount, "locked": document.isLocked]
   }
 
+  /// All text in the file, to check what someone else could copy out of it.
+  static func text(_ source: URL, password: String?) throws -> String {
+    let document = try open(source, password: password)
+    guard !document.isLocked else { throw ScanKitError("This PDF can't be opened.") }
+    return document.string ?? ""
+  }
+
   static func savePage(_ index: Int, of source: URL, password: String?, to output: URL) throws {
     let document = try open(source, password: password)
     guard !document.isLocked, let page = document.page(at: index) else { throw ScanKitError("This page can't be opened.") }

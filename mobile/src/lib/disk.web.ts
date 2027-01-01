@@ -1,10 +1,11 @@
 // Stands in for the phone when previewing screens in a browser. Scans are made up and forgotten on reload.
 import type { Language, RenderRequest } from "../../modules/scan-kit/src/types";
+import type { ShareRequest } from "./disk";
 import { docx } from "./docx";
 import type { Crop, Intake } from "./intake";
 import type { Paragraph } from "./paragraphs";
 import type { Cloud, Entry } from "./sync";
-import type { Box, Corners, Item, PageCode, Point, Scan, Word } from "./types";
+import type { Box, Corners, Item, Page, PageCode, Point, Scan, Word } from "./types";
 
 const WIDTH = 1000;
 const LINE = 62;
@@ -124,7 +125,7 @@ export const turnRight = async (from: string, to: string): Promise<void> => {
 
 export const renderPage = async ({ source, output, marks, items, filter }: RenderRequest): Promise<void> => draw(output, pages.get(source) ?? SAMPLES[0], marks, items, filter === "original" ? "#efe6d2" : "#fff");
 
-export const sharePdf = async (request: { readonly name: string }): Promise<void> => console.info(`Would share ${request.name}.pdf`);
+export const sharePdf = async ({ name, stamp }: ShareRequest): Promise<void> => console.info(`Would share ${name}.pdf${stamp ? ` marked "${stamp}"` : ""}`);
 export const shareSpreadsheet = async (name: string, csv: string): Promise<void> => console.info(`Would share ${name}.csv\n${csv}`);
 export type { Language };
 export const shareWord = async (name: string, text: readonly (readonly Paragraph[])[]): Promise<void> => console.info(`Would share ${name}.docx, ${docx(text).length} bytes`);
@@ -132,7 +133,7 @@ export const shareContact = async (name: string, vcard: string): Promise<void> =
 export const addContact = async (_vcard: string): Promise<boolean> => true;
 export const languages = async (): Promise<readonly Language[]> => [{ code: "fr", name: "French" }, { code: "es", name: "Spanish" }, { code: "vi", name: "Vietnamese" }];
 export const translate = async (texts: readonly string[], target: string): Promise<readonly string[]> => texts.map((text) => `[${target}] ${text}`);
-export const sharePicture = async (_picture: string): Promise<void> => undefined;
+export const sharePicture = async (name: string, _page: Page, stamp: string | null): Promise<void> => console.info(`Would share ${name}.jpg${stamp ? ` marked "${stamp}"` : ""}`);
 
 const drive = new Map<string, string>();
 export const cloudReady = async (): Promise<boolean> => true;

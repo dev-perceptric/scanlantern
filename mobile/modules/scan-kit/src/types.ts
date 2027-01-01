@@ -42,8 +42,12 @@ export interface ScanKit {
   readonly read: (source: string) => Promise<ReadResult>;
   readonly turnRight: (source: string, output: string) => Promise<void>;
   readonly render: (request: RenderRequest) => Promise<void>;
+  /** Writes a line of text all over a copy of the picture. */
+  readonly stamp: (source: string, output: string, text: string) => Promise<void>;
   readonly writePdf: (request: PdfRequest) => Promise<void>;
   readonly pdfInfo: (source: string, password: string | null) => Promise<{ readonly pages: number; readonly locked: boolean }>;
+  /** All text inside a PDF. */
+  readonly pdfText: (source: string, password: string | null) => Promise<string>;
   /** Saves one page of a PDF as a picture. */
   readonly pdfPage: (source: string, index: number, password: string | null, output: string) => Promise<void>;
   /** False when the person cancels. */

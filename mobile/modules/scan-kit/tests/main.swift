@@ -1,5 +1,4 @@
 // Runs the page tools in the simulator on a made-up page. Started by run.sh.
-import AppleArchive
 import CoreImage
 import PDFKit
 import UIKit
@@ -126,15 +125,6 @@ check(joined(cropped).contains("RENTAL") && !joined(cropped).contains("9012"), "
 if let heading, let after = cropped.first(where: { $0.text == "RENTAL" }) { check(abs(after.y * 0.4 - heading.y) < 0.01 && abs(after.x - heading.x) < 0.01, "a crop puts things where the app expects them") }
 
 // A backup opens with its password only.
-for (name, algorithm) in [("none", ArchiveCompression.none as ArchiveCompression), ("lzfse", .lzfse), ("lz4", .lz4)] {
-  for password in ["longer pass 1", "longer-pass-1", "abcdefghijklmnopqrstuvwxyz123456"] {
-    let lock = ArchiveEncryptionContext(profile: .hkdf_sha256_aesctr_hmac__scrypt__none, compressionAlgorithm: algorithm)
-    do {
-      try lock.setPassword(password)
-      print("note: backup lock \(name) takes \(password.count) letters")
-    } catch { print("note: backup lock \(name) refuses \(password.count) letters: \(error)") }
-  }
-}
 let packed = file("packed")
 try FileManager.default.createDirectory(at: packed, withIntermediateDirectories: true)
 try Data("the scans".utf8).write(to: packed.appendingPathComponent("scans.json"))
@@ -148,6 +138,16 @@ do {
   check((try? String(contentsOf: file("unpacked/scans.json"), encoding: .utf8)) == "the scans" && (try? Data(contentsOf: file("unpacked/one.jpg"))) == (try? Data(contentsOf: file("source.jpg"))), "a backup comes back whole")
 } catch { check(false, "a backup opens: \(error)") }
 check((try? Backup.read(file("source.jpg"), into: file("other"), password: "x")) == nil, "another file isn't taken for a backup")
+for password in ["pass word", "日本語のパスワード", String(repeating: "long ", count: 60)] {
+  check((try? Backup.write(packed, to: file("any.scanlantern"), password: password)) != nil && (try? Backup.read(file("any.scanlantern"), into: file("any-\(password.count)"), password: password)) != nil, "any kind of password works (\(password.count) letters)")
+}
+
+// A copy mark covers the page, and leaves the text readable.
+try Pictures.stamp(file("source.jpg"), to: file("stamped.jpg"), text: "Copy for Acme Bank only, 1 Jan 2027")
+let stamped = try Pictures.load(file("stamped.jpg"))
+check(stamped.width == 1000 && stamped.height == 1400, "a copy mark keeps the page's size")
+check((try? Data(contentsOf: file("stamped.jpg"))) != (try? Data(contentsOf: file("source.jpg"))), "a copy mark changes the picture")
+check(joined(wordRecords(try Reader.read(stamped))).contains("90123456"), "the page stays readable under a copy mark")
 
 var pdfPage = PdfPageRecord()
 pdfPage.picture = file("hidden.jpg")
@@ -184,6 +184,8 @@ check(try PdfReader.info(file("locked.pdf"), password: "wrong")["locked"] as? Bo
 check((try? PdfReader.savePage(0, of: file("locked.pdf"), password: nil, to: file("no.jpg"))) == nil, "a locked PDF doesn't open without its password")
 try PdfReader.savePage(0, of: file("locked.pdf"), password: "longer pass 1", to: file("unlocked.jpg"))
 check(joined(wordRecords(try Reader.read(try Pictures.load(file("unlocked.jpg"))))).contains("RENTAL"), "a locked PDF opens with its password")
+check(try PdfReader.text(file("open.pdf"), password: nil).contains("RENTAL"), "the finished file's own text can be checked")
+check(try !PdfReader.text(file("open.pdf"), password: nil).contains("90123456"), "the finished file's text has no blacked-out number")
 let sideways = PDFDocument(url: file("open.pdf"))
 sideways?.page(at: 0)?.rotation = 90
 sideways?.write(to: file("sideways.pdf"))

@@ -8,10 +8,12 @@ import * as SQLite from "expo-sqlite";
 import { Image } from "react-native";
 import { scanKit, type Language, type ReadResult, type RenderRequest } from "../../modules/scan-kit";
 import { docx } from "./docx";
+import { leakedText, readableUnder } from "./finished";
 import type { Crop, Intake } from "./intake";
+import { shareableWords } from "./page";
 import type { Paragraph } from "./paragraphs";
 import type { Cloud, Entry } from "./sync";
-import type { Corners, Point, Scan, Word } from "./types";
+import type { Corners, Page, Point, Scan, Word } from "./types";
 
 export type { Language };
 
@@ -246,9 +248,11 @@ export const renderPage = ({ source, output, ...rest }: RenderRequest): Promise<
 export interface ShareRequest {
   readonly name: string;
   readonly title: string;
-  readonly pages: readonly { readonly picture: string; readonly words: readonly Word[] }[];
+  readonly pages: readonly Page[];
   readonly password: string | null;
   readonly cards: boolean;
+  /** A line written all over each page, such as "Copy for Acme Bank only". */
+  readonly stamp: string | null;
 }
 
 /** Makes a file, opens the share sheet, and removes the file afterwards. */
@@ -264,8 +268,38 @@ async function shareOnce(name: string, type: Sharing.SharingOptions, make: (file
   }
 }
 
-export async function sharePdf({ name, pages, ...rest }: ShareRequest): Promise<void> {
-  await shareOnce(`${name}.pdf`, { mimeType: "application/pdf", UTI: "com.adobe.pdf" }, (file) => scanKit.writePdf({ ...rest, pages: pages.map(({ picture, words }) => ({ picture: fileUri(picture), words })), output: file.uri }));
+const LEAK = "Something under a black box could still be read, so we stopped this file. Make that box a little larger and try again.";
+
+/** Reads the picture that's about to be shared, and stops if anything shows under a black box. */
+async function checkPicture(page: Page): Promise<void> {
+  if (page.marks.length && readableUnder(page, (await readPage(page.picture)).words).length) throw new Error(LEAK);
+}
+
+/** The page's picture, or a marked copy of it. */
+async function pictureFor({ id, picture }: Page, stamp: string | null): Promise<string> {
+  if (!stamp) return fileUri(picture);
+  const copy = new File(outbox, `${id}.jpg`);
+  await scanKit.stamp(fileUri(picture), copy.uri, stamp);
+  return copy.uri;
+}
+
+export async function sharePdf({ name, title, pages, password, cards, stamp }: ShareRequest): Promise<void> {
+  await shareOnce(`${name}.pdf`, { mimeType: "application/pdf", UTI: "com.adobe.pdf" }, async (file) => {
+    const ready: { readonly picture: string; readonly words: readonly Word[] }[] = [];
+    for (const page of pages) {
+      await checkPicture(page);
+      ready.push({ picture: await pictureFor(page, stamp), words: shareableWords(page) });
+    }
+    await scanKit.writePdf({ title, password, cards, pages: ready, output: file.uri });
+    // Then the finished file is opened again, the way someone else would.
+    if (password && !(await scanKit.pdfInfo(file.uri, null)).locked) throw new Error("The password didn't lock this file, so we stopped it. Please try again.");
+    if (leakedText(pages, await scanKit.pdfText(file.uri, password)).length) throw new Error(LEAK);
+  });
+}
+
+export async function sharePicture(name: string, page: Page, stamp: string | null): Promise<void> {
+  await checkPicture(page);
+  await shareOnce(`${name}.jpg`, { mimeType: "image/jpeg", UTI: "public.jpeg" }, async (file) => new File(await pictureFor(page, stamp)).copy(file));
 }
 
 export const shareSpreadsheet = (name: string, csv: string): Promise<void> => shareOnce(`${name}.csv`, { mimeType: "text/csv", UTI: "public.comma-separated-values-text" }, async (file) => file.write(csv));
@@ -334,8 +368,6 @@ export async function openBackup(ask: () => Promise<string | null>): Promise<Ope
     if (file.exists) file.delete(); // the picker hands over a copy
   }
 }
-
-export const sharePicture = (picture: string): Promise<void> => Sharing.shareAsync(fileUri(picture), { mimeType: "image/jpeg", UTI: "public.jpeg" });
 
 export const cloudReady = (): Promise<boolean> => scanKit.cloudReady().catch(() => false);
 
