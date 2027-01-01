@@ -10,24 +10,22 @@ import { MAX_API_FILE_BYTES, checkApiSetup } from "@/lib/api";
 import { agentToken, parseNetwork } from "@/lib/agent";
 import { encrypt, randomToken, sha256 } from "@/lib/crypto";
 import { codeMatches } from "@/lib/totp";
-import { STATUS_LABEL, isStatus } from "@/lib/findings";
+import { HELD_BY_RULE_TEXT, changeFindingStatus, commentOnFinding } from "@/lib/finding-ops";
 import { HostError, normalizeHost, resolvePublic } from "@/lib/net";
 import { SCHEDULE_LABEL, isSchedule, planFor } from "@/lib/plans";
 import { checkLogin } from "@/lib/login";
 import { MAX_NESSUS_BYTES, NessusError, parseNessus } from "@/lib/nessus";
 import { importReport, type ImportSummary } from "@/lib/nessus-import";
 import { getTargetLogin, looksLikeId, saveLogin } from "@/lib/queries";
-import { applyRules } from "@/lib/risk";
 import { STEP_LABEL, isPickable, queueScan, scanBlock, stepAllowed, storedChecks, wantsAttack, type StepName } from "@/lib/scans";
 import { checkRule, type ScheduleRule } from "@/lib/schedule";
 import { familyTargetCount } from "@/lib/teams";
-import { queueFindingComment, queueTargetRemoved } from "@/lib/tickets";
+import { queueTargetRemoved } from "@/lib/tickets";
 import { checkOwnership, viaParent } from "@/lib/verify";
 
 const MANUAL_SCANS_PER_HOUR = 10;
 const VERIFY_CHECKS_PER_HOUR = 30;
 const HOUR_SECONDS = 3600;
-const MAX_NOTE = 1000;
 const TOTP_SECRET_BYTES = 20;
 const TIME_LENGTH = 5;
 const MAX_SCHEDULE_TARGETS = 500;
@@ -346,22 +344,9 @@ export async function setFindingStatus(form: FormData): Promise<void> {
   if (!looksLikeId(id)) redirect("/app/findings");
   const path = `/app/findings/${id}`;
   const status = String(form.get("status"));
-  const note = String(form.get("note") ?? "").trim().slice(0, MAX_NOTE);
-  if (!isStatus(status) || status === "fixed") fail(path, "Pick a status.");
-  const [before] = await sql`
-    select f.status, r.action as rule_action from findings f left join risk_rules r on r.id = f.rule_id
-    where f.id = ${id} and f.workspace_id = ${workspaceId}`;
-  if (!before) redirect("/app/findings");
-  const heldByAccept = before.rule_action === "accept";
-  if (heldByAccept && status === "open") fail(path, "A risk rule accepted this finding. Remove or narrow the rule on the Risk rules page to open it again.");
-  await sql.begin(async (tx) => {
-    await (heldByAccept
-      ? tx`update findings set status = ${status}, fixed_at = null, rule_id = null, severity = scanner_severity where id = ${id}`
-      : tx`update findings set status = ${status}, fixed_at = null where id = ${id}`);
-    await tx`insert into finding_events (finding_id, user_id, kind, from_status, to_status, note) values (${id}, ${userId}, 'status', ${before.status}, ${status}, ${note || null})`;
-  });
-  await queueFindingComment(id, `Marked as ${STATUS_LABEL[status].toLowerCase()} in ScanLantern${note ? `: ${note}` : "."}`);
-  await applyRules(workspaceId);
+  const change = await changeFindingStatus({ workspaceId, userId, findingId: id, status, note: String(form.get("note") ?? "") });
+  if (!change.ok && change.reason === "not_found") redirect("/app/findings");
+  if (!change.ok) fail(path, change.reason === "held_by_rule" ? HELD_BY_RULE_TEXT : "Pick a status.");
   revalidatePath(path);
   redirect(path);
 }
@@ -370,9 +355,7 @@ export async function addComment(form: FormData): Promise<void> {
   const { userId, workspaceId } = await editableWorkspace("/app/findings");
   const id = String(form.get("findingId"));
   if (!looksLikeId(id)) redirect("/app/findings");
-  const note = String(form.get("note") ?? "").trim().slice(0, MAX_NOTE);
-  const [finding] = await sql`select 1 from findings where id = ${id} and workspace_id = ${workspaceId}`;
-  if (finding && note) await sql`insert into finding_events (finding_id, user_id, kind, note) values (${id}, ${userId}, 'comment', ${note})`;
+  await commentOnFinding({ workspaceId, userId, findingId: id, note: String(form.get("note") ?? "") });
   revalidatePath(`/app/findings/${id}`);
   redirect(`/app/findings/${id}`);
 }

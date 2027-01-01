@@ -5,6 +5,7 @@ import { randomToken } from "./crypto";
 import { sql } from "./db";
 import { HostError, normalizeHost, resolvePublic } from "./net";
 import { HTTP, apiError, type ApiCaller } from "./public-api";
+import type { Plan } from "./plans";
 import { OPT_IN_STEPS, STEP_LABEL, isPickable, queueScan, scanBlock, stepAllowed, storedChecks, type StepName } from "./scans";
 import { familyTargetCount } from "./teams";
 import { checkOwnership, viaParent } from "./verify";
@@ -63,8 +64,17 @@ export async function verifyTarget(caller: ApiCaller, targetId: string): Promise
   return success(true);
 }
 
+/** Who starts a scan: an API key (with keyId), or a person in the phone app (without). */
+export interface ScanCaller {
+  readonly workspaceId: string;
+  readonly userId: string | null;
+  readonly plan: Plan;
+  readonly keyId?: string;
+  readonly ip?: string;
+}
+
 /** The scans to run, from an optional "checks" list. Attack scans need the owner's OK in the app, so the API can't start them. */
-function checksFrom(caller: ApiCaller, value: unknown): Outcome<readonly StepName[] | null> {
+function checksFrom(caller: ScanCaller, value: unknown): Outcome<readonly StepName[] | null> {
   if (value === undefined || value === null) return success(null);
   const list = Array.isArray(value) ? value.map(String) : [];
   const bad = list.find((name) => !isPickable(name));
@@ -78,18 +88,18 @@ function checksFrom(caller: ApiCaller, value: unknown): Outcome<readonly StepNam
 }
 
 /** Starts a scan of a verified target, or returns the one already queued or running. */
-export async function startScan(caller: ApiCaller, targetId: string, body: Readonly<Record<string, unknown>>): Promise<Outcome<string>> {
+export async function startScan(caller: ScanCaller, targetId: string, body: Readonly<Record<string, unknown>>): Promise<Outcome<string>> {
   const [target] = await sql`select id, host, verified_at, verify_lapsed from targets where id = ${targetId} and workspace_id = ${caller.workspaceId}`;
   if (!target) return refuse(HTTP.notFound, "not_found", "No target with that id in this workspace.");
-  if (!target.verified_at || target.verify_lapsed) return refuse(HTTP.conflict, "not_verified", "Prove you own this target first. See its verification field, then POST to /verify.");
+  if (!target.verified_at || target.verify_lapsed) return refuse(HTTP.conflict, "not_verified", caller.keyId ? "Prove you own this target first. See its verification field, then POST to /verify." : "Prove you own this target first. You can do that at scanlantern.com.");
   const checks = checksFrom(caller, body.checks);
   if (!checks.ok) return checks;
   const blocked = await scanBlock(caller.workspaceId, [targetId]);
   if (blocked) return refuse(HTTP.forbidden, "target_paused", blocked);
   const [active] = await sql`select id from scans where target_id = ${targetId} and status in ('queued','running')`;
   if (active) return refuse(HTTP.conflict, "scan_in_progress", `Scan ${String(active.id)} is already queued or running for this target. Wait for it to finish.`);
-  if (!(await rateLimit(`scan:${caller.workspaceId}`, SCANS_PER_HOUR, HOUR_SECONDS))) return refuse(HTTP.tooMany, "rate_limited", `Up to ${SCANS_PER_HOUR} scans started by hand or API an hour.`);
+  if (!(await rateLimit(`scan:${caller.workspaceId}`, SCANS_PER_HOUR, HOUR_SECONDS))) return refuse(HTTP.tooMany, "rate_limited", `Up to ${SCANS_PER_HOUR} scans started by hand or ${caller.keyId ? "API" : "in the app"} an hour.`);
   const scanId = await queueScan(caller.workspaceId, targetId, caller.userId, "manual", checks.value);
-  await audit(caller.workspaceId, caller.userId, "scan.start", { host: String(target.host), trigger: "api", checks: checks.value, key: caller.keyId });
+  await audit(caller.workspaceId, caller.userId, "scan.start", { host: String(target.host), checks: checks.value, ...(caller.keyId ? { trigger: "api", key: caller.keyId } : { trigger: "app" }) }, caller.ip);
   return success(scanId);
 }
