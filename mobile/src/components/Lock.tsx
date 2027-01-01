@@ -1,7 +1,8 @@
 // The Face ID lock, and the cover that hides scans in the app switcher.
 import * as LocalAuthentication from "expo-local-authentication";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppState, StyleSheet, View } from "react-native";
+import { AppState, Platform, StyleSheet, View } from "react-native";
+import { FullWindowOverlay } from "react-native-screens";
 import { shouldLock } from "@/lib/lock-rules";
 import { readValue, saveValue } from "@/lib/storage";
 import { useTheme } from "@/lib/theme";
@@ -18,6 +19,9 @@ const LockContext = createContext<LockValue | null>(null);
 
 /** Face ID first. iOS offers the phone's passcode when Face ID fails. */
 const askOwner = async (reason: string): Promise<boolean> => (await LocalAuthentication.authenticateAsync({ promptMessage: reason, fallbackLabel: "Use passcode" })).success;
+
+/** iOS shows sheets above the rest of the app, so the cover needs its own layer on top of them. */
+const OnTop = ({ children }: { readonly children: ReactNode }): ReactNode => (Platform.OS === "ios" ? <FullWindowOverlay>{children}</FullWindowOverlay> : children);
 
 export function LockProvider({ children }: { readonly children: ReactNode }): ReactNode {
   const { colors } = useTheme();
@@ -77,7 +81,7 @@ export function LockProvider({ children }: { readonly children: ReactNode }): Re
         {children}
       </View>
       {closed || covered ? (
-        <View accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.cover, { backgroundColor: colors.ground }]}>
+        <OnTop><View accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.cover, { backgroundColor: colors.ground }]}>
           <Lantern size={84} />
           {closed && !covered ? (
             <>
@@ -85,7 +89,7 @@ export function LockProvider({ children }: { readonly children: ReactNode }): Re
               <Button title="Unlock" icon="lock" onPress={() => void unlock()} style={styles.button} />
             </>
           ) : null}
-        </View>
+        </View></OnTop>
       ) : null}
     </LockContext.Provider>
   );

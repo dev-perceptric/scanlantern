@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Switch } from "react-native";
 import { useLock } from "@/components/Lock";
@@ -11,6 +12,7 @@ const THEME_LABEL: Readonly<Record<ThemeChoice, string>> = { auto: "Auto, like y
 export default function Settings(): ReactNode {
   const { colors, choice, choose } = useTheme();
   const lock = useLock();
+  const router = useRouter();
   const [note, setNote] = useState<string | null>(null);
   return (
     <Screen>
@@ -33,6 +35,9 @@ export default function Settings(): ReactNode {
           </Row>
         )}
       />
+      <Card>
+        <Row label="Font licenses" onPress={() => router.push("/licenses")}><Txt shade="title">Font licenses</Txt></Row>
+      </Card>
       <Txt kind="small" shade="label" style={{ textAlign: "center" }}>{`Version ${Constants.expoConfig?.version ?? ""}`}</Txt>
     </Screen>
   );

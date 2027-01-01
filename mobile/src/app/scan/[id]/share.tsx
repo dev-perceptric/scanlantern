@@ -53,6 +53,7 @@ export default function Share(): ReactNode {
             {tried && wrong ? <Notice icon="medium" tone="medium">{wrong}</Notice> : <Txt kind="small">{"Send it in a separate message. We can't recover it if it's lost, but your scan here stays open to you."}</Txt>}
           </>
         ) : null}
+        <Txt kind="small">{`The file is called ${fileName(scan.title)}.pdf. You can change the name on the scan's page.`}</Txt>
         <Button title="Share PDF" icon="share" busy={working} onPress={share} />
         {locked ? null : scan.pages.map((page, index) => <Button key={page.id} title={scan.pages.length > 1 ? `Share page ${index + 1} as a picture` : "Share as a picture"} look="plain" icon="photos" disabled={working} onPress={() => void run(() => sharePicture(page.picture))} />)}
       </Screen>

@@ -29,6 +29,7 @@ function Screens(): ReactNode {
         <Stack.Screen name="scan/[id]/sign" options={{ ...SHEET, title: "Sign", gestureEnabled: false }} />
         <Stack.Screen name="codes" options={{ ...SHEET, title: "Scan a code" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
+        <Stack.Screen name="licenses" options={{ title: "Font licenses" }} />
       </Stack>
     </NavigationTheme>
   );

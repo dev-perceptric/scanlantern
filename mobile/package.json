@@ -33,13 +33,14 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "tsx": "^4.23.18",
     "typescript": "~6.0.3"
   },
   "scripts": {
     "start": "expo start",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "cd .. && tsx --test mobile/tests/lib.test.ts"
+    "test": "tsx --test tests/lib.test.ts"
   },
   "private": true
 }

@@ -24,6 +24,14 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
+      - run: npm test
+      - name: Start a simulator and test the page tools
+        run: |
+          device=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
+          echo "device=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          modules/scan-kit/tests/run.sh "$device"
       - run: npx expo prebuild --platform ios --no-install
       - run: pod install
         working-directory: mobile/ios
@@ -35,9 +43,6 @@ jobs:
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error:|BUILD FAILED" build.log | sort -u | head -40; exit 1; }
       - name: Open it and take a picture
         run: |
-          device=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" build/Build/Products/Release-iphonesimulator/ScanLantern.app
           xcrun simctl launch "$device" com.scanlantern.app
           sleep 15
