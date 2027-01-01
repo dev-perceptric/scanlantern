@@ -1,0 +1,51 @@
+# Tests the iPhone app and builds it on a Mac, so mistakes in the Swift code show up without one at hand.
+name: iPhone app
+on:
+  push:
+    paths: ["mobile/**", ".github/workflows/iphone-app.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: iphone-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: mobile/ios
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/ScanLantern.xcworkspace -scheme ScanLantern -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error:|BUILD FAILED" build.log | sort -u | head -40; exit 1; }
+      - name: Open it and take a picture
+        run: |
+          device=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" build/Build/Products/Release-iphonesimulator/ScanLantern.app
+          xcrun simctl launch "$device" com.scanlantern.app
+          sleep 15
+          xcrun simctl io "$device" screenshot first-screen.png
+          xcrun simctl spawn "$device" launchctl list | grep com.scanlantern.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-screen
+          path: mobile/first-screen.png
+          if-no-files-found: ignore
