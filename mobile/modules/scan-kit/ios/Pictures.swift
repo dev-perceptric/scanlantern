@@ -57,10 +57,11 @@ enum Pictures {
     let (width, height) = (Int(CGFloat(image.width) * scale), Int(CGFloat(image.height) * scale))
     let edge = 8
     guard scale < 1, min(width, height) > edge * 4 else { return false }
-    var dots = [UInt8](repeating: 255, count: width * height)
-    guard let canvas = CGContext(data: &dots, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+    guard let canvas = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
     canvas.interpolationQuality = .medium
     canvas.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    guard let data = canvas.data else { return false }
+    let dots = [UInt8](UnsafeRawBufferPointer(start: data, count: width * height))
 
     /// How much blur there is along the rows or the columns, from 0 to 1, or nil without enough edges.
     func blur(step: Int, length: Int, lineStep: Int, lines: Int) -> Double? {

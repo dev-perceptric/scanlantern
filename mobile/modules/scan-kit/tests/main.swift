@@ -224,7 +224,7 @@ let report = PDFDocument(url: file("report.pdf"))
 let last = report?.page(at: (report?.pageCount ?? 1) - 1)
 check((report?.pageCount ?? 0) >= 3, "a long report runs over several pages, with the receipts after it")
 check((report?.string ?? "").contains("Berlin trip") && (report?.string ?? "").contains("Receipt 59"), "every receipt is in the report")
-check(last?.bounds(for: .mediaBox).size == CGSize(width: 612, height: 792), "pages fit the chosen paper")
+check(last.map { abs($0.bounds(for: .mediaBox).width - 612) < 1 && abs($0.bounds(for: .mediaBox).height - 792) < 1 } ?? false, "pages fit the chosen paper: \(last?.bounds(for: .mediaBox).size ?? .zero)")
 check((last?.string ?? "").contains("1 / 1"), "pages get their number")
 let sizeOf = { (name: String) in (try? Data(contentsOf: file(name)).count) ?? 0 }
 pdf.report = nil

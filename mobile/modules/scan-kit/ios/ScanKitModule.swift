@@ -19,7 +19,7 @@ public final class ScanKitModule: Module {
     }
 
     OnStopObserving("onDoor") {
-      self.doors.map(NotificationCenter.default.removeObserver)
+      if let doors = self.doors { NotificationCenter.default.removeObserver(doors) }
       self.doors = nil
     }
 
