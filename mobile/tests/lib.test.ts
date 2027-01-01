@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { placeSignature } from "../src/lib/signature";
 import { readCode } from "../src/lib/code";
 import { guessKind } from "../src/lib/detect";
-import { shouldLock } from "../src/lib/lock-rules";
+import { lockedAtStart, shouldLock } from "../src/lib/lock-rules";
 import { findMrz } from "../src/lib/mrz";
 import { move, overlaps, pageText, rotateBox, rotateSignature, shareableWords, textOf } from "../src/lib/page";
 import { matches } from "../src/lib/search";
@@ -139,4 +139,15 @@ test("a signature is trimmed to its ink, keeps its shape, and stays on the page"
   assert.equal(placeSignature([], { x: 0.5, y: 0.5 }, 2, { width: 1, height: 1 }), null);
   const line = placeSignature([[{ x: 0.1, y: 0.5 }, { x: 0.9, y: 0.5 }]], { x: 0.5, y: 0.5 }, 2, { width: 1000, height: 1400 });
   assert.ok(line && line.strokes.flat().every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y)) && line.box.h > 0);
+});
+
+test("the app opens when iOS won't read the lock setting, and stays locked to be safe", () => {
+  assert.equal(lockedAtStart(() => "on"), true);
+  assert.equal(lockedAtStart(() => null), false);
+  assert.equal(
+    lockedAtStart(() => {
+      throw new Error("A required entitlement isn't present.");
+    }),
+    true,
+  );
 });

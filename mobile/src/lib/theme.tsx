@@ -67,8 +67,12 @@ const ThemeContext = createContext<ThemeValue | null>(null);
 export function ThemeProvider({ children }: { readonly children: ReactNode }): ReactNode {
   const system = useColorScheme();
   const [choice, setChoice] = useState<ThemeChoice>(() => {
-    const saved = readValue("theme");
-    return isChoice(saved) ? saved : "auto";
+    try {
+      const saved = readValue("theme");
+      return isChoice(saved) ? saved : "auto";
+    } catch {
+      return "auto"; // iOS can refuse to read it, and a theme isn't worth stopping the app for
+    }
   });
   const dark = choice === "auto" ? system !== "light" : choice === "night";
   useEffect(() => {
@@ -81,8 +85,12 @@ export function ThemeProvider({ children }: { readonly children: ReactNode }): R
       dark,
       choice,
       choose: (next) => {
-        saveValue("theme", next);
         setChoice(next);
+        try {
+          saveValue("theme", next);
+        } catch {
+          // The theme still changes now. It goes back to the old one next time the app opens.
+        }
       },
     }),
     [dark, choice],

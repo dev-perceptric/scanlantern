@@ -8,6 +8,6 @@ const OPTIONS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStor
 export const readValue = (key: StorageKey): string | null => SecureStore.getItem(key, OPTIONS);
 
 export function saveValue(key: StorageKey, value: string | null): void {
-  if (value === null) void SecureStore.deleteItemAsync(key, OPTIONS);
+  if (value === null) SecureStore.deleteItemAsync(key, OPTIONS).catch(() => undefined); // the old value stays, which for the lock is the safe side
   else SecureStore.setItem(key, value, OPTIONS);
 }

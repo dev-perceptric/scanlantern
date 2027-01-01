@@ -45,7 +45,7 @@ jobs:
           set -o pipefail
           xcodebuild -workspace ios/ScanLantern.xcworkspace -scheme ScanLantern -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E " error: |BUILD FAILED" build.log | sort -u | head -40; exit 1; }
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- > build.log 2>&1 || { grep -E " error: |BUILD FAILED" build.log | sort -u | head -40; exit 1; }
       - name: Open it and take a picture
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -53,7 +53,11 @@ jobs:
           xcrun simctl launch "$device" com.scanlantern.app
           sleep 15
           xcrun simctl io "$device" screenshot first-screen.png
-          xcrun simctl spawn "$device" launchctl list | grep com.scanlantern.app
+          xcrun simctl spawn "$device" launchctl list | grep com.scanlantern.app && exit 0
+          echo "The app closed by itself. Its last messages and crash report:"
+          xcrun simctl spawn "$device" log show --last 3m --style compact --predicate 'process == "ScanLantern" AND messageType >= 16' | tail -40
+          head -c 6000 "$(ls -t ~/Library/Logs/DiagnosticReports/ScanLantern*.ips | head -1)"
+          exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

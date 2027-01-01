@@ -3,7 +3,7 @@ import * as LocalAuthentication from "expo-local-authentication";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState, Platform, StyleSheet, View } from "react-native";
 import { FullWindowOverlay } from "react-native-screens";
-import { shouldLock } from "@/lib/lock-rules";
+import { lockedAtStart, shouldLock } from "@/lib/lock-rules";
 import { readValue, saveValue } from "@/lib/storage";
 import { useTheme } from "@/lib/theme";
 import { Lantern } from "./Lantern";
@@ -25,7 +25,7 @@ const OnTop = ({ children }: { readonly children: ReactNode }): ReactNode => (Pl
 
 export function LockProvider({ children }: { readonly children: ReactNode }): ReactNode {
   const { colors } = useTheme();
-  const [enabled, setEnabledState] = useState(() => readValue("lock") === "on");
+  const [enabled, setEnabledState] = useState(() => lockedAtStart(() => readValue("lock")));
   const [locked, setLocked] = useState(enabled);
   const [covered, setCovered] = useState(false);
   const leftAt = useRef<number | null>(null);
@@ -66,7 +66,11 @@ export function LockProvider({ children }: { readonly children: ReactNode }): Re
         const ok = await askOwner(on ? "Turn on the lock" : "Turn off the lock").catch(() => false);
         asking.current = false;
         if (!ok) return null;
-        saveValue("lock", on ? "on" : null);
+        try {
+          saveValue("lock", on ? "on" : null);
+        } catch {
+          return "Your iPhone couldn't save this. Close the app, open it again and try once more.";
+        }
         setLocked(false);
         setEnabledState(on);
         return null;
