@@ -9,7 +9,7 @@ import { PagePicture } from "@/components/PagePicture";
 import { Tray } from "@/components/Paper";
 import { ReceiptFields } from "@/components/ReceiptFields";
 import { Screen } from "@/components/Screen";
-import { Button, Empty, Notice, Icon, RADIUS, Row, Rows, Tag, Txt } from "@/components/ui";
+import { Button, Card, Empty, Notice, Icon, RADIUS, Row, Rows, Tag, Txt } from "@/components/ui";
 import { hasCamera } from "@/lib/disk";
 import { useLibrary } from "@/lib/library";
 import { useTheme } from "@/lib/theme";
@@ -29,7 +29,7 @@ const SHEET = 300;
 export default function ScanScreen(): ReactNode {
   const scan = useScan();
   const router = useRouter();
-  const { add, change, remove, busy } = useLibrary();
+  const { add, change, duplicate, remove, busy } = useLibrary();
   const { colors, dark } = useTheme();
   const { width } = useWindowDimensions();
   const adding = useTask("That page didn't work");
@@ -50,7 +50,7 @@ export default function ScanScreen(): ReactNode {
 
   return (
     <>
-      <Stack.Screen options={{ headerRight: scan.pages.length ? () => <BarIcon icon="share" label="Share" onPress={() => router.push(`/scan/${scan.id}/share`)} /> : undefined }} />
+      <Stack.Screen options={{ headerRight: () => <View style={styles.bar}><BarIcon icon={scan.favorite ? "starred" : "star"} label={scan.favorite ? "Remove from favorites" : "Add to favorites"} onPress={() => void change(scan.id, { favorite: !scan.favorite }).catch((error: unknown) => problem("That didn't save", error))} />{scan.pages.length ? <BarIcon icon="share" label="Share" onPress={() => router.push(`/scan/${scan.id}/share`)} /> : null}</View> }} />
       <Screen>
         <View style={styles.head}>
           <TextInput accessibilityLabel="Name" accessibilityHint="Change the name of this scan" value={title ?? scan.title} onChangeText={setTitle} onBlur={saveTitle} submitBehavior="blurAndSubmit" maxLength={MAX_TITLE} multiline rows={Platform.OS === "web" ? 1 : undefined} returnKeyType="done" keyboardAppearance={dark ? "dark" : "light"} selectionColor={colors.action} style={[styles.name, { color: colors.title }]} />
@@ -72,12 +72,13 @@ export default function ScanScreen(): ReactNode {
                 </Pressable>
               ))}
             </Tray>
-            <Txt kind="small">{scan.kind === "id" && scan.pages.every((page) => !page.marks.length) ? "Sending this to someone? Tap a page to black out numbers they don't need." : "Tap a page to sign it, clean it up or black something out."}</Txt>
+            <Txt kind="small">{scan.kind === "id" && scan.pages.every((page) => !page.marks.length) ? "Sending this to someone? Tap a page to black out numbers they don't need." : "Tap a page to fill it in, crop it or black something out."}</Txt>
             <Button title="Share" icon="share" onPress={() => router.push(`/scan/${scan.id}/share`)} />
             <View style={styles.pair}>
               <Button title={busy ?? (scan.kind === "id" && scan.pages.length === 1 ? "Add back" : "Add pages")} look="plain" icon="camera" busy={adding.working} onPress={() => (scan.kind === "id" && scan.pages.length === 1 ? void adding.run(async () => void (await add(hasCamera() ? "camera" : "photos", scan.id))) : router.push(`/scan/${scan.id}/add`))} style={styles.half} />
               <Button title="Text" look="plain" icon="text" onPress={() => router.push(`/scan/${scan.id}/text`)} style={styles.half} />
             </View>
+            {scan.pages.length > 1 ? <Button title="Arrange pages" look="plain" icon="pages" onPress={() => router.push(`/scan/${scan.id}/arrange`)} /> : null}
             <View style={styles.kind}>
               <Txt kind="heading">Save as</Txt>
               <Rows
@@ -93,6 +94,13 @@ export default function ScanScreen(): ReactNode {
             </View>
           </>
         ) : null}
+        <Card>
+          <Row label={`Folder. ${scan.folder ?? "None"}`} onPress={() => router.push({ pathname: "/folder", params: { ids: scan.id } })} right={<Icon name="folder" size={20} color={colors.accent} />}>
+            <Txt kind="strong">Folder</Txt>
+            <Txt kind="small">{scan.folder ?? "Not in a folder"}</Txt>
+          </Row>
+        </Card>
+        {scan.pages.length ? <Button title="Duplicate" look="plain" icon="copy" busy={adding.working} onPress={() => void adding.run(async () => router.replace(`/scan/${(await duplicate(scan.id)).id}`))} /> : null}
         <Button title="Delete scan" look="danger" icon="trash" onPress={askDelete} />
       </Screen>
     </>
@@ -101,6 +109,7 @@ export default function ScanScreen(): ReactNode {
 
 const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
+  bar: { flexDirection: "row" },
   head: { gap: 10 },
   name: { padding: 0, fontFamily: "Commissioner-Medium", fontSize: 33, lineHeight: 39, letterSpacing: -1.5 },
   tray: { borderRadius: RADIUS, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 24, paddingHorizontal: 20, paddingVertical: 32 },

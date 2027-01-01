@@ -8,10 +8,10 @@ import * as SQLite from "expo-sqlite";
 import { Image } from "react-native";
 import { scanKit, type Language, type ReadResult, type RenderRequest } from "../../modules/scan-kit";
 import { docx } from "./docx";
-import type { Intake } from "./intake";
+import type { Crop, Intake } from "./intake";
 import type { Paragraph } from "./paragraphs";
 import type { Cloud, Entry } from "./sync";
-import type { Scan, Word } from "./types";
+import type { Corners, Point, Scan, Word } from "./types";
 
 export type { Language };
 
@@ -33,7 +33,7 @@ const db = (() => {
     inbox.create({ idempotent: true });
     [folder, inbox].forEach(({ uri }) => scanKit.protectFolder(uri));
     open = SQLite.openDatabaseSync("scans.db", {}, decodeURIComponent(folder.uri.replace("file://", "")));
-    open.execSync("pragma journal_mode = wal; create table if not exists scans (id text primary key, created_at integer not null, changed_at integer not null, data text); create table if not exists intakes (id text primary key, data text not null);");
+    open.execSync("pragma journal_mode = wal; create table if not exists scans (id text primary key, created_at integer not null, changed_at integer not null, data text); create table if not exists intakes (id text primary key, data text not null); create table if not exists kept (name text primary key, data text not null);");
     return open;
   };
 })();
@@ -57,6 +57,15 @@ export async function loadDeleted(): Promise<readonly Entry[]> {
   return rows.map((row) => ({ id: row.id, changedAt: row.changed_at, scan: null }));
 }
 
+/** Small things that stay on this phone, such as saved signatures. */
+export async function loadKept(name: string): Promise<string | null> {
+  return (await db().getFirstAsync<{ data: string }>("select data from kept where name = ?", name))?.data ?? null;
+}
+
+export async function saveKept(name: string, data: string): Promise<void> {
+  await db().runAsync("insert or replace into kept (name, data) values (?, ?)", name, data);
+}
+
 /** Writes down pages that still have to be read. */
 export async function saveIntake(intake: Intake): Promise<void> {
   await db().runAsync("insert or replace into intakes (id, data) values (?, ?)", intake.id, JSON.stringify(intake));
@@ -72,7 +81,7 @@ export async function loadIntakes(): Promise<readonly Intake[]> {
   const known = rows.map(({ data }) => JSON.parse(data) as Intake); // written only by saveIntake
   const claimed = new Set(known.flatMap(({ files }) => files));
   const loose = inbox.list().map(({ name }) => name).filter((name) => name.endsWith(".jpg") && !claimed.has(name)).sort();
-  return loose.length ? [...known, { id: newId(), files: loose, filter: "clean", toScan: null, tries: 0, at: Date.now() }] : known;
+  return loose.length ? [...known, { id: newId(), files: loose, crops: {}, filter: "clean", toScan: null, instead: null, tries: 0, at: Date.now() }] : known;
 }
 
 /** Moves new camera pages next to the others. */
@@ -107,21 +116,33 @@ const nameOf = (uri: string): string => decodeURIComponent(uri.split("/").pop() 
 export interface Picked {
   /** The file names of the new pages. */
   readonly files: readonly string[];
+  /** For files that were cut out of a larger photo. */
+  readonly crops: Readonly<Record<string, Crop>>;
   /** How many pictures or pages couldn't be opened. */
   readonly failed: number;
 }
-const NOTHING: Picked = { files: [], failed: 0 };
+const NOTHING: Picked = { files: [], crops: {}, failed: 0 };
 
 /** Opens the document camera. */
 export async function takePages(): Promise<Picked> {
   db();
-  return { files: (await scanKit.scanPages(inbox.uri)).map(nameOf), failed: 0 };
+  return { files: (await scanKit.scanPages(inbox.uri)).map(nameOf), crops: {}, failed: 0 };
 }
 
 /** Saves pictures one at a time, since full-size photos use a lot of memory. One that can't be opened doesn't stop the others. */
 class Saver {
   private readonly files: string[] = [];
+  private readonly crops: Record<string, Crop> = {};
   private readonly errors: unknown[] = [];
+
+  /** Cuts the sheet out of a photo, and keeps the whole photo so the crop can be changed. */
+  async photo(uri: string): Promise<void> {
+    const original = `${newId()}.jpg`;
+    await this.save(async (output) => {
+      const corners = await scanKit.importPhoto(uri, output, fileUri(original));
+      if (corners) this.crops[nameOf(output)] = { original, corners };
+    });
+  }
 
   async save(make: (output: string) => Promise<void>): Promise<void> {
     const name = `${newId()}.jpg`;
@@ -140,7 +161,7 @@ class Saver {
   /** Throws the first problem when nothing could be opened. */
   result(): Picked {
     if (!this.files.length && this.errors.length) throw this.errors[0];
-    return { files: this.files, failed: this.errors.length };
+    return { files: this.files, crops: this.crops, failed: this.errors.length };
   }
 }
 
@@ -151,7 +172,7 @@ export async function pickPhotos(): Promise<Picked> {
   if (picked.canceled) return NOTHING;
   const saver = new Saver();
   for (const { uri } of picked.assets) {
-    await saver.save((output) => scanKit.importPhoto(uri, output));
+    await saver.photo(uri);
     const copy = new File(uri);
     if (copy.exists) copy.delete();
   }
@@ -182,7 +203,7 @@ export async function pickFiles(ask: AskPassword, progress: (text: string) => vo
   try {
     for (const { uri, name, mimeType } of picked.assets) {
       if (mimeType !== "application/pdf" && !name.toLowerCase().endsWith(".pdf")) {
-        await saver.save((output) => scanKit.importPhoto(uri, output));
+        await saver.photo(uri);
         continue;
       }
       const pdf = await openPdf(uri, name, ask).catch((error: unknown) => {
@@ -214,6 +235,9 @@ export async function sizeOf(name: string): Promise<{ readonly width: number; re
   const { width, height } = await Image.getSize(fileUri(name));
   return { width, height };
 }
+
+/** Cuts a page out of a photo by its corners. */
+export const cropPage = (from: string, corners: Corners | readonly Point[], to: string): Promise<void> => scanKit.crop(fileUri(from), corners, fileUri(to));
 
 export const turnRight = (from: string, to: string): Promise<void> => scanKit.turnRight(fileUri(from), fileUri(to));
 
@@ -253,6 +277,63 @@ export const addContact = (vcard: string): Promise<boolean> => scanKit.addContac
 
 export const languages = async (): Promise<readonly Language[]> => [...(await scanKit.languages())].sort((a, b) => a.name.localeCompare(b.name));
 export const translate = (texts: readonly string[], target: string): Promise<readonly string[]> => scanKit.translate(texts, target);
+
+const BACKUP_LIST = "scans.json";
+const stage = new Directory(Paths.cache, "backup");
+
+/** Puts all scans with their pictures in one locked file, and opens the share sheet. */
+export async function shareBackup(name: string, list: string, pictures: readonly string[], password: string): Promise<void> {
+  if (stage.exists) stage.delete();
+  stage.create({ intermediates: true });
+  try {
+    scanKit.protectFolder(stage.uri);
+    new File(stage, BACKUP_LIST).write(list);
+    for (const picture of pictures) await new File(folder, picture).copy(new File(stage, picture));
+    await shareOnce(`${name}.scanlantern`, { mimeType: "application/octet-stream", UTI: "public.data" }, (file) => scanKit.writeBackup(stage.uri, file.uri, password));
+  } finally {
+    if (stage.exists) stage.delete();
+  }
+}
+
+export interface OpenBackup {
+  readonly list: string;
+  /** Copies a picture out of the backup, unless this phone has it already. */
+  readonly take: (picture: string) => Promise<void>;
+  readonly close: () => void;
+}
+
+/** Opens a backup from the Files app. Null when the person changed their mind. */
+export async function openBackup(ask: () => Promise<string | null>): Promise<OpenBackup | null> {
+  db();
+  const picked = await DocumentPicker.getDocumentAsync({ type: "*/*" });
+  const file = picked.canceled ? null : new File(picked.assets[0].uri);
+  if (!file) return null;
+  const close = (): void => {
+    if (stage.exists) stage.delete();
+  };
+  try {
+    const password = await ask();
+    if (password === null) return null;
+    close();
+    stage.create({ intermediates: true });
+    scanKit.protectFolder(stage.uri);
+    await scanKit.readBackup(file.uri, stage.uri, password);
+    const list = new File(stage, BACKUP_LIST);
+    if (!list.exists) throw new Error("This isn't a ScanLantern backup.");
+    return {
+      list: await list.text(),
+      take: async (picture) => {
+        if (!hasFile(picture)) await new File(stage, picture).copy(new File(folder, picture));
+      },
+      close,
+    };
+  } catch (error) {
+    close();
+    throw error;
+  } finally {
+    if (file.exists) file.delete(); // the picker hands over a copy
+  }
+}
 
 export const sharePicture = (picture: string): Promise<void> => Sharing.shareAsync(fileUri(picture), { mimeType: "image/jpeg", UTI: "public.jpeg" });
 

@@ -43,6 +43,12 @@ export default function Settings(): ReactNode {
           <Txt kind="small">{`Scans and pages wait here for ${KEEP_DAYS} days.`}</Txt>
         </Row>
       </Card>
+      <Card>
+        <Row label="Backup" onPress={() => router.push("/backup")}>
+          <Txt kind="strong">Backup</Txt>
+          <Txt kind="small">Save all your scans in one locked file, bring them back, or delete everything.</Txt>
+        </Row>
+      </Card>
       <SectionTitle>iCloud</SectionTitle>
       <Card>
         <Row right={<Switch accessibilityLabel="Sync with iCloud" value={sync.enabled} onValueChange={(on) => setSyncNote(sync.setEnabled(on))} trackColor={{ true: colors.toggle }} />}>

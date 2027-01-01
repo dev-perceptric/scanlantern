@@ -1,10 +1,10 @@
 // Stands in for the phone when previewing screens in a browser. Scans are made up and forgotten on reload.
 import type { Language, RenderRequest } from "../../modules/scan-kit/src/types";
 import { docx } from "./docx";
-import type { Intake } from "./intake";
+import type { Crop, Intake } from "./intake";
 import type { Paragraph } from "./paragraphs";
 import type { Cloud, Entry } from "./sync";
-import type { Box, PageCode, Scan, Word } from "./types";
+import type { Box, Corners, Item, PageCode, Point, Scan, Word } from "./types";
 
 const WIDTH = 1000;
 const LINE = 62;
@@ -38,22 +38,27 @@ const wordsOf = ({ lines, height }: (typeof SAMPLES)[number]): readonly Word[] =
 
 const rect = ({ x, y, w, h }: Box, height: number): string => `<rect x="${x * WIDTH}" y="${y * height}" width="${w * WIDTH}" height="${h * height}" fill="#000"/>`;
 
-function draw(name: string, sample: (typeof SAMPLES)[number], marks: readonly Box[] = [], signature: RenderRequest["signature"] = null, paper = "#fff"): void {
+function draw(name: string, sample: (typeof SAMPLES)[number], marks: readonly Box[] = [], items: readonly Item[] = [], paper = "#fff"): void {
   const text = sample.lines.map((line, index) => `<text x="90" y="${TOP + index * LINE}" font-family="monospace" font-size="31.6" fill="#222" xml:space="preserve">${line}</text>`).join("");
-  const ink = signature ? signature.strokes.map((stroke) => `<polyline fill="none" stroke="#101f59" stroke-width="6" points="${stroke.map(({ x, y }) => `${(signature.box.x + x * signature.box.w) * WIDTH},${(signature.box.y + y * signature.box.h) * sample.height}`).join(" ")}"/>`).join("") : "";
+  const ink = items.map((item) => {
+    const [x, y, w, h] = [item.box.x * WIDTH, item.box.y * sample.height, item.box.w * WIDTH, item.box.h * sample.height];
+    if (item.type === "text") return `<text x="${x}" y="${y + h * 0.8}" font-family="sans-serif" font-size="${h * 0.84}" fill="#101f59">${item.text}</text>`;
+    return item.strokes.map((stroke) => `<polyline fill="none" stroke="#101f59" stroke-width="6" points="${stroke.map((point) => `${x + point.x * w},${y + point.y * h}`).join(" ")}"/>`).join("");
+  }).join("");
   pictures.set(name, `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${sample.height}"><rect width="100%" height="100%" fill="${paper}"/>${text}${sample.code ? rect(sample.code, sample.height).replace("#000", "#999") : ""}${marks.map((mark) => rect(mark, sample.height)).join("")}${ink}</svg>`)}`);
 }
 
 export interface Picked {
   readonly files: readonly string[];
+  readonly crops: Readonly<Record<string, Crop>>;
   readonly failed: number;
 }
 
 const take = async (sample: (typeof SAMPLES)[number]): Promise<Picked> => {
-  const name = newId();
+  const name = `${newId()}.jpg`;
   pages.set(name, sample);
   draw(name, sample);
-  return { files: [name], failed: 0 };
+  return { files: [name], crops: {}, failed: 0 };
 };
 
 export const loadScans = async (): Promise<readonly Scan[]> => [];
@@ -62,6 +67,9 @@ export const removeScan = async (_id: string, _at: number): Promise<void> => und
 export const loadDeleted = async (): Promise<readonly Entry[]> => [];
 export const saveIntake = async (_intake: Intake): Promise<void> => undefined;
 export const dropIntake = async (_id: string): Promise<void> => undefined;
+const kept = new Map<string, string>();
+export const loadKept = async (name: string): Promise<string | null> => kept.get(name) ?? null;
+export const saveKept = async (name: string, data: string): Promise<void> => void kept.set(name, data);
 export const loadIntakes = async (): Promise<readonly Intake[]> => [];
 export const settle = async (_names: readonly string[]): Promise<void> => undefined;
 export const sizeOf = async (name: string) => ({ width: WIDTH, height: (pages.get(name) ?? SAMPLES[0]).height });
@@ -74,10 +82,10 @@ export const pickPhotos = (): Promise<Picked> => take(SAMPLES[1 + (picked++ % 3)
 
 export const pickFiles = async (_ask: unknown, progress: (text: string) => void): Promise<Picked> => {
   progress("Opening page 1 of 2");
-  return { files: [...(await take(SAMPLES[0])).files, ...(await take(SAMPLES[2])).files], failed: 1 };
+  return { files: [...(await take(SAMPLES[0])).files, ...(await take(SAMPLES[2])).files], crops: {}, failed: 1 };
 };
 export const copyFile = async (name: string): Promise<string> => {
-  const copy = newId();
+  const copy = `${newId()}.jpg`;
   pictures.set(copy, pictures.get(name) ?? "");
   pages.set(copy, pages.get(name) ?? SAMPLES[0]);
   return copy;
@@ -88,13 +96,33 @@ export const readPage = async (name: string) => {
   return { width: WIDTH, height: sample.height, words: wordsOf(sample), codes: [...(sample.code ? [sample.code] : [])] };
 };
 
+/** Shows the same page, since this preview has no real photo to cut. */
+export const cropPage = async (from: string, _corners: Corners | readonly Point[], to: string): Promise<void> => turnRight(from, to);
+
+export interface OpenBackup {
+  readonly list: string;
+  readonly take: (picture: string) => Promise<void>;
+  readonly close: () => void;
+}
+let backup: { readonly list: string; readonly password: string } | null = null;
+export const shareBackup = async (name: string, list: string, files: readonly string[], password: string): Promise<void> => {
+  backup = { list, password };
+  console.info(`Would share ${name}.scanlantern with ${files.length} pictures`);
+};
+export const openBackup = async (ask: () => Promise<string | null>): Promise<OpenBackup | null> => {
+  const password = await ask();
+  if (password === null) return null;
+  if (backup?.password !== password) throw new Error("That password didn't open this backup. Check it and try again.");
+  return { list: backup.list, take: async () => undefined, close: () => undefined };
+};
+
 export const turnRight = async (from: string, to: string): Promise<void> => {
   const sample = pages.get(from) ?? SAMPLES[0];
   pages.set(to, sample);
   draw(to, sample);
 };
 
-export const renderPage = async ({ source, output, marks, signature, filter }: RenderRequest): Promise<void> => draw(output, pages.get(source) ?? SAMPLES[0], marks, signature, filter === "original" ? "#efe6d2" : "#fff");
+export const renderPage = async ({ source, output, marks, items, filter }: RenderRequest): Promise<void> => draw(output, pages.get(source) ?? SAMPLES[0], marks, items, filter === "original" ? "#efe6d2" : "#fff");
 
 export const sharePdf = async (request: { readonly name: string }): Promise<void> => console.info(`Would share ${request.name}.pdf`);
 export const shareSpreadsheet = async (name: string, csv: string): Promise<void> => console.info(`Would share ${name}.csv\n${csv}`);

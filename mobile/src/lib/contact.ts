@@ -2,6 +2,8 @@
 import { calmCase, hiddenWords, linePlaces, shareableWords, wordList } from "./page";
 import type { Contact, Phone, Scan, Word } from "./types";
 
+export const PHONE_LABEL = { CELL: "Mobile", WORK: "Phone", FAX: "Fax" } as const;
+
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const WEBSITE = /(?:https?:\/\/|www\.)[^\s,]+|\b[a-z\d-]+(?:\.[a-z\d-]+)*\.(?:com|net|org|io|co|app|dev|info|biz|eu|uk|de|fr|es|it|nl|ca|au|vn)(?:\/\S*)?(?![\w.])/i;
 const NUMBER = /\+?\(?\d[\d\s().-]{5,}\d/g;

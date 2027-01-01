@@ -68,3 +68,10 @@ export function isSheet(corners: Corners): boolean {
   const area = corners.reduce((sum, { x, y }, index) => sum + x * corners[(index + 1) % 4].y - corners[(index + 1) % 4].x * y, 0) / 2;
   return bends.every((bend) => bend > 0) && area > MIN_AREA;
 }
+
+/** About the shape of the whole photo, until the photo itself has loaded. */
+export function photoShape({ corners, width, height }: { readonly corners: Corners | null; readonly width: number; readonly height: number }): { readonly width: number; readonly height: number } {
+  if (!corners) return { width, height };
+  const [a, b, c, d] = corners;
+  return { width: width / Math.max(0.05, (b.x - a.x + c.x - d.x) / 2), height: height / Math.max(0.05, (d.y - a.y + c.y - b.y) / 2) };
+}

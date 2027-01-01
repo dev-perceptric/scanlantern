@@ -1,15 +1,13 @@
 // What a business card says, and the way to keep it. Fixes happen in Apple's contact form, before anything is saved.
+import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { contactFrom, vCard } from "@/lib/contact";
+import { contactOf, PHONE_LABEL, vCard } from "@/lib/contact";
 import { addContact, shareContact } from "@/lib/disk";
-import { shareableWords } from "@/lib/page";
 import { fileName } from "@/lib/title";
 import type { Scan } from "@/lib/types";
 import { useTask } from "@/lib/use-scan";
 import { Button, Notice, Row, Rows, Txt } from "./ui";
-
-const PHONE_LABEL = { CELL: "Mobile", WORK: "Phone", FAX: "Fax" } as const;
 
 /** Saves a contact file to the phone's contacts, or sends it on. */
 export function ContactButtons({ name, vcard }: { readonly name: string; readonly vcard: string }): ReactNode {
@@ -24,7 +22,8 @@ export function ContactButtons({ name, vcard }: { readonly name: string; readonl
 }
 
 export function ContactCard({ scan }: { readonly scan: Scan }): ReactNode {
-  const contact = contactFrom(scan.pages.flatMap((page, index) => shareableWords(page).map((word) => ({ ...word, line: word.line + index * 1000 }))));
+  const router = useRouter();
+  const contact = contactOf(scan);
   const rows = [
     { label: "Name", value: contact.name },
     { label: "Job", value: contact.job },
@@ -34,7 +33,8 @@ export function ContactCard({ scan }: { readonly scan: Scan }): ReactNode {
     { label: "Website", value: contact.website },
     { label: "Address", value: contact.address },
   ].filter((row): row is { label: string; value: string } => Boolean(row.value));
-  if (!rows.length) return <Notice icon="warn" tone="warn">{"We couldn't read any contact details here. A brighter, sharper photo usually helps."}</Notice>;
+  const fix = <Button title={rows.length ? "Fix details" : "Type the details"} look="plain" icon="edit" onPress={() => router.push(`/scan/${scan.id}/contact`)} />;
+  if (!rows.length) return <View style={styles.wrap}><Notice icon="warn" tone="warn">{"We couldn't read any contact details here. A brighter, sharper photo usually helps."}</Notice>{fix}</View>;
   return (
     <View style={styles.wrap}>
       <Rows
@@ -47,6 +47,7 @@ export function ContactCard({ scan }: { readonly scan: Scan }): ReactNode {
           </Row>
         )}
       />
+      {fix}
       <ContactButtons name={scan.title} vcard={vCard(contact)} />
       <Txt kind="small">You can fix anything before it saves. Your iPhone asks for permission the first time.</Txt>
     </View>

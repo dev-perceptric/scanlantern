@@ -22,7 +22,7 @@ test("a picture that can't be opened at all is left out and counted", async () =
 });
 
 test("pages that reached a scan aren't added again", () => {
-  const job = { id: "j", files: ["a", "b"], filter: "clean", toScan: null, instead: null, tries: 0, at: 0 } as const;
+  const job = { id: "j", files: ["a", "b"], crops: {}, filter: "clean", toScan: null, instead: null, tries: 0, at: 0 } as const;
   assert.equal(isDone(job, [scan({ pages: [page("z")] })]), false);
   assert.equal(isDone(job, [scan({ pages: [page("b")] })]), true);
   assert.equal(isDone(job, [scan({ deletedPages: [{ ...page("a"), deletedAt: 1, place: 0 }] })]), true);

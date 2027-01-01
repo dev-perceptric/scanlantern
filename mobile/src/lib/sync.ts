@@ -44,7 +44,8 @@ interface CloudFile {
   readonly gone: boolean;
 }
 
-const VERSION = 3;
+export const VERSION = 3;
+const ID = /^[\w-]+$/;
 const PICTURE = /^[\w-]+\.jpg$/;
 
 /** Always later than the last change, even when this phone's clock runs behind. */
@@ -72,12 +73,15 @@ const isPage = (value: unknown): value is Page =>
   [value.marks, value.items, value.words, value.codes, value.was].every(Array.isArray) &&
   [value.changedAt, value.wordsAt].every((at) => typeof at === "number");
 
-/** Checks what came from iCloud. A newer app may have written it, and picture names must stay inside the scans folder. */
+/** Checks a scan that was saved elsewhere. Picture names must stay inside the scans folder. */
+export const isScan = (scan: unknown): boolean =>
+  isRecord(scan) && typeof scan.id === "string" && ID.test(scan.id) && typeof scan.changedAt === "number" && typeof scan.title === "string" && typeof scan.createdAt === "number" && KINDS.some((kind) => kind === scan.kind) && isRecord(scan.stamps) && (scan.folder === null || typeof scan.folder === "string") && [scan.codes, scan.gonePages].every(Array.isArray) && [scan.pages, scan.deletedPages].every((pages) => Array.isArray(pages) && pages.every(isPage));
+
 function scanFrom(text: string, { id, changedAt }: CloudFile): Scan {
   const data: unknown = JSON.parse(text);
+  // A newer app may have written it.
   const scan = isRecord(data) && data.version === VERSION ? data.scan : null;
-  const good = isRecord(scan) && scan.id === id && scan.changedAt === changedAt && typeof scan.title === "string" && typeof scan.createdAt === "number" && KINDS.some((kind) => kind === scan.kind) && isRecord(scan.stamps) && (scan.folder === null || typeof scan.folder === "string") && [scan.codes, scan.gonePages].every(Array.isArray) && [scan.pages, scan.deletedPages].every((pages) => Array.isArray(pages) && pages.every(isPage));
-  if (!good) throw new Error("This scan can't be read here.");
+  if (!isScan(scan) || !isRecord(scan) || scan.id !== id || scan.changedAt !== changedAt) throw new Error("This scan can't be read here.");
   return scan as unknown as Scan; // checked just above
 }
 

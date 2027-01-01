@@ -26,10 +26,17 @@ function Screens(): ReactNode {
         <Stack.Screen name="scan/[id]/index" options={{ title: "" }} />
         <Stack.Screen name="scan/[id]/page" options={{ title: "Edit page", gestureEnabled: false }} />
         <Stack.Screen name="scan/[id]/text" options={{ title: "Text" }} />
+        <Stack.Screen name="scan/[id]/arrange" options={{ title: "Arrange pages", gestureEnabled: false }} />
+        <Stack.Screen name="scan/[id]/move" options={{ ...SHEET, title: "Move pages to" }} />
+        <Stack.Screen name="scan/[id]/crop" options={{ ...SHEET, title: "Crop", gestureEnabled: false }} />
+        <Stack.Screen name="scan/[id]/contact" options={{ ...SHEET, title: "Card details" }} />
+        <Stack.Screen name="sort" options={{ ...SHEET, title: "Sort and filter" }} />
+        <Stack.Screen name="folder" options={{ ...SHEET, title: "Folder" }} />
+        <Stack.Screen name="backup" options={{ title: "Backup" }} />
         <Stack.Screen name="scan/[id]/translate" options={{ title: "Translate" }} />
         <Stack.Screen name="scan/[id]/add" options={{ ...SHEET, title: "Add pages" }} />
         <Stack.Screen name="scan/[id]/share" options={{ ...SHEET, title: "Share" }} />
-        <Stack.Screen name="scan/[id]/sign" options={{ ...SHEET, title: "Sign", gestureEnabled: false }} />
+        <Stack.Screen name="scan/[id]/sign" options={{ ...SHEET, title: "Fill and sign", gestureEnabled: false }} />
         <Stack.Screen name="codes" options={{ ...SHEET, title: "Scan a code" }} />
         <Stack.Screen name="receipts" options={{ title: "Receipts" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />

@@ -1,12 +1,12 @@
 import { Stack, useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { BarText } from "@/components/header";
+import { ScanRows } from "@/components/ScanRows";
 import { Screen } from "@/components/Screen";
 import { Empty, Icon, Notice, Row, Rows, SectionTitle, Txt, type IconName } from "@/components/ui";
 import { hasCamera } from "@/lib/disk";
 import { useLibrary, type Source } from "@/lib/library";
 import { useTheme } from "@/lib/theme";
-import { detailOf } from "@/lib/title";
 import { useScan, useTask } from "@/lib/use-scan";
 
 const SOURCES: readonly { readonly from: Source; readonly icon: IconName; readonly label: string }[] = [
@@ -48,16 +48,7 @@ export default function AddPages(): ReactNode {
           <>
             <SectionTitle>From another scan</SectionTitle>
             <Txt kind="small">Its pages are copied to the end of this one. The other scan stays as it is.</Txt>
-            <Rows
-              items={others}
-              keyOf={({ id }) => id}
-              render={(item) => (
-                <Row label={`${item.title}. ${detailOf(item)}`} disabled={working} onPress={() => addScan(item.id)} right={<Icon name={item.kind} size={20} color={colors.kindInk[item.kind]} />}>
-                  <Txt kind="strong" numberOfLines={2}>{item.title}</Txt>
-                  <Txt kind="small">{detailOf(item)}</Txt>
-                </Row>
-              )}
-            />
+            <ScanRows scans={others} disabled={working} onPick={addScan} />
           </>
         ) : null}
       </Screen>

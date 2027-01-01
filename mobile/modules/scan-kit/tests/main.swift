@@ -1,4 +1,5 @@
 // Runs the page tools in the simulator on a made-up page. Started by run.sh.
+import AppleArchive
 import CoreImage
 import PDFKit
 import UIKit
@@ -125,13 +126,22 @@ check(joined(cropped).contains("RENTAL") && !joined(cropped).contains("9012"), "
 if let heading, let after = cropped.first(where: { $0.text == "RENTAL" }) { check(abs(after.y * 0.4 - heading.y) < 0.01 && abs(after.x - heading.x) < 0.01, "a crop puts things where the app expects them") }
 
 // A backup opens with its password only.
+for (name, algorithm) in [("none", ArchiveCompression.none as ArchiveCompression), ("lzfse", .lzfse), ("lz4", .lz4)] {
+  for password in ["longer pass 1", "longer-pass-1", "abcdefghijklmnopqrstuvwxyz123456"] {
+    let lock = ArchiveEncryptionContext(profile: .hkdf_sha256_aesctr_hmac__scrypt__none, compressionAlgorithm: algorithm)
+    do {
+      try lock.setPassword(password)
+      print("note: backup lock \(name) takes \(password.count) letters")
+    } catch { print("note: backup lock \(name) refuses \(password.count) letters: \(error)") }
+  }
+}
 let packed = file("packed")
 try FileManager.default.createDirectory(at: packed, withIntermediateDirectories: true)
 try Data("the scans".utf8).write(to: packed.appendingPathComponent("scans.json"))
 try FileManager.default.copyItem(at: file("source.jpg"), to: packed.appendingPathComponent("one.jpg"))
-try Backup.write(packed, to: file("all.scanlantern"), password: "longer pass 1")
-let inside = try Data(contentsOf: file("all.scanlantern"))
-check(inside.range(of: Data("the scans".utf8)) == nil, "a backup can't be read without its password")
+do { try Backup.write(packed, to: file("all.scanlantern"), password: "longer pass 1") } catch { check(false, "a backup is written: \(error)") }
+let inside = (try? Data(contentsOf: file("all.scanlantern"))) ?? Data()
+check(!inside.isEmpty && inside.range(of: Data("the scans".utf8)) == nil, "a backup can't be read without its password")
 check((try? Backup.read(file("all.scanlantern"), into: file("wrong"), password: "no")) == nil, "a wrong password doesn't open a backup")
 do {
   try Backup.read(file("all.scanlantern"), into: file("unpacked"), password: "longer pass 1")
