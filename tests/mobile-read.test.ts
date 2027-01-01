@@ -1,10 +1,19 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { GET as findingDetail } from "../src/app/api/mobile/v1/findings/[id]/route";
+import { GET as findings } from "../src/app/api/mobile/v1/findings/route";
+import { GET as home } from "../src/app/api/mobile/v1/home/route";
 import { GET as me } from "../src/app/api/mobile/v1/me/route";
+import { GET as scanDetail } from "../src/app/api/mobile/v1/scans/[id]/route";
+import { GET as scans } from "../src/app/api/mobile/v1/scans/route";
+import { GET as targetDetail } from "../src/app/api/mobile/v1/targets/[id]/route";
+import { GET as targets } from "../src/app/api/mobile/v1/targets/route";
 import { sql } from "../src/lib/db";
 import { mobileCaller, type MobileCaller } from "../src/lib/mobile-api";
+import { canRescan } from "../src/lib/mobile-data";
 import { startMobileSession } from "../src/lib/mobile-session";
-import { TEST_IP, addDoneScan, addFinding, addTarget, addWorkspace, cleanUp, fixture, mobileRequest } from "./mobile-helpers";
+import { PLANS } from "../src/lib/plans";
+import { TEST_IP, addDoneScan, addFinding, addTarget, addWorkspace, cleanUp, fixture, mobileRequest, withId } from "./mobile-helpers";
 
 after(cleanUp);
 
@@ -80,4 +89,101 @@ test("staff get no special access", async () => {
   const [staff, other] = [await fixture(), await fixture()];
   await sql`update users set is_admin = true where id = ${staff.userId}`;
   assert.equal(await attempt(await tokenFor(staff.userId), other.workspaceId), "404 not_found");
+});
+
+/** Calls a route as the owner of a fixture's workspace. */
+const as = async (owner: { readonly userId: string; readonly workspaceId: string }, path: string): Promise<Request> =>
+  mobileRequest(path, { token: await tokenFor(owner.userId), workspaceId: owner.workspaceId });
+
+test("home shows the five worst open findings", async () => {
+  const owner = await fixture();
+  await addDoneScan(owner.workspaceId, owner.targetId);
+  for (const severity of ["info", "medium", "medium", "high", "medium", "critical", "medium"] as const) await addFinding(owner.workspaceId, owner.targetId, { severity });
+  const body = await (await home(await as(owner, "/home"))).json();
+  assert.deepEqual(body.top_findings.map((item: { severity: string }) => item.severity), ["critical", "high", "medium", "medium", "medium"]);
+  assert.equal(body.workspace.id, owner.workspaceId);
+  assert.equal(body.latest_scan.status, "done");
+  assert.equal(body.target_count, 1);
+});
+
+test("home leaves info notes out even when little else is open", async () => {
+  const owner = await fixture();
+  await addFinding(owner.workspaceId, owner.targetId, { severity: "info" });
+  assert.deepEqual((await (await home(await as(owner, "/home"))).json()).top_findings, []);
+});
+
+test("home has no score before the first finished scan", async () => {
+  const owner = await fixture();
+  const body = await (await home(await as(owner, "/home"))).json();
+  assert.equal(body.workspace.score, null);
+  assert.equal(body.change_30d, null);
+});
+
+test("home compares with last month only when there was a scan back then", async () => {
+  const owner = await fixture();
+  await addDoneScan(owner.workspaceId, owner.targetId);
+  assert.equal((await (await home(await as(owner, "/home"))).json()).change_30d, null);
+  await addDoneScan(owner.workspaceId, owner.targetId, 40);
+  await addFinding(owner.workspaceId, owner.targetId, { severity: "high" });
+  assert.equal((await (await home(await as(owner, "/home"))).json()).change_30d, -10);
+});
+
+test("home with no targets", async () => {
+  const { userId } = await fixture();
+  const workspaceId = await addWorkspace(userId, { name: "Empty" });
+  const body = await (await home(await as({ userId, workspaceId }, "/home"))).json();
+  assert.equal(body.target_count, 0);
+  assert.equal(body.latest_scan, null);
+  assert.deepEqual(body.top_findings, []);
+});
+
+test("findings page through without repeats", async () => {
+  const owner = await fixture();
+  for (let count = 0; count < 3; count += 1) await addFinding(owner.workspaceId, owner.targetId);
+  const first = await (await findings(await as(owner, "/findings?limit=2"))).json();
+  const second = await (await findings(await as(owner, `/findings?limit=2&offset=${first.next_offset}`))).json();
+  assert.equal(first.next_offset, 2);
+  assert.equal(second.next_offset, null);
+  assert.equal(new Set([...first.data, ...second.data].map((item: { id: string }) => item.id)).size, 3);
+});
+
+test("a bad filter gets 400", async () => {
+  const response = await findings(await as(await fixture(), "/findings?status=nope"));
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error.code, "bad_status");
+});
+
+test("finding detail has history and can_rescan", async () => {
+  const owner = await fixture();
+  const id = await addFinding(owner.workspaceId, owner.targetId, { scanner: "nessus" });
+  await sql`insert into finding_events (finding_id, user_id, kind, note) values (${id}, ${owner.userId}, 'comment', 'On it')`;
+  const { data } = await (await findingDetail(await as(owner, `/findings/${id}`), withId(id))).json();
+  assert.equal(data.can_rescan, false);
+  assert.equal(data.history[0].note, "On it");
+  assert.equal(data.history[0].who, owner.email);
+  assert.deepEqual(data.fix.steps, ["Close it."]);
+});
+
+test("canRescan is false for attack, api and nessus scans", () => {
+  assert.equal(canRescan("attack", PLANS.pro), false);
+  assert.equal(canRescan("api", PLANS.pro), false);
+  assert.equal(canRescan("nessus", PLANS.pro), false);
+  assert.equal(canRescan("unknown", PLANS.pro), false);
+  assert.equal(canRescan("openvas", PLANS.free), false);
+  assert.equal(canRescan("openvas", PLANS.pro), true);
+  assert.equal(canRescan("ports", PLANS.free), true);
+  assert.equal(canRescan("agent", PLANS.pro), true);
+});
+
+test("ids from another workspace get 404, and lists stay apart", async () => {
+  const [owner, other] = [await fixture(), await fixture()];
+  const findingId = await addFinding(other.workspaceId, other.targetId);
+  const scanId = await addDoneScan(other.workspaceId, other.targetId);
+  const request = await as(owner, "/x");
+  assert.equal((await findingDetail(request, withId(findingId))).status, 404);
+  assert.equal((await targetDetail(request, withId(other.targetId))).status, 404);
+  assert.equal((await scanDetail(request, withId(scanId))).status, 404);
+  assert.equal((await scanDetail(request, withId("nope"))).status, 404);
+  assert.deepEqual((await (await scans(await as(owner, `/scans?target_id=${other.targetId}`))).json()).data, []);
+  assert.deepEqual((await (await targets(request)).json()).data.map((item: { id: string }) => item.id), [owner.targetId]);
 });

@@ -3,7 +3,11 @@ import { canEdit, type Workspace } from "./auth";
 import { sql } from "./db";
 import { SEVERITIES, type Severity } from "./findings";
 import { healthBand, healthScore } from "./health";
-import { iso, severityCounts } from "./public-api";
+import type { MobileCaller } from "./mobile-api";
+import type { Plan } from "./plans";
+import { findingJson, iso, scanJson, severityCounts } from "./public-api";
+import { dashboardData, findingEvents, getFinding, listFindings, listScans, looksLikeId } from "./queries";
+import { AGENT_STEPS, OPT_IN_STEPS, isPickable, stepAllowed } from "./scans";
 
 export interface WorkspaceHealth {
   /** Null until a scan has finished: no findings only means "healthy" once something looked. */
@@ -56,4 +60,50 @@ export async function workspaceList(workspaces: readonly Workspace[]): Promise<r
   return [...workspaces]
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
     .map((workspace) => workspaceJson(workspace, health.get(workspace.id) ?? NEVER_SCANNED));
+}
+
+// ---------- Home ----------
+
+const TOP_FINDINGS = 5;
+const COMPARE_DAYS = 30;
+const DAY_MS = 86_400_000;
+
+/** Whether a scan had finished by then. Without one there is no old score to compare with. */
+async function scannedBy(workspaceId: string, when: Date): Promise<boolean> {
+  const [row] = await sql`select 1 from scans where workspace_id = ${workspaceId} and status = 'done' and finished_at <= ${when} limit 1`;
+  return Boolean(row);
+}
+
+export async function homeData({ workspace }: MobileCaller): Promise<Record<string, unknown>> {
+  const since = new Date(Date.now() - COMPARE_DAYS * DAY_MS);
+  const [health, dashboard, compare, worst, [latest], [targets]] = await Promise.all([
+    workspaceHealth([workspace.id]),
+    dashboardData(workspace.id, since),
+    scannedBy(workspace.id, since),
+    listFindings(workspace.id, { status: "open", limit: TOP_FINDINGS }),
+    listScans(workspace.id, undefined, 1),
+    sql`select count(*)::int as count from targets where workspace_id = ${workspace.id}`,
+  ]);
+  const own = health.get(workspace.id) ?? NEVER_SCANNED;
+  return {
+    workspace: workspaceJson(workspace, own),
+    change_30d: own.score !== null && compare ? own.score - healthScore(dashboard.openThen) : null,
+    top_findings: worst.filter((finding) => finding.severity !== "info").map(findingJson), // info sorts last, so this never hides a worse one
+    latest_scan: latest ? scanJson(latest) : null,
+    target_count: Number(targets.count),
+  };
+}
+
+// ---------- Findings ----------
+
+/** Whether a normal scan looks for this problem again, and so can mark it fixed. Attack and API scans need consent on the web, and Nessus results are imported. */
+export const canRescan = (scanner: string, plan: Plan): boolean =>
+  AGENT_STEPS.some((step) => step === scanner && stepAllowed(step, plan)) || (isPickable(scanner) && !OPT_IN_STEPS.includes(scanner) && stepAllowed(scanner, plan));
+
+/** One finding with its history, or undefined when it isn't in this workspace. */
+export async function findingDetail({ workspace, plan }: MobileCaller, id: string): Promise<Record<string, unknown> | undefined> {
+  const finding = looksLikeId(id) ? await getFinding(workspace.id, id) : undefined;
+  if (!finding) return undefined;
+  const history = (await findingEvents(id)).map((event) => ({ kind: event.kind, from: event.fromStatus, to: event.toStatus, note: event.note, who: event.who, at: iso(event.createdAt) }));
+  return { ...findingJson(finding), can_rescan: canRescan(finding.scanner, plan), history };
 }
