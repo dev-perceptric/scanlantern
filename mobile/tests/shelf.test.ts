@@ -10,7 +10,7 @@ import { mergeScans, revise, withoutMoved, withReplaced } from "../src/lib/versi
 
 const word = (text: string, line: number, x: number, w = 0.1): Word => ({ text, line, x, y: 0.1 * (line + 1), w, h: 0.05 });
 const page = (id: string, more: Partial<Page> = {}): Page => ({ id, source: `${id}.jpg`, original: null, corners: null, picture: `${id}-look.jpg`, width: 10, height: 14, filter: "clean", marks: [], items: [], words: [], wordsAt: 0, codes: [], changedAt: 0, was: [], ...more });
-const scan = (id: string, more: Partial<Scan> = {}): Scan => ({ id, kind: "document", title: id, named: false, createdAt: 1, changedAt: 1, stamps: {}, deletedAt: null, pages: [], deletedPages: [], gonePages: [], codes: [], receipt: null, contact: null, folder: null, favorite: false, ...more });
+const scan = (id: string, more: Partial<Scan> = {}): Scan => ({ id, kind: "document", title: id, named: false, createdAt: 1, changedAt: 1, stamps: {}, deletedAt: null, pages: [], deletedPages: [], gonePages: [], codes: [], receipt: null, contact: null, expiry: null, folder: null, favorite: false, ...more });
 const near = (a: Box | null, b: Box): void => {
   assert.ok(a);
   for (const side of ["x", "y", "w", "h"] as const) assert.ok(Math.abs(a[side] - b[side]) < 1e-6, `${side}: ${a[side]} instead of ${b[side]}`);

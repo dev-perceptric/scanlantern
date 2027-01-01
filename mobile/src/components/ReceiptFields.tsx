@@ -4,11 +4,12 @@ import { useRouter } from "expo-router";
 import { StyleSheet, Switch, View, type TextInputProps } from "react-native";
 import { useLibrary } from "@/lib/library";
 import { plainAmount, readAmount } from "@/lib/money";
-import { copiesOf } from "@/lib/receipt-list";
+import { CATEGORY_NAME, copiesOf } from "@/lib/receipt-list";
 import { phoneRegion, readDate } from "@/lib/receipt";
 import { useTheme } from "@/lib/theme";
 import { dayName } from "@/lib/title";
-import type { Receipt, Scan } from "@/lib/types";
+import { CATEGORIES, type Receipt, type Scan } from "@/lib/types";
+import { Chips } from "./Chips";
 import { problem } from "./dialogs";
 import { Field } from "./Field";
 import { Button, Card, Notice, Row, Txt } from "./ui";
@@ -21,7 +22,8 @@ interface ValueProps extends Pick<TextInputProps, "keyboardType" | "autoCapitali
   readonly onWrong: (wrong: boolean) => void;
 }
 
-function Value({ shown, save, onWrong, ...rest }: ValueProps): ReactNode {
+/** A field that checks what was typed before it saves. */
+export function Value({ shown, save, onWrong, ...rest }: ValueProps): ReactNode {
   const [draft, setDraft] = useState<string | null>(null);
   const finish = (): void => {
     if (draft === null) return;
@@ -89,6 +91,19 @@ export function ReceiptFields({ scan }: { readonly scan: Scan }): ReactNode {
           return (text === "" || date !== null) && edit({ date });
         }}
       />
+      <Value
+        label="Tax"
+        shown={receipt.tax == null ? "" : plainAmount(Math.abs(receipt.tax), receipt.currency)}
+        placeholder="Add the tax"
+        keyboardType="decimal-pad"
+        onWrong={help(TOTAL_HELP)}
+        save={(text) => {
+          const tax = readAmount(text, receipt.currency);
+          return (text === "" || tax !== null) && edit({ tax });
+        }}
+      />
+      <Txt kind="label">Category</Txt>
+      <Chips chips={CATEGORIES.map((category) => ({ label: CATEGORY_NAME[category], on: receipt.category === category, pick: () => void edit({ category: receipt.category === category ? null : category }) }))} />
       {receipt.total === null ? null : (
         <Card>
           <Row right={<Switch accessibilityLabel="This is a refund" value={refund} onValueChange={(on) => void edit({ total: Math.abs(receipt.total ?? 0) * (on ? -1 : 1) })} trackColor={{ true: colors.toggle }} />}>

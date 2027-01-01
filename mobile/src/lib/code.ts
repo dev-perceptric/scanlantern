@@ -1,11 +1,13 @@
 // What a QR code or barcode holds, and what to watch out for before opening a link.
-import type { Code } from "./types";
+import type { CalendarEvent, Code } from "./types";
 
 export type CodeContent =
   | { readonly type: "link"; readonly url: string; readonly site: string; readonly warnings: readonly string[] }
   | { readonly type: "wifi"; readonly network: string; readonly password: string }
+  | { readonly type: "event"; readonly event: CalendarEvent }
+  | { readonly type: "message"; readonly text: string; readonly body: string }
   | { readonly type: "contact"; readonly name: string; readonly vcard: string }
-  | { readonly type: "email" | "phone" | "product" | "text"; readonly text: string };
+  | { readonly type: "email" | "phone" | "place" | "product" | "text"; readonly text: string };
 
 const PRODUCT_FORMATS: readonly string[] = ["ean13", "ean8", "upce", "upca", "itf14"];
 const SHORTENERS: readonly string[] = ["bit.ly", "tinyurl.com", "t.co", "goo.gl", "is.gd", "ow.ly", "buff.ly", "rebrand.ly", "cutt.ly", "rb.gy", "qrco.de", "shorturl.at", "t.ly", "lnkd.in"];
@@ -84,13 +86,58 @@ function wifiField(value: string, name: string): string {
   return (found?.[1] ?? found?.[2] ?? "").replace(/\\(.)/g, "$1");
 }
 
+const HOUR_MS = 3_600_000;
+/** A moment such as "20270301T120000Z", or a whole day such as "20270301". Times without a Z are taken as local. */
+function momentIn(text: string): { readonly at: number; readonly allDay: boolean } | null {
+  const parts = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(text.trim());
+  if (!parts) return null;
+  const [year, month, date, hour, minute] = [1, 2, 3, 4, 5].map((index) => Number(parts[index] ?? 0));
+  return { at: parts[7] ? Date.UTC(year, month - 1, date, hour, minute) : new Date(year, month - 1, date, hour, minute).getTime(), allDay: parts[4] === undefined };
+}
+
+function eventIn(text: string): CalendarEvent | null {
+  const lines = text.replace(/\r?\n[ \t]/g, ""); // long lines are folded
+  const field = (name: string): string | null => new RegExp(`^${name}(?:;[^:\\r\\n]*)?:(.*)$`, "im").exec(lines)?.[1].trim().replace(/\\n/gi, "\n").replace(/\\(.)/g, "$1") || null;
+  const start = momentIn(field("DTSTART") ?? "");
+  if (!start) return null;
+  const end = momentIn(field("DTEND") ?? "");
+  // A whole-day event names the day after its last one.
+  const last = end && start.allDay ? new Date(new Date(end.at).getFullYear(), new Date(end.at).getMonth(), new Date(end.at).getDate() - 1).getTime() : end?.at;
+  return { title: field("SUMMARY") ?? "Event", start: start.at, end: Math.max(start.at, last ?? start.at + (start.allDay ? 0 : HOUR_MS)), allDay: start.allDay, place: field("LOCATION"), notes: field("DESCRIPTION") };
+}
+
+const escaped = (text: string): string => text.replace(/([\\;,:"])/g, "\\$1");
+/** What a Wi-Fi code says. Without a password the network is open. */
+export const wifiText = (network: string, password: string): string => `WIFI:T:${password ? "WPA" : "nopass"};S:${escaped(network)};${password ? `P:${escaped(password)};` : ""};`;
+
+/** A typed link with its beginning, or null when it isn't one. */
+export function linkText(text: string): string | null {
+  const full = /^https?:\/\//i.test(text) ? text : `https://${text}`;
+  return !/\s/.test(text) && /^https?:\/\/[^/]+\.[^/.]{2,}/i.test(full) && asLink(full) ? full : null;
+}
+
 export function readCode({ value, format }: Code): CodeContent {
   const text = value.trim();
   const url = asLink(text);
   if (url) return { type: "link", url: url.href, site: url.hostname, warnings: warningsFor(url, text) };
   if (/^WIFI:/i.test(text)) return { type: "wifi", network: wifiField(text, "S"), password: wifiField(text, "P") };
   if (/^BEGIN:VCARD/i.test(text)) return { type: "contact", name: /^FN[^:\r\n]*:(.+)$/im.exec(text)?.[1].trim() || "Contact", vcard: text };
+  const event = /BEGIN:VEVENT/i.test(text) ? eventIn(text) : null;
+  if (event) return { type: "event", event };
+  const message = /^sms(?:to)?:([^:?]+)(?:[:?](?:body=)?([\s\S]*))?$/i.exec(text);
+  if (message) return { type: "message", text: message[1], body: message[2] ?? "" };
+  const place = /^geo:(-?[\d.]+,-?[\d.]+)/i.exec(text);
+  if (place) return { type: "place", text: place[1] };
   if (/^mailto:/i.test(text)) return { type: "email", text: text.slice("mailto:".length).split("?")[0] };
   if (/^tel:/i.test(text)) return { type: "phone", text: text.slice("tel:".length) };
   return { type: PRODUCT_FORMATS.includes(format) ? "product" : "text", text };
+}
+
+/** A name for a code that's kept, or null when nothing in it makes a good one. Names never hold a password. */
+export function codeTitle(code: Code): string | null {
+  const content = readCode(code);
+  if (content.type === "wifi") return content.network;
+  if (content.type === "event") return content.event.title;
+  if (content.type === "link") return asLink(code.value)?.hostname.replace(/^www\./, "") ?? null;
+  return null;
 }

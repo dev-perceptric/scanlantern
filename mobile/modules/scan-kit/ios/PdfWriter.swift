@@ -11,7 +11,7 @@ enum PdfWriter {
   private static let cardRatio: CGFloat = 85.6 / 53.98
 
   static func write(_ options: PdfOptions) throws {
-    guard let output = options.output, !options.pages.isEmpty else { throw ScanKitError("There are no pages to share.") }
+    guard let output = options.output, !options.pages.isEmpty || options.report != nil else { throw ScanKitError("There are no pages to share.") }
     var info: [String: Any] = [kCGPDFContextCreator as String: "ScanLantern", kCGPDFContextTitle as String: options.title]
     if let password = options.password, !password.isEmpty {
       info[kCGPDFContextUserPassword as String] = password
@@ -24,34 +24,43 @@ enum PdfWriter {
     var failure: Error?
     let data = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: a4), format: format).pdfData { pdf in
       do {
-        if options.cards { try drawCards(options.pages, in: pdf) } else { try drawPages(options.pages, in: pdf) }
+        if let report = options.report { draw(report, in: pdf) }
+        if options.cards { try drawCards(options, in: pdf) } else { try drawPages(options, in: pdf) }
       } catch { failure = error }
     }
     if let failure { throw failure }
     try data.write(to: output, options: [.atomic, .completeFileProtection])
   }
 
-  private static func drawPages(_ pages: [PdfPageRecord], in pdf: UIGraphicsPDFRendererContext) throws {
-    for page in pages {
+  private static func drawPages(_ options: PdfOptions, in pdf: UIGraphicsPDFRendererContext) throws {
+    for (index, page) in options.pages.enumerated() {
       try autoreleasepool {
-        let image = try picture(of: page)
-        let width = image.size.width > image.size.height ? a4.height : a4.width
-        let size = CGSize(width: width, height: width * image.size.height / image.size.width)
-        pdf.beginPage(withBounds: CGRect(origin: .zero, size: size), pageInfo: [:])
-        draw(page, image, in: CGRect(origin: .zero, size: size), on: pdf.cgContext)
+        let image = try picture(of: page, small: options.small)
+        let wide = image.size.width > image.size.height
+        var sheet = CGSize(width: wide ? a4.height : a4.width, height: 0)
+        sheet.height = sheet.width * image.size.height / image.size.width
+        if options.paper != "fit" {
+          let paper = options.paper == "letter" ? letter : a4
+          sheet = wide ? CGSize(width: paper.height, height: paper.width) : paper
+        }
+        let scale = min(sheet.width / image.size.width, sheet.height / image.size.height)
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        pdf.beginPage(withBounds: CGRect(origin: .zero, size: sheet), pageInfo: [:])
+        draw(page, image, in: CGRect(x: (sheet.width - size.width) / 2, y: (sheet.height - size.height) / 2, width: size.width, height: size.height), on: pdf.cgContext)
+        if options.numbers { number("\(index + 1) / \(options.pages.count)", on: sheet, in: pdf.cgContext) }
       }
     }
   }
 
   /// Front and back under each other, at the size they have in your hand.
-  private static func drawCards(_ pages: [PdfPageRecord], in pdf: UIGraphicsPDFRendererContext) throws {
+  private static func drawCards(_ options: PdfOptions, in pdf: UIGraphicsPDFRendererContext) throws {
     let margin: CGFloat = 60
     let gap: CGFloat = 36
     let sheet = Locale.current.measurementSystem == .us ? letter : a4
     var top = CGFloat.infinity
-    for page in pages {
+    for page in options.pages {
       try autoreleasepool {
-        let image = try picture(of: page)
+        let image = try picture(of: page, small: options.small)
         let ratio = image.size.width / image.size.height
         let isCard = abs(max(ratio, 1 / ratio) - cardRatio) < 0.12
         let longSide = isCard ? cardWidth : passportWidth
@@ -66,9 +75,58 @@ enum PdfWriter {
     }
   }
 
-  private static func picture(of page: PdfPageRecord) throws -> UIImage {
+  /// The page's number at the bottom, on a pale ground so it can be read over anything.
+  private static func number(_ text: String, on sheet: CGSize, in canvas: CGContext) {
+    let style: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10), .foregroundColor: UIColor.darkGray]
+    let size = (text as NSString).size(withAttributes: style)
+    let place = CGRect(x: (sheet.width - size.width) / 2, y: sheet.height - size.height - 14, width: size.width, height: size.height)
+    canvas.setFillColor(UIColor.white.withAlphaComponent(0.85).cgColor)
+    canvas.fill(place.insetBy(dx: -6, dy: -2))
+    (text as NSString).draw(at: place.origin, withAttributes: style)
+  }
+
+  /// A list with amounts, on as many pages as it needs.
+  private static func draw(_ report: ReportRecord, in pdf: UIGraphicsPDFRendererContext) {
+    let sheet = Locale.current.measurementSystem == .us ? letter : a4
+    let margin: CGFloat = 54
+    let amountShare: CGFloat = 0.4
+    let width = sheet.width - margin * 2
+    var top = CGFloat.infinity
+    func write(_ text: String, size: CGFloat, strong: Bool, x: CGFloat, width: CGFloat, right: Bool = false) -> CGFloat {
+      let paragraph = NSMutableParagraphStyle()
+      paragraph.alignment = right ? .right : .left
+      let style: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: size, weight: strong ? .semibold : .regular), .foregroundColor: UIColor.black, .paragraphStyle: paragraph]
+      let box = (text as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], attributes: style, context: nil)
+      (text as NSString).draw(with: CGRect(x: x, y: top, width: width, height: box.height.rounded(.up)), options: [.usesLineFragmentOrigin], attributes: style, context: nil)
+      return box.height
+    }
+    func newPage() {
+      pdf.beginPage(withBounds: CGRect(origin: .zero, size: sheet), pageInfo: [:])
+      top = margin
+    }
+    newPage()
+    top += write(report.title, size: 24, strong: true, x: margin, width: width) + 4
+    top += write(report.subtitle, size: 12, strong: false, x: margin, width: width) + 20
+    for row in report.rows {
+      if top > sheet.height - margin - 40 { newPage() }
+      if row.strong { top += 10 }
+      let amount = row.right.isEmpty ? 0 : width * amountShare
+      let left = write(row.left, size: row.strong ? 13 : 11, strong: row.strong, x: margin, width: width - amount - (amount > 0 ? 12 : 0))
+      let right = amount > 0 ? write(row.right, size: row.strong ? 13 : 11, strong: row.strong, x: margin + width - amount, width: amount, right: true) : 0
+      top += max(left, right) + 5
+      pdf.cgContext.setFillColor(UIColor(white: 0.8, alpha: 1).cgColor)
+      pdf.cgContext.fill(CGRect(x: margin, y: top, width: width, height: 0.5))
+      top += 5
+    }
+  }
+
+  private static func picture(of page: PdfPageRecord, small: Bool) throws -> UIImage {
     guard let url = page.picture, let image = UIImage(contentsOfFile: url.path) else { throw ScanKitError("A page's picture is missing.") }
-    return image
+    guard small else { return image }
+    let smallSide: CGFloat = 1500
+    let scale = min(1, smallSide / max(image.size.width, image.size.height))
+    let less = Pictures.redraw(image, size: CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded()))
+    return less.jpegData(compressionQuality: 0.5).flatMap { UIImage(data: $0) } ?? less
   }
 
   private static func draw(_ page: PdfPageRecord, _ image: UIImage, in frame: CGRect, on canvas: CGContext) {

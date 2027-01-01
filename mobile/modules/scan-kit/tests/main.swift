@@ -205,6 +205,50 @@ pdf.output = file("card.pdf")
 try PdfWriter.write(pdf)
 check(PDFDocument(url: file("card.pdf"))?.pageCount == 1, "front and back share one sheet")
 
+// PDF options and the report page.
+pdf.cards = false
+pdf.report = ReportRecord()
+pdf.report?.title = "Berlin trip"
+pdf.report?.rows = (0..<60).map { index in
+  var row = ReportRowRecord()
+  row.left = "Receipt \(index)"
+  row.right = "$1.00"
+  return row
+}
+pdf.pages = [pdfPage]
+pdf.paper = "letter"
+pdf.numbers = true
+pdf.output = file("report.pdf")
+try PdfWriter.write(pdf)
+let report = PDFDocument(url: file("report.pdf"))
+let last = report?.page(at: (report?.pageCount ?? 1) - 1)
+check((report?.pageCount ?? 0) >= 3, "a long report runs over several pages, with the receipts after it")
+check((report?.string ?? "").contains("Berlin trip") && (report?.string ?? "").contains("Receipt 59"), "every receipt is in the report")
+check(last?.bounds(for: .mediaBox).size == CGSize(width: 612, height: 792), "pages fit the chosen paper")
+check((last?.string ?? "").contains("1 / 1"), "pages get their number")
+let sizeOf = { (name: String) in (try? Data(contentsOf: file(name)).count) ?? 0 }
+pdf.report = nil
+pdf.output = file("large.pdf")
+try PdfWriter.write(pdf)
+pdf.small = true
+pdf.output = file("small.pdf")
+try PdfWriter.write(pdf)
+check(sizeOf("small.pdf") < sizeOf("large.pdf"), "the small PDF is smaller (\(sizeOf("small.pdf")) of \(sizeOf("large.pdf")) bytes)")
+
+// A translation covers the old text.
+var patch = PatchRecord()
+patch.box = box(0.09, 0.09, 0.6, 0.06)
+patch.text = "MIETVERTRAG"
+try Pictures.patch(file("source.jpg"), to: file("translated.jpg"), with: [patch])
+let translated = joined(wordRecords(try Reader.read(try Pictures.load(file("translated.jpg")))))
+check(translated.contains("MIETVERTRAG") && !translated.contains("RENTAL") && translated.contains("90123456"), "a translation takes the place of the old text: \(translated)")
+
+// A code we make can be read again.
+try Codes.write("WIFI:T:WPA;S:Café;P:secret;;", to: file("code.png"))
+let codeImage = CIImage(contentsOf: file("code.png"))!
+let readBack = CIDetector(ofType: CIDetectorTypeQRCode, context: nil)?.features(in: codeImage).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+check(readBack == ["WIFI:T:WPA;S:Café;P:secret;;"], "a code we make can be read: \(readBack ?? [])")
+
 let turned = Pictures.turnRight(try Pictures.load(file("source.jpg")))
 check(turned.size == CGSize(width: 1400, height: 1000), "a turned page swaps its sides")
 

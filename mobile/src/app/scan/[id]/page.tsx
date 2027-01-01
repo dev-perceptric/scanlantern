@@ -75,7 +75,7 @@ export default function PageScreen(): ReactNode {
             <Txt kind="small" style={styles.center}>{selected === null ? "Drag over anything you want to hide. It's blacked out in what you share, and its text is removed too. Tap a box to change it." : "Drag the box to move it, or remove it."}</Txt>
             <View style={styles.pair}>
               {selected === null ? <Button title="Undo" icon="undo" look="plain" disabled={!before.length || working} onPress={() => mark(before[before.length - 1], true)} style={styles.fill} /> : <Button title="Remove box" icon="trash" look="plain" disabled={working} onPress={() => mark(page.marks.filter((_, at) => at !== selected))} style={styles.fill} />}
-              <Button title="Find details" icon="search" look="plain" disabled={working || selected !== null} onPress={() => { setBefore([]); router.push(`/scan/${scan.id}/private`); }} style={styles.fill} />
+              <Button title="Find" icon="search" look="plain" disabled={working || selected !== null} onPress={() => { setBefore([]); router.push(`/scan/${scan.id}/private`); }} style={styles.fill} />
               <Button title="Done" busy={working} onPress={() => { setMode("view"); setSelected(null); setBefore([]); }} style={styles.fill} />
             </View>
           </>

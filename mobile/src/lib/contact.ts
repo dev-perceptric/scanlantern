@@ -1,4 +1,5 @@
 // Reads a business card. What we can't place is left out, and the person checks the rest in Apple's own contact form.
+import { csv } from "./csv";
 import { calmCase, hiddenWords, linePlaces, shareableWords, wordList } from "./page";
 import type { Contact, Phone, Scan, Word } from "./types";
 
@@ -96,3 +97,7 @@ export function looksLikeCard(words: readonly Word[], width: number, height: num
   const { name, company, phones, emails, website } = contactFrom(words);
   return Boolean(name ?? company) && [phones.length, emails.length, website].filter(Boolean).length > 1;
 }
+
+/** One row for each card. */
+export const cardsCsv = (contacts: readonly Contact[]): string =>
+  csv([["Name", "Job", "Company", "Phone", "Email", "Website", "Address"], ...contacts.map(({ name, job, company, phones, emails, website, address }) => [name ?? "", job ?? "", company ?? "", phones.map(({ number }) => number).join(" / "), emails.join(" / "), website ?? "", address ?? ""])]);

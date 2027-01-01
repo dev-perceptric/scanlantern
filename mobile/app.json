@@ -13,11 +13,12 @@
       "bundleIdentifier": "com.scanlantern.app",
       "supportsTablet": false,
       "config": { "usesNonExemptEncryption": false },
-      "infoPlist": { "NSContactsUsageDescription": "ScanLantern adds the business cards you scan to your contacts." },
+      "infoPlist": { "NSContactsUsageDescription": "ScanLantern adds the business cards you scan to your contacts.", "NSCalendarsUsageDescription": "ScanLantern adds the events you scan to your calendar.", "NSCalendarsWriteOnlyAccessUsageDescription": "ScanLantern adds the events you scan to your calendar." },
       "entitlements": {
         "com.apple.developer.icloud-container-identifiers": ["iCloud.com.scanlantern.app"],
         "com.apple.developer.ubiquity-container-identifiers": ["iCloud.com.scanlantern.app"],
-        "com.apple.developer.icloud-services": ["CloudDocuments"]
+        "com.apple.developer.icloud-services": ["CloudDocuments"],
+        "com.apple.developer.networking.HotspotConfiguration": true
       }
     },
     "web": { "output": "single", "bundler": "metro" },

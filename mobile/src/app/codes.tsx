@@ -34,7 +34,7 @@ export default function Codes(): ReactNode {
 
   return (
     <>
-      <Stack.Screen options={{ headerLeft: () => <BarText title="Cancel" onPress={() => router.back()} /> }} />
+      <Stack.Screen options={{ headerLeft: () => <BarText title="Cancel" onPress={() => router.back()} />, headerRight: () => <BarText title="Make one" onPress={() => router.push("/make-code")} /> }} />
       {permission?.granted ? (
         <View style={styles.fill}>
           <CameraView style={styles.fill} facing="back" barcodeScannerSettings={{ barcodeTypes: [...FORMATS] }} onBarcodeScanned={({ data, type }) => void found({ value: data, format: type })} />

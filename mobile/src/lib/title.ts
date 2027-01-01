@@ -4,7 +4,9 @@ import { calmCase, hiddenWords, linesOf, shareableWords, wordList } from "./page
 import { paragraphsOf, type Paragraph } from "./paragraphs";
 import { rowsOf, shopOf } from "./receipt";
 import { sumOf } from "./receipt-list";
-import type { Kind, Page, Scan } from "./types";
+import type { Block } from "./docx";
+import { tablesOn, type Table } from "./tables";
+import type { Kind, Page, Scan, Word } from "./types";
 
 const MAX_TITLE = 60;
 const MIN_LETTERS = 4;
@@ -54,6 +56,22 @@ export function shortDetailOf({ kind, pages, createdAt, receipt }: Scan): string
 }
 
 export const detailOf = (scan: Scan): string => `${KIND_NAME[scan.kind]}, ${shortDetailOf(scan)}`;
+
+/** The tables on a page, without anything blacked out. */
+export const tablesIn = (page: Page): readonly Table[] => tablesOn(shareableWords(page));
+
+/** A page for Word: its tables as tables, and the text around them as paragraphs. */
+export function blocksOn(scan: Scan, page: Page): readonly Block[] {
+  const tables = tablesIn(page);
+  const blocks: Block[] = [];
+  let words = shareableWords(page);
+  for (const table of tables) {
+    const middle = ({ y, h }: Word): number => y + h / 2;
+    blocks.push(...paragraphsOf(words.filter((word) => middle(word) < table.top)), table);
+    words = words.filter((word) => middle(word) > table.bottom);
+  }
+  return tables.length ? [...blocks, ...paragraphsOf(words)] : paragraphsOn(scan, page);
+}
 
 /** A page's text for Word and translation, without anything blacked out. Receipts keep each name next to its price. */
 export const paragraphsOn = ({ kind }: Scan, page: Page): readonly Paragraph[] => (kind === "receipt" ? rowsOf(shareableWords(page)).map((text) => ({ text, heading: false })) : paragraphsOf(shareableWords(page)));

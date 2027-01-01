@@ -21,7 +21,7 @@ test("joins the two halves of a row", () => {
 });
 
 test("reads the total, not the subtotal, the tax or the card line", () => {
-  assert.deepEqual(read(COFFEE), { date: "2026-12-05", total: 11.69, currency: "USD" });
+  assert.deepEqual(read(COFFEE), { date: "2026-12-05", total: 11.69, currency: "USD", tax: 0.94, category: "food" });
   assert.equal(read(["Shop", "Total items | 3", "Total savings | 5.00", "Total | 20.00", "Cash | 50.00", "Change | 30.00"]).total, 20);
   assert.equal(read(["Shop", "Total | 20.00", "Tip | 4.00", "Grand total | 24.00"]).total, 24);
   assert.equal(read(["Shop", "TOTAL", "18.40", "Cash"]).total, 18.4);
@@ -41,8 +41,8 @@ test("reads money the way each country writes it", () => {
   assert.equal(readAmount("1 234,50", "SEK"), 1234.5);
   assert.equal(readAmount("12", "USD"), 12);
   assert.equal(readAmount("abc", "USD"), null);
-  assert.deepEqual(read(["Bäckerei", "24.12.26", "Summe EUR | 7,80", "MwSt 7% | 0,51"], "DE"), { date: "2026-12-24", total: 7.8, currency: "EUR" });
-  assert.deepEqual(read(["Quan Pho", "05/12/2026", "Total | 120.000đ"], "VN"), { date: "2026-12-05", total: 120000, currency: "VND" });
+  assert.deepEqual(read(["Bäckerei", "24.12.26", "Summe EUR | 7,80", "MwSt 7% | 0,51"], "DE"), { date: "2026-12-24", total: 7.8, currency: "EUR", tax: 0.51, category: "food" });
+  assert.deepEqual(read(["Quan Pho", "05/12/2026", "Total | 120.000đ"], "VN"), { date: "2026-12-05", total: 120000, currency: "VND", tax: null, category: "food" });
   assert.equal(read(["Shop", "Total | $5.00"], "CA").currency, "CAD");
   assert.equal(read(["Shop", "Total | 5.00"], "GB").currency, "GBP");
 });
@@ -82,7 +82,7 @@ test("adds up by month and keeps currencies apart", () => {
 
 test("the spreadsheet survives commas, quotes and names that look like formulas", () => {
   const csv = receiptsCsv([receipt('Joe, "the" shop', "2026-12-05", 11.5), receipt("=HYPERLINK(1)", "2026-12-04", 120000, "VND"), receipt("No total", null, null, null)]);
-  assert.equal(csv, '\uFEFFShop,Date,Total,Currency\r\n\'=HYPERLINK(1),2026-12-04,120000,VND\r\n"Joe, ""the"" shop",2026-12-05,11.50,USD\r\nNo total,,,\r\n');
+  assert.equal(csv, '\uFEFFShop,Date,Total,Currency,Tax,Category,Folder\r\n\'=HYPERLINK(1),2026-12-04,120000,VND,,,\r\n"Joe, ""the"" shop",2026-12-05,11.50,USD,,,\r\nNo total,,,,,,\r\n');
 });
 
 test("isn't fooled by other totals, and follows discounts and tips", () => {
@@ -110,7 +110,7 @@ test("a refund counts as money back", () => {
 });
 
 test("takes the currency printed next to the total", () => {
-  assert.deepEqual(read(["Hotel", "Total EUR 100.00", "Total USD 112.00"]), { date: null, total: 112, currency: "USD" });
+  assert.deepEqual(read(["Hotel", "Total EUR 100.00", "Total USD 112.00"]), { date: null, total: 112, currency: "USD", tax: null, category: "lodging" });
 });
 
 test("skips dates about something else", () => {

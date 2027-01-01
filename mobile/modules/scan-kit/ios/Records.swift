@@ -51,7 +51,33 @@ struct PdfPageRecord: Record {
   @Field var words: [WordRecord] = []
 }
 
+/// One line of a report: text on the left, an amount on the right.
+struct ReportRowRecord: Record {
+  @Field var left: String = ""
+  @Field var right: String = ""
+  @Field var strong: Bool = false
+}
+
+struct ReportRecord: Record {
+  @Field var title: String = ""
+  @Field var subtitle: String = ""
+  @Field var rows: [ReportRowRecord] = []
+}
+
+/// Translated text and the place it covers.
+struct PatchRecord: Record {
+  @Field var box: BoxRecord = BoxRecord()
+  @Field var text: String = ""
+}
+
 struct PdfOptions: Record {
+  /// "fit" gives each page its own shape. "a4" and "letter" are paper sizes.
+  @Field var paper: String = "fit"
+  @Field var numbers: Bool = false
+  /// Smaller pictures, for email.
+  @Field var small: Bool = false
+  /// Goes in front of the pages.
+  @Field var report: ReportRecord?
   @Field var pages: [PdfPageRecord] = []
   @Field var output: URL?
   @Field var title: String = ""

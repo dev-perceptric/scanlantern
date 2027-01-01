@@ -7,6 +7,7 @@ public final class ScanKitModule: Module {
   private var camera: CameraSession?
   private var watcher: CloudWatcher?
   private var contactForm: ContactForm?
+  private var eventForm: EventForm?
 
   public func definition() -> ModuleDefinition {
     Name("ScanKit")
@@ -82,6 +83,42 @@ public final class ScanKitModule: Module {
     AsyncFunction("stamp") { (source: URL, output: URL, text: String) in
       try Pictures.stamp(source, to: output, text: text)
     }
+
+    AsyncFunction("patch") { (source: URL, output: URL, patches: [PatchRecord]) in
+      try Pictures.patch(source, to: output, with: patches)
+    }
+
+    AsyncFunction("writeCode") { (text: String, output: URL) in
+      try Codes.write(text, to: output)
+    }
+
+    AsyncFunction("joinWifi") { (network: String, password: String?) async throws in
+      try await Codes.join(network: network, password: password)
+    }
+
+    AsyncFunction("askReminders") { () async throws -> Bool in
+      try await Reminders.ask()
+    }
+
+    AsyncFunction("setReminders") { (reminders: [ReminderRecord]) async throws in
+      try await Reminders.set(reminders)
+    }
+
+    /// Opens Apple's event form, filled in. Returns false when the person cancels.
+    AsyncFunction("addEvent") { (event: EventRecord, promise: Promise) in
+      guard self.eventForm == nil, let screen = self.appContext?.utilities?.currentViewController() else {
+        promise.reject(ScanKitError("The calendar can't open right now."))
+        return
+      }
+      MainActor.assumeIsolated {
+        let form = EventForm { [weak self] saved in
+          self?.eventForm = nil
+          promise.resolve(saved)
+        }
+        self.eventForm = form
+        form.show(event, over: screen)
+      }
+    }.runOnQueue(.main)
 
     AsyncFunction("writePdf") { (options: PdfOptions) in
       try PdfWriter.write(options)

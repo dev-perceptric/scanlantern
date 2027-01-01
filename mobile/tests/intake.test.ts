@@ -4,7 +4,7 @@ import { isDone, readPages } from "../src/lib/intake";
 import type { Page, Scan } from "../src/lib/types";
 
 const page = (source: string): Page => ({ id: source, source, picture: `${source}-look`, width: 10, height: 14, filter: "clean", marks: [], items: [], original: null, corners: null, wordsAt: 0, words: [], codes: [], changedAt: 0, was: [] });
-const scan = (more: Partial<Scan>): Scan => ({ id: "s", kind: "document", title: "s", named: false, createdAt: 0, changedAt: 0, stamps: {}, deletedAt: null, pages: [], deletedPages: [], gonePages: [], codes: [], receipt: null, contact: null, folder: null, favorite: false, ...more });
+const scan = (more: Partial<Scan>): Scan => ({ id: "s", kind: "document", title: "s", named: false, createdAt: 0, changedAt: 0, stamps: {}, deletedAt: null, pages: [], deletedPages: [], gonePages: [], codes: [], receipt: null, contact: null, expiry: null, folder: null, favorite: false, ...more });
 const broken = async (): Promise<Page> => {
   throw new Error("no");
 };

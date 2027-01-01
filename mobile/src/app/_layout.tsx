@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, type ReactNode } from "react";
 import { useBarOptions } from "@/components/header";
 import { LockProvider } from "@/components/Lock";
+import { Reminders } from "@/components/Reminders";
 import { FONTS } from "@/components/ui";
 import { LibraryProvider } from "@/lib/library";
 import { SyncProvider } from "@/lib/sync-state";
@@ -39,6 +40,8 @@ function Screens(): ReactNode {
         <Stack.Screen name="scan/[id]/share" options={{ ...SHEET, title: "Share" }} />
         <Stack.Screen name="scan/[id]/sign" options={{ ...SHEET, title: "Fill and sign", gestureEnabled: false }} />
         <Stack.Screen name="codes" options={{ ...SHEET, title: "Scan a code" }} />
+        <Stack.Screen name="make-code" options={{ ...SHEET, title: "Make a code" }} />
+        <Stack.Screen name="cards" options={{ title: "Business cards" }} />
         <Stack.Screen name="receipts" options={{ title: "Receipts" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
         <Stack.Screen name="trash" options={{ title: "Recently deleted" }} />
@@ -60,6 +63,7 @@ export default function RootLayout(): ReactNode {
       <LockProvider>
         <LibraryProvider>
           <SyncProvider>
+            <Reminders />
             <Screens />
           </SyncProvider>
         </LibraryProvider>

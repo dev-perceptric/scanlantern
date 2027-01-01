@@ -83,6 +83,16 @@ export interface Code {
   readonly format: string;
 }
 
+export interface CalendarEvent {
+  readonly title: string;
+  /** Milliseconds since 1970. */
+  readonly start: number;
+  readonly end: number;
+  readonly allDay: boolean;
+  readonly place: string | null;
+  readonly notes: string | null;
+}
+
 /** A code and its place on the page. */
 export interface PageCode extends Code, Box {}
 
@@ -105,6 +115,16 @@ export interface Contact {
   readonly address: string | null;
 }
 
+export const CATEGORIES = ["food", "groceries", "travel", "fuel", "lodging", "office", "health", "shopping", "other"] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+/** When an ID runs out. */
+export interface Expiry {
+  /** Such as "2030-03-04". */
+  readonly date: string | null;
+  readonly remind: boolean;
+}
+
 /** What a receipt says. Anything the app couldn't read is null. */
 export interface Receipt {
   /** Such as "2026-12-05". */
@@ -113,12 +133,15 @@ export interface Receipt {
   readonly total: number | null;
   /** Such as "USD". */
   readonly currency: string | null;
+  /** The tax inside the total. */
+  readonly tax?: number | null;
+  readonly category?: Category | null;
   /** The person said this one isn't a copy of another receipt. */
   readonly counted?: boolean;
 }
 
 /** The parts of a scan that can change on their own. */
-export const PARTS = ["title", "kind", "receipt", "contact", "folder", "favorite", "deletedAt", "order"] as const;
+export const PARTS = ["title", "kind", "receipt", "contact", "expiry", "folder", "favorite", "deletedAt", "order"] as const;
 export type Part = (typeof PARTS)[number];
 
 export interface Scan {
@@ -143,6 +166,8 @@ export interface Scan {
   readonly receipt: Receipt | null;
   /** The card's details after the person fixed them, or null while they come from the page. */
   readonly contact: Contact | null;
+  /** Set once the person corrects the date or asks for a reminder. Until then it comes from the page. */
+  readonly expiry: Expiry | null;
   /** The name of its folder, or null. A folder exists as long as a scan is in it. */
   readonly folder: string | null;
   readonly favorite: boolean;

@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { askBackupPassword, askPassword, problem, tell } from "@/components/dialogs";
 import { guessKind } from "./detect";
+import { codeTitle } from "./code";
 import { contactOf, contactTitle } from "./contact";
 import * as disk from "./disk";
 import { isDone, MAX_TRIES, picturesIn, readPages, type Crop, type Intake } from "./intake";
@@ -18,7 +19,7 @@ import { expire, mergeScans, revise, withoutMoved, withoutPage, withoutTrace, wi
 export type Source = "camera" | "photos" | "files";
 type PageEdit = Partial<Pick<Page, "filter" | "marks" | "items">>;
 
-type ScanEdit = Partial<Pick<Scan, "title" | "kind" | "pages" | "receipt" | "contact" | "folder" | "favorite">>;
+type ScanEdit = Partial<Pick<Scan, "title" | "kind" | "pages" | "receipt" | "contact" | "expiry" | "folder" | "favorite">>;
 
 interface Library {
   /** Null while the list is loading. */
@@ -37,6 +38,8 @@ interface Library {
   readonly duplicate: (id: string) => Promise<Scan>;
   /** Moves pages to another scan, or to a new one. Returns where they went. */
   readonly movePages: (id: string, pageIds: readonly string[], toScan: string | null) => Promise<Scan>;
+  /** Gives every page after the first its own scan. */
+  readonly splitPages: (id: string) => Promise<void>;
   readonly removePages: (id: string, pageIds: readonly string[]) => Promise<void>;
   readonly addCode: (code: Code) => Promise<Scan>;
   readonly change: (id: string, edit: ScanEdit) => Promise<void>;
@@ -66,7 +69,7 @@ interface Library {
 const LibraryContext = createContext<Library | null>(null);
 
 const receiptOn = (pages: readonly Page[]): Receipt => readReceipt(pages.flatMap((page) => rowsOf(shareableWords(page))), phoneRegion(), new Date());
-const newScan = (kind: Scan["kind"], pages: readonly Page[], codes: readonly Code[], receipt: Receipt | null, at: Date): Scan => ({ id: disk.newId(), kind, title: nameFor(kind, pages, at), named: false, createdAt: at.getTime(), changedAt: at.getTime(), stamps: {}, deletedAt: null, pages, deletedPages: [], gonePages: [], codes, receipt, contact: null, folder: null, favorite: false });
+const newScan = (kind: Scan["kind"], pages: readonly Page[], codes: readonly Code[], receipt: Receipt | null, at: Date): Scan => ({ id: disk.newId(), kind, title: nameFor(kind, pages, at), named: false, createdAt: at.getTime(), changedAt: at.getTime(), stamps: {}, deletedAt: null, pages, deletedPages: [], gonePages: [], codes, receipt, contact: null, expiry: null, folder: null, favorite: false });
 const grownKind = ({ kind }: Scan): Scan["kind"] => (kind === "code" ? "document" : kind);
 
 /** What a page starts with. */
@@ -143,7 +146,7 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
     };
     const renamed = (scan: Scan): Scan => {
       if (scan.named) return scan;
-      const typed = scan.kind === "card" && scan.contact ? contactTitle(contactOf(scan)) : null;
+      const typed = scan.kind === "card" && scan.contact ? contactTitle(contactOf(scan)) : scan.kind === "code" && scan.codes.length ? codeTitle(scan.codes[0]) : null;
       return { ...scan, title: typed ?? nameFor(scan.kind, scan.pages, new Date(scan.createdAt)) };
     };
     const drop = (scan: Scan): void => {
@@ -177,6 +180,16 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
         const next = { ...scan, pages: scan.pages.map((item) => (item.id === page.id ? { ...page, picture } : item)) };
         return old?.marks === marks && old.words === page.words ? next : renamed(next);
       });
+    };
+
+    const movePages = async (id: string, pageIds: readonly string[], toScan: string | null): Promise<Scan> => {
+      const scan = find(id);
+      const moving = scan.pages.filter((page) => pageIds.includes(page.id));
+      const pages = await copyPages(moving);
+      // The pages are saved in their new place before they leave the old one.
+      const target = toScan ? await edit(toScan, (old) => ({ ...old, kind: grownKind(old), pages: [...old.pages, ...pages] })) : await save({ ...newScan(scan.kind === "code" ? "document" : scan.kind, pages, [], scan.kind === "receipt" ? receiptOn(pages) : null, new Date()), folder: scan.folder });
+      await edit(id, (old) => (moving.length === old.pages.length ? { ...old, deletedAt: Date.now() } : renamed(withoutMoved(old, moving.map((page) => page.id)))));
+      return target;
     };
 
     /** Reads new pages and puts them in a scan. Until that worked, they stay written down. */
@@ -266,17 +279,12 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
         const at = Date.now();
         return save({ ...scan, id: disk.newId(), title: copyName(scan.title, latest.current.map(({ title }) => title)), named: true, createdAt: at, changedAt: at, stamps: {}, pages: await copyPages(scan.pages), deletedPages: [], gonePages: [], receipt: scan.receipt && { ...scan.receipt, counted: true }, favorite: false });
       },
-      movePages: async (id: string, pageIds: readonly string[], toScan: string | null): Promise<Scan> => {
-        const scan = find(id);
-        const moving = scan.pages.filter((page) => pageIds.includes(page.id));
-        const pages = await copyPages(moving);
-        // The pages are saved in their new place before they leave the old one.
-        const target = toScan ? await edit(toScan, (old) => ({ ...old, kind: grownKind(old), pages: [...old.pages, ...pages] })) : await save({ ...newScan(scan.kind === "code" ? "document" : scan.kind, pages, [], scan.kind === "receipt" ? receiptOn(pages) : null, new Date()), folder: scan.folder });
-        await edit(id, (old) => (moving.length === old.pages.length ? { ...old, deletedAt: Date.now() } : renamed(withoutMoved(old, moving.map((page) => page.id)))));
-        return target;
+      movePages,
+      splitPages: async (id: string): Promise<void> => {
+        for (const page of find(id).pages.slice(1)) await movePages(id, [page.id], null);
       },
       removePages: async (id: string, pageIds: readonly string[]): Promise<void> => void (await edit(id, (scan) => renamed(pageIds.reduce((left, pageId) => withoutPage(left, pageId, Date.now()), scan)))),
-      addCode: (code: Code): Promise<Scan> => save(newScan("code", [], [code], null, new Date())),
+      addCode: (code: Code): Promise<Scan> => save(renamed(newScan("code", [], [code], null, new Date()))),
       change: async (id: string, change: ScanEdit): Promise<void> => {
         await edit(id, (scan) => {
           const next = { ...scan, ...change, named: scan.named || change.title !== undefined };

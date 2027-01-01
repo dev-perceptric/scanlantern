@@ -7,6 +7,7 @@ import { confirmDelete, DELETE_TEXT, problem } from "@/components/dialogs";
 import { BarIcon } from "@/components/header";
 import { PagePicture } from "@/components/PagePicture";
 import { Tray } from "@/components/Paper";
+import { IdFields } from "@/components/IdFields";
 import { ReceiptFields } from "@/components/ReceiptFields";
 import { Screen } from "@/components/Screen";
 import { Button, Card, Empty, Notice, Icon, RADIUS, Row, Rows, Tag, Txt } from "@/components/ui";
@@ -29,7 +30,7 @@ const SHEET = 300;
 export default function ScanScreen(): ReactNode {
   const scan = useScan();
   const router = useRouter();
-  const { add, change, duplicate, remove, busy } = useLibrary();
+  const { add, splitPages, change, duplicate, remove, busy } = useLibrary();
   const { colors, dark } = useTheme();
   const { width } = useWindowDimensions();
   const adding = useTask("That page didn't work");
@@ -60,7 +61,17 @@ export default function ScanScreen(): ReactNode {
         {codesOf(scan).map((code) => <CodeCard key={code.value} code={code} />)}
 
         {scan.kind === "receipt" ? <ReceiptFields scan={scan} /> : null}
+        {scan.kind === "id" && scan.pages.length ? <IdFields scan={scan} /> : null}
         {scan.kind === "card" ? <ContactCard scan={scan} /> : null}
+        {scan.kind === "card" && scan.pages.length > 1 ? (
+          <>
+            <Button title="Make a card of each page" look="plain" icon="pages" busy={adding.working} onPress={() => void adding.run(async () => {
+              await splitPages(scan.id);
+              router.dismissTo("/");
+            })} />
+            <Txt kind="small">For when you scanned several cards in one go. Each gets its own contact.</Txt>
+          </>
+        ) : null}
 
         {scan.pages.length ? (
           <>

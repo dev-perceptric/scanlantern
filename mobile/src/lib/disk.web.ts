@@ -1,11 +1,13 @@
 // Stands in for the phone when previewing screens in a browser. Scans are made up and forgotten on reload.
 import type { Language, RenderRequest } from "../../modules/scan-kit/src/types";
-import type { ShareRequest } from "./disk";
-import { docx } from "./docx";
+import type { PdfLook, ShareRequest } from "./disk";
+import { docx, xlsx, type Block } from "./docx";
 import type { Crop, Intake } from "./intake";
-import type { Paragraph } from "./paragraphs";
+import type { Reminder } from "./identity";
+import type { Patch } from "./paragraphs";
+import type { Table } from "./tables";
 import type { Cloud, Entry } from "./sync";
-import type { Box, Corners, Item, Page, PageCode, Point, Scan, Word } from "./types";
+import type { Box, CalendarEvent, Corners, Item, Page, PageCode, Point, Scan, Word } from "./types";
 
 const WIDTH = 1000;
 const LINE = 62;
@@ -14,7 +16,7 @@ const CHAR = 19;
 
 const SAMPLES: readonly { readonly height: number; readonly lines: readonly string[]; readonly code?: PageCode }[] = [
   { height: 1414, lines: ["RENTAL AGREEMENT", "", "Between Harbor Homes and A. Sample", "Flat 4, 12 Example Street", "", "Monthly rent: 950.00", "Deposit: 1,900.00", "Starts 1 February 2027", "", "The tenant keeps the flat in good order", "and tells the owner about damage soon.", "", "Account number 0012 3456 7890"], code: { value: "https://harbor.example/pay", format: "qr", x: 0.7, y: 0.08, w: 0.2, h: 0.14 } },
-  { height: 631, lines: ["DRIVER LICENSE", "SAMPLE ANNA", "DOB 01/02/1990", "No X1234567"] },
+  { height: 631, lines: ["DRIVER LICENSE", "SAMPLE ANNA", "DOB 01/02/1990", "No X1234567", "EXP 03/04/2030"] },
   { height: 1950, lines: ["CORNER COFFEE", "12 Market Street", "", "12/05/2026 09:14", "", "Flat white                 4.50", "Bagel                      6.25", "", "Subtotal                  10.75", "Sales tax                  0.94", "TOTAL                    $11.69", "", "VISA 4242                 11.69", "", "Thank you"] },
   { height: 600, lines: ["NORTHWIND LLC", "Anna Sample", "Head of Sales", "M: +1 (555) 010-0199", "anna@northwind.example", "www.northwind.example", "12 Market Street, Springfield, IL 62701"] },
 ];
@@ -125,15 +127,26 @@ export const turnRight = async (from: string, to: string): Promise<void> => {
 
 export const renderPage = async ({ source, output, marks, items, filter }: RenderRequest): Promise<void> => draw(output, pages.get(source) ?? SAMPLES[0], marks, items, filter === "original" ? "#efe6d2" : "#fff");
 
-export const sharePdf = async ({ name, stamp }: ShareRequest): Promise<void> => console.info(`Would share ${name}.pdf${stamp ? ` marked "${stamp}"` : ""}`);
+export const sharePdf = async ({ name, stamp, look, report, pages: shared }: ShareRequest): Promise<void> => console.info(`Would share ${name}.pdf${stamp ? ` marked "${stamp}"` : ""}, ${shared.length} pages, ${JSON.stringify(look)}${report ? `, report of ${report.rows.length} rows` : ""}`);
 export const shareSpreadsheet = async (name: string, csv: string): Promise<void> => console.info(`Would share ${name}.csv\n${csv}`);
 export type { Language };
-export const shareWord = async (name: string, text: readonly (readonly Paragraph[])[]): Promise<void> => console.info(`Would share ${name}.docx, ${docx(text).length} bytes`);
+export const shareWord = async (name: string, text: readonly (readonly Block[])[]): Promise<void> => console.info(`Would share ${name}.docx, ${docx(text).length} bytes`);
 export const shareContact = async (name: string, vcard: string): Promise<void> => console.info(`Would share ${name}.vcf\n${vcard}`);
 export const addContact = async (_vcard: string): Promise<boolean> => true;
 export const languages = async (): Promise<readonly Language[]> => [{ code: "fr", name: "French" }, { code: "es", name: "Spanish" }, { code: "vi", name: "Vietnamese" }];
 export const translate = async (texts: readonly string[], target: string): Promise<readonly string[]> => texts.map((text) => `[${target}] ${text}`);
 export const sharePicture = async (name: string, _page: Page, stamp: string | null): Promise<void> => console.info(`Would share ${name}.jpg${stamp ? ` marked "${stamp}"` : ""}`);
+
+export const PLAIN_PDF: PdfLook = { paper: "fit", numbers: false, small: false };
+export const shareExcel = async (name: string, tables: readonly Table["rows"][]): Promise<void> => console.info(`Would share ${name}.xlsx, ${xlsx(tables).length} bytes ${JSON.stringify(tables)}`);
+export const makeCode = async (text: string): Promise<string> => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><text y="5" font-size="0.6">${text.replace(/[<&]/g, "")}</text></svg>`)}`;
+export const shareCode = async (_picture: string): Promise<void> => console.info("Would share QR code.png");
+export const joinWifi = async (network: string, _password: string | null): Promise<void> => console.info(`Would join ${network}`);
+export const addEvent = async (_event: CalendarEvent): Promise<boolean> => true;
+export const askReminders = async (): Promise<boolean> => true;
+export const setReminders = async (reminders: readonly Reminder[]): Promise<void> => void (reminders.length && console.info(`Would remind on ${reminders.map(({ day }) => day).join()}`));
+export const patchPages = async (list: readonly { readonly page: Page; readonly patches: readonly Patch[] }[]): Promise<readonly string[]> => list.map(({ page }) => fileUri(page.picture));
+export const sharePictures = async (name: string, pictures: readonly string[]): Promise<void> => console.info(`Would share ${name}.pdf with ${pictures.length} pages`);
 
 const drive = new Map<string, string>();
 export const cloudReady = async (): Promise<boolean> => true;

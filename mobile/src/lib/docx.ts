@@ -1,5 +1,9 @@
-// Writes a Word file: a zip with a few small XML files inside. Ours holds only text, so nothing needs squeezing.
+// Writes Word and Excel files: each is a zip with a few small XML files inside. Ours holds only text, so nothing needs squeezing.
 import type { Paragraph } from "./paragraphs";
+import { numberIn, type Table } from "./tables";
+
+/** A part of a Word file. */
+export type Block = Paragraph | Pick<Table, "rows">;
 
 const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, index) => {
   let value = index;
@@ -48,14 +52,40 @@ const ENTITY: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">
 const clean = (text: string): string => text.replace(/[^\t\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, "").replace(/[&<>]/g, (char) => ENTITY[char]);
 
 const paragraph = ({ text, heading }: Paragraph): string => `<w:p>${heading ? '<w:pPr><w:spacing w:before="240" w:after="120"/></w:pPr>' : ""}<w:r>${heading ? '<w:rPr><w:b/><w:sz w:val="32"/></w:rPr>' : ""}<w:t xml:space="preserve">${clean(text)}</w:t></w:r></w:p>`;
+const EDGE = ["top", "left", "bottom", "right", "insideH", "insideV"].map((side) => `<w:${side} w:val="single" w:sz="4" w:color="BFBFBF"/>`).join("");
+// Word needs a paragraph between two tables, or it joins them.
+const table = ({ rows }: Pick<Table, "rows">): string => `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${EDGE}</w:tblBorders></w:tblPr><w:tblGrid>${(rows[0] ?? []).map(() => "<w:gridCol/>").join("")}</w:tblGrid>${rows.map((row) => `<w:tr>${row.map((text) => `<w:tc>${paragraph({ text, heading: false })}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl><w:p/>`;
 const PAGE_BREAK = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
 
 /** One Word page for each scanned page, unless its text runs longer. */
-export function docx(pages: readonly (readonly Paragraph[])[]): Uint8Array {
-  const body = pages.map((page) => page.map(paragraph).join("")).join(PAGE_BREAK);
+export function docx(pages: readonly (readonly Block[])[]): Uint8Array {
+  const body = pages.map((page) => page.map((block) => ("rows" in block ? table(block) : paragraph(block))).join("")).join(PAGE_BREAK);
   return zip({
     "[Content_Types].xml": `${XML}<Types xmlns="${OFFICE}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
     "_rels/.rels": `${XML}<Relationships xmlns="${OFFICE}/package/2006/relationships"><Relationship Id="rId1" Type="${OFFICE}/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
     "word/document.xml": `${XML}<w:document xmlns:w="${OFFICE}/wordprocessingml/2006/main"><w:body>${body}<w:sectPr/></w:body></w:document>`,
+  });
+}
+
+const LETTERS = 26;
+/** The name of a column: A to Z, then AA. */
+const column = (index: number): string => (index >= LETTERS ? column(Math.floor(index / LETTERS) - 1) : "") + String.fromCharCode(65 + (index % LETTERS));
+
+const cell = (text: string, place: string): string => {
+  const value = numberIn(text);
+  if (value !== null) return `<c r="${place}"><v>${value}</v></c>`;
+  return text ? `<c r="${place}" t="inlineStr"><is><t xml:space="preserve">${clean(text)}</t></is></c>` : "";
+};
+
+/** An Excel file with one sheet for each table. Text stays text, so nothing in it can run as a formula. */
+export function xlsx(tables: readonly Table["rows"][]): Uint8Array {
+  const type = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+  const sheet = (rows: Table["rows"]): string => `${XML}<worksheet xmlns="${OFFICE}/spreadsheetml/2006/main"><sheetData>${rows.map((row, y) => `<row r="${y + 1}">${row.map((text, x) => cell(text, `${column(x)}${y + 1}`)).join("")}</row>`).join("")}</sheetData></worksheet>`;
+  return zip({
+    "[Content_Types].xml": `${XML}<Types xmlns="${OFFICE}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${type}.sheet.main+xml"/>${tables.map((_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="${type}.worksheet+xml"/>`).join("")}</Types>`,
+    "_rels/.rels": `${XML}<Relationships xmlns="${OFFICE}/package/2006/relationships"><Relationship Id="rId1" Type="${OFFICE}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml": `${XML}<workbook xmlns="${OFFICE}/spreadsheetml/2006/main" xmlns:r="${OFFICE}/officeDocument/2006/relationships"><sheets>${tables.map((_, index) => `<sheet name="Table ${index + 1}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("")}</sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `${XML}<Relationships xmlns="${OFFICE}/package/2006/relationships">${tables.map((_, index) => `<Relationship Id="rId${index + 1}" Type="${OFFICE}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`).join("")}</Relationships>`,
+    ...Object.fromEntries(tables.map((rows, index) => [`xl/worksheets/sheet${index + 1}.xml`, sheet(rows)])),
   });
 }

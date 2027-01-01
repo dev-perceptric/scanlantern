@@ -1,14 +1,19 @@
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useState, type ReactNode } from "react";
+import { Image, StyleSheet } from "react-native";
+import { Tray } from "@/components/Paper";
 import { Screen } from "@/components/Screen";
-import { Button, Card, Empty, Row, Rows, Skeleton, Txt } from "@/components/ui";
-import { languages, shareWord, translate, type Language } from "@/lib/disk";
-import type { Paragraph } from "@/lib/paragraphs";
+import { Button, Card, Empty, RADIUS, Row, Rows, Skeleton, Txt } from "@/components/ui";
+import { languages, patchPages, sharePictures, shareWord, translate, type Language } from "@/lib/disk";
+import { shareableWords } from "@/lib/page";
+import { placedParagraphs, type Paragraph } from "@/lib/paragraphs";
 import { fileName, paragraphsOn } from "@/lib/title";
 import { useScan, useTask } from "@/lib/use-scan";
 
 interface Result {
   readonly language: Language;
+  /** Pages with the translation in place, once they were asked for. */
+  readonly pictures: readonly string[] | null;
   readonly pages: readonly (readonly Paragraph[])[];
 }
 
@@ -30,7 +35,15 @@ export default function Translate(): ReactNode {
     const texts = await translate(pages.flat().map(({ text }) => text), language.code);
     let at = 0;
     setCopied(false);
-    setResult({ language, pages: pages.map((page) => page.map((paragraph) => ({ ...paragraph, text: texts[at++] ?? paragraph.text }))) });
+    setResult({ language, pictures: null, pages: pages.map((page) => page.map((paragraph) => ({ ...paragraph, text: texts[at++] ?? paragraph.text }))) });
+  });
+
+  const show = (): void => void sharing.run(async () => {
+    if (!scan || !result) return;
+    const placed = scan.pages.map((page) => placedParagraphs(shareableWords(page)));
+    const texts = await translate(placed.flat().map(({ text }) => text), result.language.code);
+    let at = 0;
+    setResult({ ...result, pictures: await patchPages(scan.pages.map((page, index) => ({ page, patches: placed[index].map(({ box, text }) => ({ box, text: texts[at++] ?? text })) }))) });
   });
 
   if (!scan || !pages.flat().length) return <Screen><Empty icon="text" title="No text to translate">{"We couldn't read any words here. A brighter, sharper photo usually helps."}</Empty></Screen>;
@@ -43,6 +56,14 @@ export default function Translate(): ReactNode {
         <Txt kind="title">{result.language.name}</Txt>
         <Button title={copied ? "Copied" : "Copy all text"} icon={copied ? "check" : "copy"} onPress={() => void Clipboard.setStringAsync(text).then(() => setCopied(true))} />
         <Button title="Share as Word" look="plain" icon="document" busy={sharing.working} onPress={() => void sharing.run(() => shareWord(fileName(`${scan.title} ${result.language.name}`), result.pages))} />
+        {result.pictures ? (
+          <>
+            <Button title="Share pages as PDF" look="plain" icon="share" busy={sharing.working} onPress={() => void sharing.run(() => sharePictures(fileName(`${scan.title} ${result.language.name}`), result.pictures ?? []))} />
+            <Tray light={0.35} style={styles.tray}>
+              {result.pictures.map((picture, index) => <Image key={picture} source={{ uri: picture }} accessibilityLabel={`Page ${index + 1} in ${result.language.name}`} style={[styles.page, { aspectRatio: scan.pages[index].width / scan.pages[index].height }]} />)}
+            </Tray>
+          </>
+        ) : <Button title="Show it on the page" look="plain" icon="photos" busy={sharing.working} onPress={show} />}
         <Button title="Pick another language" look="text" icon="translate" onPress={() => setResult(null)} />
         <Card style={{ padding: 16 }}><Txt selectable>{text}</Txt></Card>
         <Txt kind="small">A computer translated this, so ask a person to check anything important.</Txt>
@@ -57,3 +78,5 @@ export default function Translate(): ReactNode {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({ tray: { borderRadius: RADIUS, alignItems: "center", gap: 20, padding: 20 }, page: { width: "100%", borderRadius: 6 } });

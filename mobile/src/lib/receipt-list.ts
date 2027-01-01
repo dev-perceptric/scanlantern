@@ -1,7 +1,10 @@
 // The receipts list: months, totals and the spreadsheet.
-import { addUp, plainAmount } from "./money";
+import { csv } from "./csv";
+import { addUp, money, plainAmount } from "./money";
 import { dayKey } from "./receipt";
-import type { Scan } from "./types";
+import { CATEGORIES, type Category, type Scan } from "./types";
+
+export const CATEGORY_NAME: Readonly<Record<Category, string>> = { food: "Food and drinks", groceries: "Groceries", travel: "Travel", fuel: "Fuel", lodging: "Places to stay", office: "Office", health: "Health", shopping: "Shopping", other: "Other" };
 
 export interface Month {
   /** Such as "2026-12". */
@@ -44,14 +47,43 @@ export function copiesOf(scan: Scan, scans: readonly Scan[]): readonly Scan[] {
   return scans.filter((other) => other.id !== scan.id && other.kind === "receipt" && other.receipt && !other.receipt.counted && other.receipt.date === receipt.date && other.receipt.total === receipt.total && other.receipt.currency === receipt.currency && shop(other) === shop(scan));
 }
 
-/** A spreadsheet runs text that starts like a formula, so that text gets a mark in front. */
-function cell(text: string): string {
-  const safe = /^[=+\-@\t\r]/.test(text) && !/^-\d+(\.\d+)?$/.test(text) ? `'${text}` : text;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+export function receiptsCsv(scans: readonly Scan[]): string {
+  const rows = [...scans].sort(oldestFirst).map(({ title, receipt, folder }) => [title, receipt?.date ?? "", receipt?.total == null ? "" : plainAmount(receipt.total, receipt.currency), receipt?.currency ?? "", receipt?.tax == null ? "" : plainAmount(receipt.tax, receipt.currency), receipt?.category ? CATEGORY_NAME[receipt.category] : "", folder ?? ""]);
+  return csv([["Shop", "Date", "Total", "Currency", "Tax", "Category", "Folder"], ...rows]);
 }
 
-/** The mark at the start tells Excel that names may have accents. */
-export function receiptsCsv(scans: readonly Scan[]): string {
-  const rows = [...scans].sort(oldestFirst).map(({ title, receipt }) => [title, receipt?.date ?? "", receipt?.total == null ? "" : plainAmount(receipt.total, receipt.currency), receipt?.currency ?? ""]);
-  return `\uFEFF${[["Shop", "Date", "Total", "Currency"], ...rows].map((row) => `${row.map(cell).join(",")}\r\n`).join("")}`;
+export interface ReportRow {
+  readonly left: string;
+  readonly right: string;
+  readonly strong: boolean;
+}
+
+export interface Report {
+  readonly title: string;
+  readonly subtitle: string;
+  readonly rows: readonly ReportRow[];
+}
+
+const day = (key: string): string => new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const amounts = (sums: readonly Sum[]): string => sums.map(({ total, currency }) => money(total, currency)).join(" + ");
+
+/** The first page of a report: every receipt, then what each category adds up to. */
+export function reportOf(scans: readonly Scan[], title: string): Report {
+  const sorted = [...scans].sort(oldestFirst);
+  const row = (left: string, right: string, strong = false): ReportRow => ({ left, right, strong });
+  const [first, last] = [receiptDay(sorted[0]), receiptDay(sorted[sorted.length - 1])];
+  const of = (category: Category | null): readonly Scan[] => sorted.filter(({ receipt }) => (receipt?.category ?? null) === category);
+  const taxed = sorted.flatMap((scan) => (scan.receipt?.tax == null ? [] : [{ ...scan, receipt: { ...scan.receipt, total: scan.receipt.tax } }]));
+  const groups = [...CATEGORIES, null].flatMap((category) => (sumOf(of(category)).length ? [row(category ? CATEGORY_NAME[category] : "No category", amounts(sumOf(of(category))))] : []));
+  return {
+    title,
+    subtitle: first === last ? day(first) : `${day(first)} to ${day(last)}`,
+    rows: [
+      ...sorted.map((scan) => row(`${receiptDay(scan)}, ${scan.title}`, scan.receipt?.total == null ? "No total" : money(scan.receipt.total, scan.receipt.currency))),
+      row("By category", "", true),
+      ...groups,
+      ...(taxed.length ? [row("Tax", amounts(sumOf(taxed)))] : []),
+      row("Total", amounts(sumOf(sorted)), true),
+    ],
+  };
 }

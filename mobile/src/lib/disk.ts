@@ -6,14 +6,17 @@ import * as ImagePicker from "expo-image-picker";
 import * as Sharing from "expo-sharing";
 import * as SQLite from "expo-sqlite";
 import { Image } from "react-native";
-import { scanKit, type Language, type ReadResult, type RenderRequest } from "../../modules/scan-kit";
-import { docx } from "./docx";
+import { scanKit, type Language, type Paper, type ReadResult, type RenderRequest } from "../../modules/scan-kit";
+import { docx, xlsx, type Block } from "./docx";
 import { leakedText, readableUnder } from "./finished";
 import type { Crop, Intake } from "./intake";
 import { shareableWords } from "./page";
-import type { Paragraph } from "./paragraphs";
+import type { Reminder } from "./identity";
+import type { Patch } from "./paragraphs";
+import type { Report } from "./receipt-list";
+import type { Table } from "./tables";
 import type { Cloud, Entry } from "./sync";
-import type { Corners, Page, Point, Scan, Word } from "./types";
+import type { CalendarEvent, Corners, Page, Point, Scan, Word } from "./types";
 
 export type { Language };
 
@@ -253,7 +256,18 @@ export interface ShareRequest {
   readonly cards: boolean;
   /** A line written all over each page, such as "Copy for Acme Bank only". */
   readonly stamp: string | null;
+  readonly look: PdfLook;
+  readonly report: Report | null;
 }
+
+export interface PdfLook {
+  readonly paper: Paper;
+  readonly numbers: boolean;
+  readonly small: boolean;
+}
+
+export const PLAIN_PDF: PdfLook = { paper: "fit", numbers: false, small: false };
+const PDF = { mimeType: "application/pdf", UTI: "com.adobe.pdf" } as const;
 
 /** Makes a file, opens the share sheet, and removes the file afterwards. */
 async function shareOnce(name: string, type: Sharing.SharingOptions, make: (file: File) => Promise<void>): Promise<void> {
@@ -283,14 +297,14 @@ async function pictureFor({ id, picture }: Page, stamp: string | null): Promise<
   return copy.uri;
 }
 
-export async function sharePdf({ name, title, pages, password, cards, stamp }: ShareRequest): Promise<void> {
-  await shareOnce(`${name}.pdf`, { mimeType: "application/pdf", UTI: "com.adobe.pdf" }, async (file) => {
+export async function sharePdf({ name, title, pages, password, cards, stamp, look, report }: ShareRequest): Promise<void> {
+  await shareOnce(`${name}.pdf`, PDF, async (file) => {
     const ready: { readonly picture: string; readonly words: readonly Word[] }[] = [];
     for (const page of pages) {
       await checkPicture(page);
       ready.push({ picture: await pictureFor(page, stamp), words: shareableWords(page) });
     }
-    await scanKit.writePdf({ title, password, cards, pages: ready, output: file.uri });
+    await scanKit.writePdf({ title, password, cards, ...look, report, pages: ready, output: file.uri });
     // Then the finished file is opened again, the way someone else would.
     if (password && !(await scanKit.pdfInfo(file.uri, null)).locked) throw new Error("The password didn't lock this file, so we stopped it. Please try again.");
     if (leakedText(pages, await scanKit.pdfText(file.uri, password)).length) throw new Error(LEAK);
@@ -304,9 +318,43 @@ export async function sharePicture(name: string, page: Page, stamp: string | nul
 
 export const shareSpreadsheet = (name: string, csv: string): Promise<void> => shareOnce(`${name}.csv`, { mimeType: "text/csv", UTI: "public.comma-separated-values-text" }, async (file) => file.write(csv));
 
-export const shareWord = (name: string, pages: readonly (readonly Paragraph[])[]): Promise<void> => shareOnce(`${name}.docx`, { mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", UTI: "org.openxmlformats.wordprocessingml.document" }, async (file) => file.write(docx(pages)));
+export const shareExcel = (name: string, tables: readonly Table["rows"][]): Promise<void> => shareOnce(`${name}.xlsx`, { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", UTI: "org.openxmlformats.spreadsheetml.sheet" }, async (file) => file.write(xlsx(tables)));
+
+export const shareWord = (name: string, pages: readonly (readonly Block[])[]): Promise<void> => shareOnce(`${name}.docx`, { mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", UTI: "org.openxmlformats.wordprocessingml.document" }, async (file) => file.write(docx(pages)));
 
 export const shareContact = (name: string, vcard: string): Promise<void> => shareOnce(`${name}.vcf`, { mimeType: "text/vcard", UTI: "public.vcard" }, async (file) => file.write(vcard));
+const codeFile = new File(Paths.cache, "code.png");
+
+/** Draws a QR code and returns its picture. Only the last one is kept. */
+export async function makeCode(text: string): Promise<string> {
+  await scanKit.writeCode(text, codeFile.uri);
+  return `${codeFile.uri}?${newId()}`; // a new address, so the old picture isn't shown again
+}
+export const shareCode = (_picture: string): Promise<void> => shareOnce("QR code.png", { mimeType: "image/png", UTI: "public.png" }, (file) => codeFile.copy(file));
+
+export const joinWifi = (network: string, password: string | null): Promise<void> => scanKit.joinWifi(network, password);
+export const addEvent = (event: CalendarEvent): Promise<boolean> => scanKit.addEvent(event);
+export const askReminders = (): Promise<boolean> => scanKit.askReminders();
+export const setReminders = (reminders: readonly Reminder[]): Promise<void> => scanKit.setReminders(reminders);
+
+const translated = new Directory(Paths.cache, "translated");
+
+/** Draws pages with other text in place of their own. Returns the pictures, which last until the next call. */
+export async function patchPages(pages: readonly { readonly page: Page; readonly patches: readonly Patch[] }[]): Promise<readonly string[]> {
+  if (translated.exists) translated.delete();
+  translated.create({ intermediates: true });
+  scanKit.protectFolder(translated.uri);
+  const pictures: string[] = [];
+  for (const { page, patches } of pages) {
+    const file = new File(translated, `${newId()}.jpg`);
+    await scanKit.patch(fileUri(page.picture), file.uri, patches);
+    pictures.push(file.uri);
+  }
+  return pictures;
+}
+
+export const sharePictures = (name: string, pictures: readonly string[]): Promise<void> => shareOnce(`${name}.pdf`, PDF, (file) => scanKit.writePdf({ title: name, password: null, cards: false, ...PLAIN_PDF, report: null, pages: pictures.map((picture) => ({ picture, words: [] })), output: file.uri }));
+
 export const addContact = (vcard: string): Promise<boolean> => scanKit.addContact(vcard);
 
 export const languages = async (): Promise<readonly Language[]> => [...(await scanKit.languages())].sort((a, b) => a.name.localeCompare(b.name));

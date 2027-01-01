@@ -1,8 +1,9 @@
 import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Field } from "@/components/Field";
+import { Chips } from "@/components/Chips";
 import { confirmDelete, DELETE_TEXT } from "@/components/dialogs";
 import { BarIcon, BarText } from "@/components/header";
 import { Lantern } from "@/components/Lantern";
@@ -79,26 +80,36 @@ function ReceiptsRow({ scans }: { readonly scans: readonly Scan[] }): ReactNode 
   );
 }
 
-/** Quick ways to show fewer scans. */
-function Chips({ scans }: { readonly scans: readonly Scan[] }): ReactNode {
-  const view = useView();
+/** Leads to all business cards, once there are a few. */
+function CardsRow({ scans }: { readonly scans: readonly Scan[] }): ReactNode {
+  const router = useRouter();
   const { colors } = useTheme();
+  const count = scans.filter(({ kind }) => kind === "card").length;
+  if (count < 2) return null;
+  return (
+    <Card>
+      <Row label={`Business cards. ${count} cards`} onPress={() => router.push("/cards")} right={<Icon name="card" size={22} color={colors.kindInk.card} />}>
+        <Txt kind="strong">Business cards</Txt>
+        <Txt kind="small">{`${count} cards`}</Txt>
+      </Row>
+    </Card>
+  );
+}
+
+/** Quick ways to show fewer scans. */
+function ViewChips({ scans }: { readonly scans: readonly Scan[] }): ReactNode {
+  const view = useView();
   const folders = foldersOf(scans);
   const some = scans.some(({ favorite }) => favorite) || view.favorites;
   if (!folders.length && !some && view.kind === null) return null;
-  const chips = [
-    { label: "All", on: !isFiltered(view), pick: () => setView({ ...EVERYTHING, sort: view.sort }) },
-    ...(some ? [{ label: "Favorites", on: view.favorites, pick: () => setView({ favorites: !view.favorites }) }] : []),
-    ...folders.map((folder) => ({ label: folder, on: view.folder === folder, pick: () => setView({ folder: view.folder === folder ? null : folder }) })),
-  ];
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chips}>
-      {chips.map(({ label, on, pick }) => (
-        <Pressable key={label} accessibilityRole="button" accessibilityLabel={`Show ${label}`} accessibilityState={{ selected: on }} onPress={pick} style={[styles.chip, { backgroundColor: on ? colors.action : colors.card, borderColor: on ? colors.action : colors.lineStrong }]}>
-          <Txt kind="label" shade={on ? "onAction" : "title"}>{label}</Txt>
-        </Pressable>
-      ))}
-    </ScrollView>
+    <Chips
+      chips={[
+        { label: "All", on: !isFiltered(view), pick: () => setView({ ...EVERYTHING, sort: view.sort }) },
+        ...(some ? [{ label: "Favorites", on: view.favorites, pick: () => setView({ favorites: !view.favorites }) }] : []),
+        ...folders.map((folder) => ({ label: folder, on: view.folder === folder, pick: () => setView({ folder: view.folder === folder ? null : folder }) })),
+      ]}
+    />
   );
 }
 
@@ -179,8 +190,8 @@ export default function Library(): ReactNode {
                 <BarIcon icon="sort" label="Sort and filter" onPress={() => router.push("/sort")} />
               </View>
               <Field label="Search" hideLabel placeholder="Search names and text" value={search} onChangeText={setSearch} autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" style={styles.search} />
-              <Chips scans={scans} />
-              {search || picking || isFiltered(view) ? null : <ReceiptsRow scans={scans} />}
+              <ViewChips scans={scans} />
+              {search || picking || isFiltered(view) ? null : <><ReceiptsRow scans={scans} /><CardsRow scans={scans} /></>}
             </View>
           ) : undefined
         }
@@ -229,9 +240,6 @@ const styles = StyleSheet.create({
   caption: { paddingTop: 10, gap: 3 },
   corner: { position: "absolute", top: 10, right: 10, width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   title: { flexDirection: "row", alignItems: "center", marginRight: -10 },
-  chipRow: { marginHorizontal: -EDGE },
-  chips: { paddingHorizontal: EDGE, gap: 8 },
-  chip: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, justifyContent: "center" },
   picked: { flex: 1, flexDirection: "row", justifyContent: "space-around" },
   bar: { minHeight: 76, paddingHorizontal: EDGE, paddingTop: 12, flexDirection: "row", alignItems: "center", gap: 10 },
   busy: { flex: 1, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },

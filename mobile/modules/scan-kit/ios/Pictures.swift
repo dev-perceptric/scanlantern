@@ -136,6 +136,56 @@ enum Pictures {
     try save(picture, to: output)
   }
 
+  /// Covers lines of text with their translation, in the color of the paper around them.
+  static func patch(_ source: URL, to output: URL, with patches: [PatchRecord]) throws {
+    let page = try load(source)
+    let size = CGSize(width: page.width, height: page.height)
+    let whole = CIImage(cgImage: page)
+    let picture = redraw(UIImage(cgImage: page), size: size) { canvas in
+      UIGraphicsPushContext(canvas)
+      for patch in patches {
+        let box = patch.box.rect(in: size)
+        let paper = lightest(of: whole, in: CGRect(x: box.minX, y: size.height - box.maxY, width: box.width, height: box.height))
+        canvas.setFillColor(paper.cgColor)
+        canvas.fill(box.insetBy(dx: -box.height * 0.05, dy: 0))
+        var light: CGFloat = 1
+        paper.getWhite(&light, alpha: nil)
+        write(patch.text, in: box, color: light > 0.5 ? .black : .white)
+      }
+      UIGraphicsPopContext()
+    }
+    try save(picture, to: output)
+  }
+
+  /// The paper is the brightest part of an area with text on it. On dark paper that's the text, so a mostly dark area takes its darkest part.
+  private static func lightest(of image: CIImage, in area: CGRect) -> UIColor {
+    func color(_ filter: CIFilter) -> [UInt8]? {
+      filter.setValue(image, forKey: kCIInputImageKey)
+      filter.setValue(CIVector(cgRect: area.intersection(image.extent)), forKey: kCIInputExtentKey)
+      guard let output = filter.outputImage else { return nil }
+      var dot = [UInt8](repeating: 255, count: 4)
+      context.render(output, toBitmap: &dot, rowBytes: 4, bounds: CGRect(origin: output.extent.origin, size: CGSize(width: 1, height: 1)), format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+      return dot
+    }
+    guard let average = color(CIFilter.areaAverage() as CIFilter) else { return .white }
+    let isLight = average[0..<3].reduce(0) { $0 + Int($1) } > 3 * 110
+    let dot = color((isLight ? CIFilter.areaMaximum() : CIFilter.areaMinimum()) as CIFilter) ?? average
+    return UIColor(red: CGFloat(dot[0]) / 255, green: CGFloat(dot[1]) / 255, blue: CGFloat(dot[2]) / 255, alpha: 1)
+  }
+
+  /// Fits text in a box, over several lines if that lets it be larger.
+  private static func write(_ text: String, in box: CGRect, color: UIColor) {
+    let smallest: CGFloat = 6
+    var size = box.height
+    while size > smallest {
+      let fits = (text as NSString).boundingRect(with: CGSize(width: box.width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], attributes: [.font: UIFont.systemFont(ofSize: size)], context: nil)
+      let longest = text.split(separator: " ").map { (String($0) as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: size)]).width }.max() ?? 0
+      if fits.height <= box.height * 1.1, longest <= box.width { break }
+      size *= 0.94
+    }
+    (text as NSString).draw(with: box, options: [.usesLineFragmentOrigin], attributes: [.font: UIFont.systemFont(ofSize: size), .foregroundColor: color], context: nil)
+  }
+
   private static let ink = UIColor(red: 0.06, green: 0.12, blue: 0.35, alpha: 1)
 
   /// Typed text, as large as its box allows.
