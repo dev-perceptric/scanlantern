@@ -1,4 +1,5 @@
 // Runs the page tools in the simulator on a made-up page. Started by run.sh.
+import CoreImage
 import PDFKit
 import UIKit
 
@@ -52,6 +53,22 @@ let heading = words.first { $0.text == "RENTAL" }
 let number = words.first { $0.text.contains("90123456") }
 check(heading.map { $0.y > 0.08 && $0.y < 0.16 && $0.x < 0.2 } ?? false, "places the heading from the top left")
 check(number.map { $0.x > 0.25 && $0.y > 0.45 && $0.y < 0.56 } ?? false, "gives the number its own box")
+
+let maker = CIFilter(name: "CIQRCodeGenerator")!
+maker.setValue(Data("https://example.com/maria".utf8), forKey: "inputMessage")
+let qr = UIImage(cgImage: CIContext().createCGImage(maker.outputImage!.transformed(by: CGAffineTransform(scaleX: 10, y: 10)), from: maker.outputImage!.extent.applying(CGAffineTransform(scaleX: 10, y: 10)))!)
+let qrPage = Pictures.redraw(blank, size: size) { canvas in
+  UIGraphicsPushContext(canvas)
+  UIColor.white.setFill()
+  canvas.fill(CGRect(origin: .zero, size: size))
+  qr.draw(in: CGRect(x: 100, y: 1000, width: 300, height: 300))
+  UIGraphicsPopContext()
+}
+try Pictures.save(qrPage, to: file("qr.jpg"))
+let codes = try Reader.read(try Pictures.load(file("qr.jpg")))["codes"] as? [[String: Any]] ?? []
+let corner = codes.first.map { ($0["x"] as? CGFloat ?? 0, $0["y"] as? CGFloat ?? 0) }
+check(codes.first?["value"] as? String == "https://example.com/maria", "reads a code on the page")
+check(corner.map { abs($0.0 - 0.1) < 0.05 && abs($0.1 - 1000.0 / 1400) < 0.05 } ?? false, "places the code from the top left: \(String(describing: corner))")
 
 var options = RenderOptions()
 options.source = file("source.jpg")

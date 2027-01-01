@@ -182,7 +182,8 @@ private final class CameraSession: NSObject, VNDocumentCameraViewControllerDeleg
     let result = Result<[URL], Error> {
       try (0..<scan.pageCount).map { index in
         try autoreleasepool {
-          let file = folder.appendingPathComponent("\(UUID().uuidString).jpg")
+          // The number keeps the pages in order if the app is closed before they reach a scan.
+          let file = folder.appendingPathComponent(String(format: "%04d-", index) + UUID().uuidString + ".jpg")
           try Pictures.save(Pictures.shrink(scan.imageOfPage(at: index)), to: file)
           return file
         }

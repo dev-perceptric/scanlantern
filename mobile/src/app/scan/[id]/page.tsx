@@ -3,14 +3,13 @@ import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DrawLayer } from "@/components/DrawLayer";
-import { confirmDelete } from "@/components/dialogs";
+import { confirmDelete, DELETE_TEXT } from "@/components/dialogs";
 import { PagePicture } from "@/components/PagePicture";
 import { Rule, Tray } from "@/components/Paper";
 import { Screen } from "@/components/Screen";
 import { Button, Empty, GAP, Icon, Segments, TOUCH, Txt, type IconName } from "@/components/ui";
 import { useLibrary } from "@/lib/library";
 import { move } from "@/lib/page";
-import { useSync } from "@/lib/sync-state";
 import { useTheme } from "@/lib/theme";
 import { FILTERS, type Filter } from "@/lib/types";
 import { useScan, useTask } from "@/lib/use-scan";
@@ -40,7 +39,6 @@ export default function PageScreen(): ReactNode {
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
   const { editPage, turnPage, removePage, change } = useLibrary();
-  const { deleteText } = useSync();
   const { working, run } = useTask("That change didn't save");
   const [mode, setMode] = useState<"view" | "mark" | "filter">("view");
 
@@ -52,7 +50,7 @@ export default function PageScreen(): ReactNode {
   const pageWidth = Math.min(width - 2 * GAP, (room * page.width) / page.height);
   const shift = (by: -1 | 1): void => void run(() => change(scan.id, { pages: move(scan.pages, index, by) }));
   const askDelete = (): void =>
-    confirmDelete("Delete this page?", deleteText, () => {
+    confirmDelete("Delete this page?", DELETE_TEXT, () => {
       router.back();
       void run(() => removePage(scan.id, page.id));
     });

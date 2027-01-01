@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { guessKind } from "../src/lib/detect";
 import { readAmount } from "../src/lib/money";
 import { readDate, readReceipt, rowsOf, shopOf } from "../src/lib/receipt";
-import { byMonth, receiptsCsv, sumOf } from "../src/lib/receipt-list";
+import { byMonth, copiesOf, receiptsCsv, sumOf } from "../src/lib/receipt-list";
 import type { Page, Scan, Word } from "../src/lib/types";
 
 const TODAY = new Date(2027, 0, 15);
 /** One row of text. Vision reports the left and right halves of a receipt as separate lines, so " | " splits them here too. */
 const paper = (...rows: string[]): readonly Word[] =>
   rows.flatMap((row, index) => row.split(" | ").flatMap((half, side) => half.split(" ").map((text, at) => ({ text, line: index + side * 100, x: side * 0.6 + at * 0.08, y: index * 0.05 + side * 0.004, w: 0.07, h: 0.03 }))));
-const page = (words: readonly Word[], more: Partial<Page> = {}): Page => ({ id: "p", source: "s", picture: "r", width: 1000, height: 2400, filter: "clean", marks: [], signature: null, words, ...more });
-const receipt = (title: string, date: string | null, total: number | null, currency: string | null = "USD"): Scan => ({ id: title, kind: "receipt", title, createdAt: new Date(2026, 11, 30).getTime(), changedAt: 0, pages: [], codes: [], receipt: { date, total, currency } });
+const page = (words: readonly Word[], more: Partial<Page> = {}): Page => ({ id: "p", source: "s", picture: "r", width: 1000, height: 2400, filter: "clean", marks: [], signature: null, words, codes: [], changedAt: 0, was: [], ...more });
+const receipt = (title: string, date: string | null, total: number | null, currency: string | null = "USD"): Scan => ({ id: title, kind: "receipt", title, named: false, createdAt: new Date(2026, 11, 30).getTime(), changedAt: 0, stamps: {}, deletedAt: null, pages: [], deletedPages: [], gonePages: [], codes: [], receipt: { date, total, currency } });
 const read = (rows: readonly string[], region = "US") => readReceipt(rowsOf(paper(...rows)), region, TODAY);
 
 const COFFEE = ["CORNER COFFEE", "12 Market Street", "Tel 555 0100", "12/05/2026 09:14", "Flat white | 4.50", "Bagel | 6.25", "Subtotal | 10.75", "Sales tax | 0.94", "TOTAL | $11.69", "VISA 4242 | 11.69", "Thank you"];
@@ -83,4 +83,48 @@ test("adds up by month and keeps currencies apart", () => {
 test("the spreadsheet survives commas, quotes and names that look like formulas", () => {
   const csv = receiptsCsv([receipt('Joe, "the" shop', "2026-12-05", 11.5), receipt("=HYPERLINK(1)", "2026-12-04", 120000, "VND"), receipt("No total", null, null, null)]);
   assert.equal(csv, '\uFEFFShop,Date,Total,Currency\r\n\'=HYPERLINK(1),2026-12-04,120000,VND\r\n"Joe, ""the"" shop",2026-12-05,11.50,USD\r\nNo total,,,\r\n');
+});
+
+test("isn't fooled by other totals, and follows discounts and tips", () => {
+  const total = (...rows: string[]): number | null => read(["Shop", ...rows]).total;
+  assert.equal(total("TOTAL | 18.99", "YTD total spent | 1,250.00"), 18.99);
+  assert.equal(total("Total | 20.00", "Total rewards earned | 200"), 20);
+  assert.equal(total("Total | 20.00", "Total number of items | 35.00"), 20);
+  assert.equal(total("Total | 50.00", "Discount | -10.00", "Amount due | 40.00"), 40);
+  assert.equal(total("Amount due | 20.00", "Tip | 4.00", "Total | 24.00"), 24);
+  assert.equal(total("Total | 20.00", "Visa | 20.00", "Balance due | 0.00"), 20);
+  assert.equal(total("Importe | 12,50 €"), 12.5);
+  assert.equal(total("Valor a pagar | 8,90"), 8.9);
+  assert.equal(total("お会計 | ¥1,280"), 1280);
+});
+
+test("a refund counts as money back", () => {
+  assert.equal(read(["Shop", "REFUND", "Total | 25.00"]).total, -25);
+  assert.equal(read(["Shop", "Total | -25.00"]).total, -25);
+  assert.equal(read(["Shop", "Total | 25.00-"]).total, -25);
+  assert.equal(read(["Shop", "Refund total | 25.00"]).total, -25);
+  assert.equal(read(["Shop", "Total | 25.00", "Refund within 30 days"]).total, 25);
+  assert.equal(read(["Shop", "Refund | -5.00", "Total | 15.00"]).total, 15);
+  assert.deepEqual(sumOf([receipt("A", "2026-12-05", 100), receipt("A", "2026-12-06", -25)]), [{ currency: "USD", total: 75 }]);
+  assert.match(receiptsCsv([receipt("A", "2026-12-06", -25)]), /,-25\.00,USD/);
+});
+
+test("takes the currency printed next to the total", () => {
+  assert.deepEqual(read(["Hotel", "Total EUR 100.00", "Total USD 112.00"]), { date: null, total: 112, currency: "USD" });
+});
+
+test("skips dates about something else", () => {
+  assert.equal(read(["Shop", "Member since 03/01/2019", "12/28/2026", "Total | 5.00"]).date, "2026-12-28");
+  assert.equal(read(["Shop", "Return by 01/10/2027", "Total | 5.00"]).date, null);
+  assert.equal(read(["Shop", "Menu from 11/01/2026", "12/28/2026 14:05", "Total | 5.00"]).date, "2026-12-28");
+});
+
+test("spots the same receipt twice until the person says otherwise", () => {
+  const first = receipt("Shop", "2026-12-05", 20);
+  const again = { ...first, id: "again", title: "SHOP" };
+  const ids = (item: Scan, all: readonly Scan[]): readonly string[] => copiesOf(item, all).map(({ id }) => id);
+  assert.deepEqual(ids(first, [first, again]), ["again"]);
+  assert.deepEqual(ids(first, [first, { ...again, title: "Bakery" }]), []);
+  assert.deepEqual(ids(first, [first, { ...again, receipt: { date: null, total: 20, currency: "USD" } }]), []);
+  assert.deepEqual(ids(first, [first, { ...again, receipt: { date: "2026-12-05", total: 20, currency: "USD", counted: true } }]), []);
 });

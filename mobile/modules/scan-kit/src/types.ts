@@ -1,11 +1,11 @@
 // What the Swift module offers. Pictures and folders are file:// addresses.
-import type { Box, Code, Filter, Signature, Word } from "../../../src/lib/types";
+import type { Box, Filter, PageCode, Signature, Word } from "../../../src/lib/types";
 
 export interface ReadResult {
   readonly width: number;
   readonly height: number;
   readonly words: readonly Word[];
-  readonly codes: readonly Code[];
+  readonly codes: readonly PageCode[];
 }
 
 export interface RenderRequest {

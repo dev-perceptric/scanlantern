@@ -12,7 +12,7 @@ import { Welcome } from "@/components/Welcome";
 import { hasCamera } from "@/lib/disk";
 import { useLibrary } from "@/lib/library";
 import { byMonth } from "@/lib/receipt-list";
-import { matches } from "@/lib/search";
+import { findScans } from "@/lib/search";
 import { useTheme } from "@/lib/theme";
 import { detailOf, monthName, shortDetailOf, sumsText } from "@/lib/title";
 import type { Scan } from "@/lib/types";
@@ -73,7 +73,7 @@ export default function Library(): ReactNode {
   const { width, fontScale } = useWindowDimensions();
   const add = useAdd();
   const [search, setSearch] = useState("");
-  const shown = (scans ?? []).filter((scan) => matches(scan, search));
+  const shown = findScans(scans ?? [], search);
   const camera = hasCamera();
   const columns = fontScale > BIG_TEXT ? 1 : 2;
   const tileWidth = (width - EDGE * 2 - styles.pair.gap * (columns - 1)) / columns;

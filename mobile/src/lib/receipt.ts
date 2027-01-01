@@ -1,5 +1,5 @@
 // Reads the shop, date and total from a receipt's words. Anything unclear is left empty for the person to fill in.
-import { findCurrency, hasCents, readAmount } from "./money";
+import { findCurrency, hasCents, isMinus, printedCurrency, readAmount } from "./money";
 import { calmCase, linePlaces, type Line } from "./page";
 import type { Receipt, Word } from "./types";
 
@@ -16,24 +16,43 @@ export function rowsOf(words: readonly Word[]): readonly string[] {
   return rows.map((row) => row.sort((a, b) => a.x - b.x).map(({ text }) => text).join(" "));
 }
 
-const TOTAL = /\btotale?s?\b|\b(amount|balance) (due|payable)\b|\bto pay\b|\b(summe|gesamt(betrag|summe)?|zu zahlen|montant|te betalen|totaal|razem|suma|summa)\b|t[oổ]ng c[oộ]ng|th[aà]nh ti[eề]n|合計|总计|總計|합계/i;
-const OTHER_TOTAL = /sub.?total|sous.?total|zwischensumme|savings?|saved|discount|points|before|tendered|\bpaid\b|\b(cash|change|tip|saldo)\b/i;
+const TOTAL = /\btotale?s?\b|\b(amount|balance) (due|payable)\b|\bto pay\b|\ba pagar\b|\bimporte\b(?=.*\d)|\b(summe|gesamt(betrag|summe)?|zu zahlen|montant|te betalen|totaal|razem|suma|summa)\b|t[oổ]ng c[oộ]ng|th[aà]nh ti[eề]n|合計|总计|總計|合计|お会計|합계/i;
+const OTHER_TOTAL = /sub.?total|sous.?total|zwischensumme|savings?|saved|discount|points|rewards?|earned|before|tendered|\bnet\b|\bexcl|\bpaid\b|\b(cash|change|tip|saldo)\b|\b(ytd|year|month|week|to date|spent|lifetime)\b|\bnumber of\b/i;
 const TAX = /\b(tax(es)?|vat|gst|hst|tva|iva|mwst|ust|btw|moms)\b/i;
 const WITH_TAX = /\binc|\bttc\b|\binkl/i;
 const COUNT = /\b(items?|qty|articles?|pieces?)\b/i;
+const LESS = /\b(discount|coupon|voucher|promo(tion)?|less|rabatt|remise|descuento|sconto|korting)\b|gi[aả]m gi[aá]|割引/i;
 
 const isTotal = (row: string): boolean => TOTAL.test(row) && !OTHER_TOTAL.test(row) && (!TAX.test(row) || WITH_TAX.test(row)) && (!COUNT.test(row) || hasCents(row));
 
-/** Tips and service are added below the first total, so the highest one is what was paid. */
-export function readTotal(rows: readonly string[], currency: string | null): number | null {
-  const totals = rows.flatMap((row, index) => {
-    if (!isTotal(row)) return [];
-    const next = rows[index + 1] ?? "";
-    const amount = readAmount(row, currency) ?? (/\p{L}{4}/u.test(next) ? null : readAmount(next, currency));
-    return amount === null ? [] : [amount];
-  });
-  return totals.length ? Math.max(...totals) : null;
+interface FoundTotal {
+  readonly amount: number;
+  /** The row it was on, with the next row when the amount was there. */
+  readonly text: string;
 }
+
+/** What was paid. Tips and service raise the first total, and only a discount lowers it. */
+function findTotal(rows: readonly string[], currency: string | null): FoundTotal | null {
+  let paid: FoundTotal | null = null;
+  let cheaper = false;
+  for (const [index, row] of rows.entries()) {
+    if (LESS.test(row)) cheaper = true;
+    if (!isTotal(row)) continue;
+    const next = rows[index + 1] ?? "";
+    const here = readAmount(row, currency);
+    const amount = here ?? (/\p{L}{4}/u.test(next) ? null : readAmount(next, currency));
+    if (amount === null || (paid && amount <= paid.amount && !(cheaper && amount > 0))) continue;
+    paid = { amount, text: here === null ? next : row };
+    cheaper = false;
+  }
+  return paid;
+}
+
+export const readTotal = (rows: readonly string[], currency: string | null): number | null => findTotal(rows, currency)?.amount ?? null;
+
+/** A row that calls the whole paper a refund, and isn't about the rules for one. */
+const REFUND = /^\W*(refund(ed)?|refund (total|receipt)|total refund|return receipt|credit note|gutschrift|erstattung|remboursement|reembolso|devoluci[oó]n|rimborso|ho[aà]n ti[eề]n|返金)\W*$/i;
+const isRefund = (rows: readonly string[], { text }: FoundTotal): boolean => isMinus(text) || /\brefund\b/i.test(text) || rows.some((row) => REFUND.test(row));
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONTH_ENDS = ["uary", "ruary", "ch", "il", "", "e", "y", "ust", "t(?:ember)?", "ober", "ember", "ember"];
@@ -84,10 +103,24 @@ export function shopOf(rows: readonly string[]): string | null {
   return name ? calmCase(name) : null;
 }
 
+/** Dates about something else, such as when to bring it back. */
+const OTHER_DATE = /\b(since|member|returns?|exchanges?|until|valid|expir\w*|exp|best before|born|birth|dob|due|bis|hasta|jusqu)\b/i;
+const SALE_DATE = /\b\d{1,2}:\d{2}\b|\b(date|datum|fecha|data)\b|ng[aà]y/i;
+
+/** The day it was bought. A date with a time next to it is the surest. */
+function saleDate(rows: readonly string[], region: string, today: Date): string | null {
+  const dated = rows.filter((row) => !OTHER_DATE.test(row)).flatMap((row) => {
+    const date = readDate(row, region, today);
+    return date ? [{ date, sure: SALE_DATE.test(row) }] : [];
+  });
+  return (dated.find(({ sure }) => sure) ?? dated[0])?.date ?? null;
+}
+
 export function readReceipt(rows: readonly string[], region: string, today: Date): Receipt {
-  const currency = findCurrency(rows, region);
-  const date = rows.reduce<string | null>((found, row) => found ?? readDate(row, region, today), null);
-  return { date, total: readTotal(rows, currency), currency };
+  const usual = findCurrency(rows, region);
+  const found = findTotal(rows, usual);
+  const total = found && (isRefund(rows, found) ? -found.amount : found.amount);
+  return { date: saleDate(rows, region, today), total, currency: (found && printedCurrency(found.text, region)) ?? usual };
 }
 
 const OTHER_PAPERS = /\b(invoice|agreement|contract|statement|quote|quotation|estimate|rechnung|facture)\b/i;

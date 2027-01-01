@@ -58,9 +58,26 @@ jobs:
           xcrun simctl spawn "$device" log show --last 3m --style compact --predicate 'process == "ScanLantern" AND messageType >= 16' | tail -40
           head -c 6000 "$(ls -t ~/Library/Logs/DiagnosticReports/ScanLantern*.ips | head -1)"
           exit 1
+      # Leaves a camera page behind, the way a closed app would, and checks that the next start turns it into a scan.
+      - name: Finish an interrupted scan
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          scans="$(xcrun simctl get_app_container "$device" com.scanlantern.app data)/Documents/scans"
+          xcrun simctl terminate "$device" com.scanlantern.app
+          sips -s format jpeg first-screen.png --out "$scans/new/0000-left-behind.jpg" > /dev/null
+          xcrun simctl launch "$device" com.scanlantern.app
+          sleep 20
+          xcrun simctl io "$device" screenshot interrupted-scan.png
+          ls "$scans" "$scans/new"
+          saved=$(sqlite3 "$scans/scans.db" "select count(*) from scans where data like '%0000-left-behind.jpg%'")
+          waiting=$(sqlite3 "$scans/scans.db" "select count(*) from intakes")
+          echo "Scans with the page: $saved. Still waiting: $waiting."
+          test "$saved" = 1 && test "$waiting" = 0 && test -f "$scans/0000-left-behind.jpg"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: first-screen
-          path: mobile/first-screen.png
+          path: |
+            mobile/first-screen.png
+            mobile/interrupted-scan.png
           if-no-files-found: ignore

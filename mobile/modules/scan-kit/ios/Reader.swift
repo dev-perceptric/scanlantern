@@ -25,7 +25,8 @@ enum Reader {
       "codes": (codes.results ?? []).compactMap { code -> [String: Any]? in
         guard let value = code.payloadStringValue else { return nil }
         let format = code.symbology.rawValue.replacingOccurrences(of: "VNBarcodeSymbology", with: "").lowercased()
-        return ["value": value, "format": format]
+        let box = code.boundingBox
+        return ["value": value, "format": format, "x": box.minX, "y": 1 - box.maxY, "w": box.width, "h": box.height]
       }
     ]
   }

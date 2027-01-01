@@ -1,21 +1,26 @@
 // All scans, kept in memory and saved on the phone after each change.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { askPassword } from "@/components/dialogs";
-import { contactFrom, contactTitle } from "./contact";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { askPassword, problem, tell } from "@/components/dialogs";
 import { guessKind } from "./detect";
 import * as disk from "./disk";
-import { linesOf, rotateBox, rotateSignature, shareableWords } from "./page";
+import { isDone, MAX_TRIES, readPages, type Intake } from "./intake";
+import { rotateBox, rotateSignature, shareableWords } from "./page";
 import { phoneRegion, readReceipt, rowsOf } from "./receipt";
 import { nextChange, picturesOf, sync, type Cloud, type SyncResult } from "./sync";
-import { suggestTitle } from "./title";
+import { nameFor } from "./title";
 import type { Code, Page, Receipt, Scan } from "./types";
+import { expire, revise, withoutPage, withoutTrace, withPage } from "./versions";
 
 export type Source = "camera" | "photos" | "files";
 type PageEdit = Partial<Pick<Page, "filter" | "marks" | "signature">>;
 
+type ScanEdit = Partial<Pick<Scan, "title" | "kind" | "pages" | "receipt">>;
+
 interface Library {
   /** Null while the list is loading. */
   readonly scans: readonly Scan[] | null;
+  /** Scans that can still come back. */
+  readonly deleted: readonly Scan[];
   readonly error: string | null;
   /** What the app is doing with new pages, or null. */
   readonly busy: string | null;
@@ -24,82 +29,100 @@ interface Library {
   /** Copies another scan's pages to the end of this one. */
   readonly combine: (id: string, otherId: string) => Promise<void>;
   readonly addCode: (code: Code) => Promise<Scan>;
-  readonly change: (id: string, edit: Partial<Pick<Scan, "title" | "kind" | "pages" | "receipt">>) => Promise<void>;
+  readonly change: (id: string, edit: ScanEdit) => Promise<void>;
+  /** Goes back to a name made from what can be seen on the pages. */
+  readonly nameAgain: (id: string) => Promise<void>;
   readonly editPage: (scanId: string, pageId: string, edit: PageEdit) => Promise<void>;
   readonly turnPage: (scanId: string, pageId: string) => Promise<void>;
+  /** Deleted scans and pages can come back for a while. */
   readonly removePage: (scanId: string, pageId: string) => Promise<void>;
   readonly remove: (id: string) => Promise<void>;
+  readonly restorePage: (scanId: string, pageId: string) => Promise<void>;
+  readonly restore: (id: string) => Promise<void>;
+  /** Deletes for good. */
+  readonly erasePage: (scanId: string, pageId: string) => Promise<void>;
+  readonly erase: (id: string) => Promise<void>;
   readonly syncWith: (cloud: Cloud) => Promise<SyncResult>;
 }
 
 const LibraryContext = createContext<Library | null>(null);
 
-const filesOf = (pages: readonly Page[]): readonly string[] => picturesOf({ pages });
 const receiptOn = (pages: readonly Page[]): Receipt => readReceipt(pages.flatMap((page) => rowsOf(shareableWords(page))), phoneRegion(), new Date());
+const newScan = (kind: Scan["kind"], pages: readonly Page[], codes: readonly Code[], receipt: Receipt | null, at: Date): Scan => ({ id: disk.newId(), kind, title: nameFor(kind, pages, at), named: false, createdAt: at.getTime(), changedAt: at.getTime(), stamps: {}, deletedAt: null, pages, deletedPages: [], gonePages: [], codes, receipt });
+const grownKind = ({ kind }: Scan): Scan["kind"] => (kind === "code" ? "document" : kind);
 
-/** A first name for a scan, from what's on it. */
-function nameFor(kind: Scan["kind"], pages: readonly Page[], at: Date): string {
-  if (kind === "receipt") return suggestTitle(kind, rowsOf(pages[0].words), at);
-  const person = kind === "card" ? contactTitle(contactFrom(pages[0].words)) : null;
-  return suggestTitle(kind, person ? [person] : pages.flatMap((page) => linesOf(page.words)), at);
-}
-
-async function makePage(source: string, filter: Page["filter"]): Promise<{ readonly page: Page; readonly codes: readonly Code[] }> {
-  const { codes, ...read } = await disk.readPage(source);
+async function makePage(source: string, filter: Page["filter"]): Promise<Page> {
+  const read = await disk.readPage(source);
   const picture = `${disk.newId()}.jpg`;
-  const page: Page = { id: disk.newId(), source, picture, filter, marks: [], signature: null, ...read };
-  await disk.renderPage({ source, output: picture, filter: page.filter, marks: [], signature: null });
-  return { page, codes };
+  await disk.renderPage({ source, output: picture, filter, marks: [], signature: null });
+  return { id: disk.newId(), source, picture, filter, marks: [], signature: null, changedAt: Date.now(), was: [], ...read };
 }
+
+async function plainPage(source: string): Promise<Page> {
+  const size = await disk.sizeOf(source);
+  return { id: disk.newId(), source, picture: await disk.copyFile(source), filter: "original", marks: [], signature: null, changedAt: Date.now(), was: [], words: [], codes: [], ...size };
+}
+
+/** Deletes pictures nothing uses. When it fails they only take up room, and the next start tries again. */
+function discard(names: readonly string[]): void {
+  try {
+    disk.deleteFiles(names);
+  } catch {
+    // See above.
+  }
+}
+
+const SAFE = "Your pages are safe on this iPhone. Close ScanLantern and open it again to finish.";
+const lostText = (count: number): string => `${count === 1 ? "One page or picture couldn't be opened, so it was left out." : `${count} pages or pictures couldn't be opened, so they were left out.`} Everything else is here.`;
 
 export function LibraryProvider({ children }: { readonly children: ReactNode }): ReactNode {
-  const [scans, setScans] = useState<readonly Scan[] | null>(null);
+  const [all, setAll] = useState<readonly Scan[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // Edits read the newest list from here, so two quick edits never undo each other.
   const latest = useRef<readonly Scan[]>([]);
 
-  const show = useCallback((next: readonly Scan[]) => {
-    latest.current = next;
-    setScans(next);
-  }, []);
-
-  useEffect(() => {
-    const open = async (): Promise<void> => {
-      const saved = await disk.loadScans();
-      show(saved);
-      try {
-        disk.clearLeftovers(saved.flatMap(picturesOf));
-      } catch {
-        // Spare files only take up room. The next start tries again.
-      }
+  const actions = useMemo(() => {
+    const show = (next: readonly Scan[]): void => {
+      latest.current = next;
+      setAll(next);
     };
-    open().catch(() => setError("Your scans can't be opened right now. Close the app and open it again."));
-  }, [show]);
-
-  const value = useMemo<Library>(() => {
     const find = (id: string): Scan => {
       const scan = latest.current.find((item) => item.id === id);
       if (!scan) throw new Error("This scan was deleted.");
       return scan;
     };
+    /** Saves a scan as it is, and clears the pictures it no longer uses. */
     const save = async (scan: Scan): Promise<Scan> => {
       await disk.saveScan(scan);
-      const others = latest.current.filter((item) => item.id !== scan.id);
-      show([...others, scan].sort((a, b) => b.createdAt - a.createdAt));
+      const old = latest.current.find((item) => item.id === scan.id);
+      show([...latest.current.filter((item) => item.id !== scan.id), scan].sort((a, b) => b.createdAt - a.createdAt));
+      const used = picturesOf(scan);
+      if (old) discard(picturesOf(old).filter((name) => !used.includes(name)));
       return scan;
     };
-    const store = (scan: Omit<Scan, "changedAt"> & Partial<Scan>): Promise<Scan> => save({ ...scan, changedAt: nextChange(scan.changedAt ?? 0, Date.now()) });
+    /** Saves an edit. A name the app chose follows what can be seen on the pages. */
+    const edit = (id: string, change: (scan: Scan) => Scan): Promise<Scan> => {
+      const scan = find(id);
+      return save(revise(scan, change(scan), nextChange(scan.changedAt, Date.now())));
+    };
+    const renamed = (scan: Scan): Scan => (scan.named ? scan : { ...scan, title: nameFor(scan.kind, scan.pages, new Date(scan.createdAt)) });
     const drop = (scan: Scan): void => {
       show(latest.current.filter((item) => item.id !== scan.id));
-      disk.deleteFiles(filesOf(scan.pages));
+      discard(picturesOf(scan));
     };
-    const swapPage = async (scanId: string, page: Page): Promise<void> => {
-      const scan = find(scanId);
-      const old = scan.pages.filter((item) => item.id === page.id);
-      await store({ ...scan, pages: scan.pages.map((item) => (item.id === page.id ? page : item)) });
-      const kept = filesOf([page]);
-      disk.deleteFiles(filesOf(old).filter((name) => !kept.includes(name)));
+    const erase = async (id: string): Promise<void> => {
+      const scan = find(id);
+      await disk.removeScan(id, nextChange(scan.changedAt, Date.now()));
+      drop(scan);
+    };
+    /** Clears what was deleted too long ago to come back. */
+    const sweep = async (): Promise<void> => {
+      for (const scan of latest.current) {
+        const left = expire(scan, Date.now());
+        if (!left) await erase(scan.id);
+        else if (left !== scan) await edit(scan.id, () => left);
+      }
     };
     const pageOf = (scanId: string, pageId: string): Page => {
       const page = find(scanId).pages.find((item) => item.id === pageId);
@@ -110,102 +133,129 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
       const { source, filter, marks, signature } = page;
       const picture = `${disk.newId()}.jpg`;
       await disk.renderPage({ source, output: picture, filter, marks, signature });
-      await swapPage(scanId, { ...page, picture });
+      await edit(scanId, (scan) => {
+        const old = scan.pages.find(({ id }) => id === page.id);
+        const next = { ...scan, pages: scan.pages.map((item) => (item.id === page.id ? { ...page, picture } : item)) };
+        return old?.marks === marks ? next : renamed(next);
+      });
+    };
+
+    /** Reads new pages and puts them in a scan. Until that worked, they stay written down. */
+    const finish = async (intake: Intake, failed: number): Promise<Scan> => {
+      const { files, filter, toScan } = intake;
+      let made: readonly Page[] = [];
+      try {
+        await disk.saveIntake({ ...intake, tries: intake.tries + 1 });
+        await disk.settle(files);
+        const { pages, lost } = await readPages(files, {
+          read: (source) => (intake.tries >= MAX_TRIES ? plainPage(source) : makePage(source, filter)),
+          plain: plainPage,
+          onPage: (number) => setBusy(files.length > 1 ? `Reading page ${number} of ${files.length}` : "Reading the page"),
+        });
+        made = pages;
+        if (!pages.length) {
+          await disk.dropIntake(intake.id);
+          discard(files);
+          throw new Error("These pages can't be opened. Try scanning them again.");
+        }
+        const target = latest.current.find(({ id, deletedAt }) => id === toScan && deletedAt === null);
+        const kind = guessKind(pages, pages.flatMap(({ codes }) => codes));
+        const scan = target
+          ? await edit(target.id, (old) => {
+              const next = [...old.pages, ...pages];
+              // A long receipt often has its total on the second page.
+              const receipt = old.receipt?.total === null ? { ...old.receipt, total: receiptOn(next).total } : old.receipt;
+              return { ...old, receipt, kind: grownKind(old), pages: next };
+            })
+          : await save(newScan(kind, pages, [], kind === "receipt" ? receiptOn(pages) : null, new Date(intake.at)));
+        await disk.dropIntake(intake.id).catch(() => undefined); // the next start sees that it's done
+        discard(lost);
+        if (failed + lost.length) tell("Some pages were left out", lostText(failed + lost.length));
+        return scan;
+      } catch (caught) {
+        if (!made.length) throw caught;
+        discard(made.map(({ picture }) => picture));
+        throw new Error(SAFE);
+      } finally {
+        setBusy(null);
+      }
+    };
+
+    const open = async (): Promise<void> => {
+      const saved = await disk.loadScans();
+      const intakes = await disk.loadIntakes();
+      show(saved);
+      try {
+        disk.clearLeftovers([...saved.flatMap(picturesOf), ...intakes.flatMap(({ files }) => files)]);
+      } catch {
+        // Spare files only take up room. The next start tries again.
+      }
+      await sweep().catch(() => undefined);
+      for (const intake of intakes) {
+        if (isDone(intake, latest.current)) await disk.dropIntake(intake.id).catch(() => undefined);
+        else await finish(intake, 0).catch((caught: unknown) => problem("Your last scan isn't finished", caught));
+      }
     };
 
     return {
-      scans,
-      error,
-      busy,
-      add: async (from, toScan) => {
+      open,
+      add: async (from: Source, toScan?: string): Promise<Scan | null> => {
         const pick = { camera: disk.takePages, photos: disk.pickPhotos, files: () => disk.pickFiles(askPassword, setBusy) }[from];
-        const sources = await pick().catch((caught: unknown) => {
+        const { files, failed } = await pick().catch((caught: unknown) => {
           setBusy(null);
           throw caught;
         });
-        if (!sources.length) {
-          setBusy(null);
-          return null;
-        }
-        const made: { readonly page: Page; readonly codes: readonly Code[] }[] = [];
-        try {
-          // One page at a time keeps memory low on long scans.
-          for (const source of sources) {
-            setBusy(sources.length > 1 ? `Reading page ${made.length + 1} of ${sources.length}` : "Reading the page");
-            made.push(await makePage(source, from === "files" ? "original" : "clean")); // files are clean already
-          }
-          const pages = made.map(({ page }) => page);
-          const codes = made.flatMap((item) => item.codes);
-          if (toScan) {
-            const scan = find(toScan);
-            const all = [...scan.pages, ...pages];
-            // A long receipt often has its total on the second page.
-            const receipt = scan.receipt?.total === null ? { ...scan.receipt, total: receiptOn(all).total } : scan.receipt;
-            return await store({ ...scan, receipt, kind: scan.kind === "code" ? "document" : scan.kind, pages: all, codes: [...scan.codes, ...codes] });
-          }
-          const kind = guessKind(pages, codes);
-          const now = new Date();
-          return await store({ id: disk.newId(), kind, title: nameFor(kind, pages, now), createdAt: now.getTime(), pages, codes, receipt: kind === "receipt" ? receiptOn(pages) : null });
-        } catch (caught) {
-          disk.deleteFiles([...sources, ...filesOf(made.map(({ page }) => page))]);
-          throw caught;
-        } finally {
-          setBusy(null);
-        }
+        if (files.length) return finish({ id: disk.newId(), files, filter: from === "files" ? "original" : "clean", toScan: toScan ?? null, tries: 0, at: Date.now() }, failed); // files are clean already
+        setBusy(null);
+        return null;
       },
-      combine: async (id, otherId) => {
+      combine: async (id: string, otherId: string): Promise<void> => {
         const other = find(otherId);
         const pages: Page[] = [];
         try {
-          for (const page of other.pages) pages.push({ ...page, id: disk.newId(), source: await disk.copyFile(page.source), picture: await disk.copyFile(page.picture) });
-          const scan = find(id);
-          await store({ ...scan, kind: scan.kind === "code" ? "document" : scan.kind, pages: [...scan.pages, ...pages], codes: [...scan.codes, ...other.codes] });
+          for (const page of other.pages) pages.push({ ...page, id: disk.newId(), source: await disk.copyFile(page.source), picture: await disk.copyFile(page.picture), was: [] });
+          await edit(id, (scan) => ({ ...scan, kind: grownKind(scan), pages: [...scan.pages, ...pages], codes: [...scan.codes, ...other.codes] }));
         } catch (caught) {
-          disk.deleteFiles(filesOf(pages));
+          discard(picturesOf({ pages, deletedPages: [] }));
           throw caught;
         }
       },
-      addCode: async (code) => {
-        const now = new Date();
-        return store({ id: disk.newId(), kind: "code", title: suggestTitle("code", [], now), createdAt: now.getTime(), pages: [], codes: [code], receipt: null });
+      addCode: (code: Code): Promise<Scan> => save(newScan("code", [], [code], null, new Date())),
+      change: async (id: string, change: ScanEdit): Promise<void> => {
+        await edit(id, (scan) => {
+          const next = { ...scan, ...change, named: scan.named || change.title !== undefined };
+          const filled = next.kind === "receipt" && !next.receipt ? { ...next, receipt: receiptOn(next.pages) } : next;
+          return next.kind === scan.kind ? filled : renamed(filled);
+        });
       },
-      change: async (id, edit) => {
-        const next = { ...find(id), ...edit };
-        await store(next.kind === "receipt" && !next.receipt ? { ...next, receipt: receiptOn(next.pages) } : next);
-      },
-      editPage: (scanId, pageId, edit) => redraw(scanId, { ...pageOf(scanId, pageId), ...edit }),
-      turnPage: async (scanId, pageId) => {
+      nameAgain: async (id: string): Promise<void> => void (await edit(id, (scan) => renamed({ ...scan, named: false }))),
+      editPage: (scanId: string, pageId: string, change: PageEdit): Promise<void> => redraw(scanId, { ...pageOf(scanId, pageId), ...change }),
+      turnPage: async (scanId: string, pageId: string): Promise<void> => {
         const page = pageOf(scanId, pageId);
         const source = `${disk.newId()}.jpg`;
         await disk.turnRight(page.source, source);
         const { width, height, words } = await disk.readPage(source);
-        await redraw(scanId, { ...page, source, width, height, words, marks: page.marks.map(rotateBox), signature: page.signature && rotateSignature(page.signature) });
+        await redraw(scanId, { ...page, source, width, height, words, codes: page.codes.map((code) => ({ ...code, ...rotateBox(code) })), marks: page.marks.map(rotateBox), signature: page.signature && rotateSignature(page.signature) });
       },
-      removePage: async (scanId, pageId) => {
-        const scan = find(scanId);
-        await store({ ...scan, pages: scan.pages.filter((page) => page.id !== pageId) });
-        disk.deleteFiles(filesOf(scan.pages.filter((page) => page.id === pageId)));
-      },
-      remove: async (id) => {
-        const scan = find(id);
-        await disk.removeScan(id, nextChange(scan.changedAt, Date.now()));
-        drop(scan);
-      },
-      syncWith: async (cloud) => {
-        const deleted = await disk.loadDeleted();
+      removePage: async (scanId: string, pageId: string): Promise<void> => void (await edit(scanId, (scan) => withoutPage(scan, pageId, Date.now()))),
+      remove: async (id: string): Promise<void> => void (await edit(id, (scan) => ({ ...scan, deletedAt: Date.now() }))),
+      restorePage: async (scanId: string, pageId: string): Promise<void> => void (await edit(scanId, (scan) => withPage(scan, pageId))),
+      restore: async (id: string): Promise<void> => void (await edit(id, (scan) => ({ ...scan, deletedAt: null }))),
+      erasePage: async (scanId: string, pageId: string): Promise<void> => void (await edit(scanId, (scan) => withoutTrace(scan, [pageId]))),
+      erase,
+      syncWith: async (cloud: Cloud): Promise<SyncResult> => {
+        const gone = await disk.loadDeleted();
         const had = new Set(latest.current.map(({ id }) => id));
         const now = (id: string): Scan | undefined => latest.current.find((item) => item.id === id);
-        return sync(
+        const result = await sync(
           {
-            entries: () => [...deleted, ...latest.current.map((scan) => ({ id: scan.id, changedAt: scan.changedAt, scan }))],
+            entries: () => [...gone, ...latest.current.map((scan) => ({ id: scan.id, changedAt: scan.changedAt, scan }))],
             hasPicture: disk.hasFile,
             // The person may have edited or deleted the scan while this was running. The next sync sorts that out.
             apply: async (scan) => {
               const old = now(scan.id);
               if (old ? old.changedAt >= scan.changedAt : had.has(scan.id)) return;
               await save(scan);
-              const kept = filesOf(scan.pages);
-              if (old) disk.deleteFiles(filesOf(old.pages).filter((name) => !kept.includes(name)));
             },
             forget: async (id, changedAt) => {
               const old = now(id);
@@ -216,9 +266,20 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
           },
           cloud,
         );
+        await sweep();
+        return result;
       },
     };
-  }, [scans, error, busy, show]);
+  }, []);
+
+  useEffect(() => {
+    actions.open().catch(() => setError("Your scans can't be opened right now. Close the app and open it again."));
+  }, [actions]);
+
+  const value = useMemo<Library>(() => {
+    const { open: _open, ...rest } = actions;
+    return { scans: all?.filter(({ deletedAt }) => deletedAt === null) ?? null, deleted: all?.filter(({ deletedAt }) => deletedAt !== null) ?? [], error, busy, ...rest };
+  }, [actions, all, error, busy]);
 
   return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;
 }

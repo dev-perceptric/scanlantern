@@ -6,7 +6,7 @@ import { Button, Empty, Notice, Row, Rows, SectionTitle, Txt } from "@/component
 import { shareSpreadsheet } from "@/lib/disk";
 import { useLibrary } from "@/lib/library";
 import { money } from "@/lib/money";
-import { byMonth, receiptDay, receiptsCsv } from "@/lib/receipt-list";
+import { byMonth, copiesOf, receiptDay, receiptsCsv } from "@/lib/receipt-list";
 import { dayName, monthName, sumsText } from "@/lib/title";
 import { useTask } from "@/lib/use-scan";
 
@@ -34,9 +34,9 @@ export default function Receipts(): ReactNode {
               const total = scan.receipt?.total == null ? "No total" : money(scan.receipt.total, scan.receipt.currency);
               const date = dayName(receiptDay(scan));
               return (
-                <Row label={`${scan.title}, ${total}, ${date}`} onPress={() => router.push(`/scan/${scan.id}`)} right={<Txt kind="strong">{total}</Txt>}>
+                <Row label={`${scan.title}, ${total}, ${date}${copiesOf(scan, receipts).length ? ", maybe a copy" : ""}`} onPress={() => router.push(`/scan/${scan.id}`)} right={<Txt kind="strong">{total}</Txt>}>
                   <Txt kind="strong" numberOfLines={2}>{scan.title}</Txt>
-                  <Txt kind="small">{date}</Txt>
+                  <Txt kind="small">{copiesOf(scan, receipts).length ? `${date}. Maybe a copy` : date}</Txt>
                 </Row>
               );
             }}

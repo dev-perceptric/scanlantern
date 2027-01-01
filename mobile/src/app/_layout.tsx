@@ -33,6 +33,7 @@ function Screens(): ReactNode {
         <Stack.Screen name="codes" options={{ ...SHEET, title: "Scan a code" }} />
         <Stack.Screen name="receipts" options={{ title: "Receipts" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
+        <Stack.Screen name="trash" options={{ title: "Recently deleted" }} />
         <Stack.Screen name="licenses" options={{ title: "Font licenses" }} />
       </Stack>
     </NavigationTheme>

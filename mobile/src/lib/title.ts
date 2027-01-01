@@ -1,5 +1,6 @@
+import { contactFrom, contactTitle } from "./contact";
 import { money } from "./money";
-import { calmCase, shareableWords } from "./page";
+import { calmCase, linesOf, overlaps, shareableWords } from "./page";
 import { paragraphsOf, type Paragraph } from "./paragraphs";
 import { rowsOf, shopOf } from "./receipt";
 import { sumOf } from "./receipt-list";
@@ -17,6 +18,24 @@ export function suggestTitle(kind: Kind, lines: readonly string[], at: Date): st
   const shop = kind === "receipt" ? shopOf(lines) : null;
   const line = shop ?? (kind === "document" || kind === "card" ? lines.find((text) => (text.match(/\p{L}/gu) ?? []).length >= MIN_LETTERS) : undefined);
   return line ? calmCase(line).slice(0, MAX_TITLE).trim() : dated(kind, at);
+}
+
+/** A scan's own name, from what's on its pages. Words under a black box are never used. */
+export function nameFor(kind: Kind, pages: readonly Page[], at: Date): string {
+  const first = pages[0] ? shareableWords(pages[0]) : [];
+  if (kind === "receipt") return suggestTitle(kind, rowsOf(first), at);
+  const person = kind === "card" ? contactTitle(contactFrom(first)) : null;
+  return suggestTitle(kind, person ? [person] : pages.flatMap((page) => linesOf(shareableWords(page))), at);
+}
+
+const MIN_HIDDEN = 3;
+const wordList = (text: string): readonly string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** True when the name holds a word that's blacked out on a page and can't be read anywhere else in the scan. */
+export function hiddenInTitle({ title, pages }: Pick<Scan, "title" | "pages">): boolean {
+  const shown = new Set(pages.flatMap((page) => shareableWords(page).flatMap(({ text }) => wordList(text))));
+  const hidden = new Set(pages.flatMap(({ words, marks }) => words.filter((word) => marks.some((mark) => overlaps(mark, word))).flatMap(({ text }) => wordList(text))));
+  return wordList(title).some((word) => word.length >= MIN_HIDDEN && hidden.has(word) && !shown.has(word));
 }
 
 /** A name that works on any computer. */

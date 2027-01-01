@@ -12,8 +12,8 @@ interface SyncValue {
   readonly step: SyncStep;
   /** Returns what to tell the person when the choice couldn't be saved. */
   readonly setEnabled: (on: boolean) => string | null;
-  /** What deleting something means with the choice they made. */
-  readonly deleteText: string;
+  /** What deleting something for good means with the choice they made. */
+  readonly eraseText: string;
 }
 
 /** Edits come in bursts, so sync waits for a quiet moment. */
@@ -105,7 +105,7 @@ export function SyncProvider({ children }: { readonly children: ReactNode }): Re
         setOn(on);
         return null;
       },
-      deleteText: enabled ? "It's removed from iCloud and your other iPhones too. You can't undo this." : "It's removed from this iPhone for good.",
+      eraseText: enabled ? "It's removed from iCloud and your other iPhones too. You can't undo this." : "It's removed from this iPhone for good.",
     }),
     [enabled, step],
   );

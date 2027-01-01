@@ -8,10 +8,11 @@ import { Tray } from "@/components/Paper";
 import { Screen } from "@/components/Screen";
 import { Button, Card, Empty, Notice, RADIUS, Row, Tag, Txt } from "@/components/ui";
 import { sharePdf, sharePicture, shareWord } from "@/lib/disk";
+import { useLibrary } from "@/lib/library";
 import { shareableWords } from "@/lib/page";
 import { passwordProblem } from "@/lib/password";
 import { useTheme } from "@/lib/theme";
-import { fileName, paragraphsOn } from "@/lib/title";
+import { fileName, hiddenInTitle, paragraphsOn } from "@/lib/title";
 import { useScan, useTask } from "@/lib/use-scan";
 
 const SHEET_WIDTH = 200;
@@ -27,6 +28,8 @@ export default function Share(): ReactNode {
   const [locked, setLocked] = useState(false);
   const [password, setPassword] = useState("");
   const [tried, setTried] = useState(false);
+  const { nameAgain } = useLibrary();
+  const naming = useTask("The name didn't change");
   if (!scan?.pages.length) return <Screen><Empty icon="document" title="Nothing to share">This scan has no pages.</Empty></Screen>;
 
   const text = scan.pages.map((page) => paragraphsOn(scan, page));
@@ -53,6 +56,12 @@ export default function Share(): ReactNode {
           <PagePicture page={scan.pages[0]} label="The first page" width={Math.min(SHEET_WIDTH, (SHEET_HEIGHT * scan.pages[0].width) / scan.pages[0].height)} />
           <View><Tag icon={locked ? "lock" : "document"} lit={locked}>{`${fileName(scan.title)}.pdf`}</Tag></View>
         </Tray>
+        {hiddenInTitle(scan) ? (
+          <>
+            <Notice icon="warn" tone="warn">{"The name of this scan has a word you blacked out. It becomes the name of the file, so people would see it."}</Notice>
+            <Button title="Use a safe name" look="plain" icon="check" busy={naming.working} onPress={() => void naming.run(() => nameAgain(scan.id))} />
+          </>
+        ) : null}
         <Card>
           <Row right={<Switch accessibilityLabel="Ask for a password" value={locked} onValueChange={setLocked} trackColor={{ true: colors.toggle }} />}>
             <Txt kind="strong">Ask for a password</Txt>

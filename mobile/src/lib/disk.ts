@@ -5,8 +5,10 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import * as Sharing from "expo-sharing";
 import * as SQLite from "expo-sqlite";
+import { Image } from "react-native";
 import { scanKit, type Language, type ReadResult, type RenderRequest } from "../../modules/scan-kit";
 import { docx } from "./docx";
+import type { Intake } from "./intake";
 import type { Paragraph } from "./paragraphs";
 import type { Cloud, Entry } from "./sync";
 import type { Scan, Word } from "./types";
@@ -14,6 +16,8 @@ import type { Scan, Word } from "./types";
 export type { Language };
 
 const folder = new Directory(Paths.document, "scans");
+/** Where the camera leaves its pages. Whatever is still here when the app opens belongs to a scan that was interrupted. */
+const inbox = new Directory(folder, "new");
 const outbox = new Directory(Paths.cache, "share");
 
 export const newId = (): string => Crypto.randomUUID();
@@ -26,9 +30,10 @@ const db = (() => {
   return (): SQLite.SQLiteDatabase => {
     if (open) return open;
     folder.create({ intermediates: true, idempotent: true });
-    scanKit.protectFolder(folder.uri);
+    inbox.create({ idempotent: true });
+    [folder, inbox].forEach(({ uri }) => scanKit.protectFolder(uri));
     open = SQLite.openDatabaseSync("scans.db", {}, decodeURIComponent(folder.uri.replace("file://", "")));
-    open.execSync("pragma journal_mode = wal; create table if not exists scans (id text primary key, created_at integer not null, changed_at integer not null, data text);");
+    open.execSync("pragma journal_mode = wal; create table if not exists scans (id text primary key, created_at integer not null, changed_at integer not null, data text); create table if not exists intakes (id text primary key, data text not null);");
     return open;
   };
 })();
@@ -52,6 +57,32 @@ export async function loadDeleted(): Promise<readonly Entry[]> {
   return rows.map((row) => ({ id: row.id, changedAt: row.changed_at, scan: null }));
 }
 
+/** Writes down pages that still have to be read. */
+export async function saveIntake(intake: Intake): Promise<void> {
+  await db().runAsync("insert or replace into intakes (id, data) values (?, ?)", intake.id, JSON.stringify(intake));
+}
+
+export async function dropIntake(id: string): Promise<void> {
+  await db().runAsync("delete from intakes where id = ?", id);
+}
+
+/** Pages that were never finished, with any the camera took just before the app was closed. */
+export async function loadIntakes(): Promise<readonly Intake[]> {
+  const rows = await db().getAllAsync<{ data: string }>("select data from intakes order by rowid");
+  const known = rows.map(({ data }) => JSON.parse(data) as Intake); // written only by saveIntake
+  const claimed = new Set(known.flatMap(({ files }) => files));
+  const loose = inbox.list().map(({ name }) => name).filter((name) => name.endsWith(".jpg") && !claimed.has(name)).sort();
+  return loose.length ? [...known, { id: newId(), files: loose, filter: "clean", toScan: null, tries: 0, at: Date.now() }] : known;
+}
+
+/** Moves new camera pages next to the others. */
+export async function settle(names: readonly string[]): Promise<void> {
+  for (const name of names) {
+    const file = new File(inbox, name);
+    if (file.exists) await file.move(new File(folder, name));
+  }
+}
+
 /** Clears pictures no scan uses, left behind when the app was closed in the middle of something. */
 export function clearLeftovers(used: readonly string[]): void {
   const keep = new Set(used);
@@ -73,27 +104,58 @@ export const hasCamera = (): boolean => scanKit.hasCamera();
 
 const nameOf = (uri: string): string => decodeURIComponent(uri.split("/").pop() ?? "");
 
-/** Opens the document camera. Returns the file names of the new pages. */
-export async function takePages(): Promise<readonly string[]> {
+export interface Picked {
+  /** The file names of the new pages. */
+  readonly files: readonly string[];
+  /** How many pictures or pages couldn't be opened. */
+  readonly failed: number;
+}
+const NOTHING: Picked = { files: [], failed: 0 };
+
+/** Opens the document camera. */
+export async function takePages(): Promise<Picked> {
   db();
-  return (await scanKit.scanPages(folder.uri)).map(nameOf);
+  return { files: (await scanKit.scanPages(inbox.uri)).map(nameOf), failed: 0 };
+}
+
+/** Saves pictures one at a time, since full-size photos use a lot of memory. One that can't be opened doesn't stop the others. */
+class Saver {
+  private readonly files: string[] = [];
+  private readonly errors: unknown[] = [];
+
+  async save(make: (output: string) => Promise<void>): Promise<void> {
+    const name = `${newId()}.jpg`;
+    try {
+      await make(fileUri(name));
+      this.files.push(name);
+    } catch (error) {
+      this.skip(error);
+    }
+  }
+
+  skip(error: unknown): void {
+    this.errors.push(error);
+  }
+
+  /** Throws the first problem when nothing could be opened. */
+  result(): Picked {
+    if (!this.files.length && this.errors.length) throw this.errors[0];
+    return { files: this.files, failed: this.errors.length };
+  }
 }
 
 /** Lets the person pick photos. iOS shows the picker itself, so the app never sees the rest of the library. */
-export async function pickPhotos(): Promise<readonly string[]> {
+export async function pickPhotos(): Promise<Picked> {
   db();
   const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true, orderedSelection: true });
-  if (picked.canceled) return [];
-  const names: string[] = [];
-  // One at a time: full-size photos use a lot of memory.
-  for (const asset of picked.assets) {
-    const name = `${newId()}.jpg`;
-    await scanKit.importPhoto(asset.uri, fileUri(name));
-    const copy = new File(asset.uri);
+  if (picked.canceled) return NOTHING;
+  const saver = new Saver();
+  for (const { uri } of picked.assets) {
+    await saver.save((output) => scanKit.importPhoto(uri, output));
+    const copy = new File(uri);
     if (copy.exists) copy.delete();
-    names.push(name);
   }
-  return names;
+  return saver.result();
 }
 
 /** Asks for the password of a locked PDF. Null means the person gave up. */
@@ -112,32 +174,27 @@ async function openPdf(file: string, name: string, ask: AskPassword): Promise<{ 
 }
 
 /** Opens PDFs and pictures from the Files app. Each PDF page becomes a picture, so a black box removes what's under it. */
-export async function pickFiles(ask: AskPassword, progress: (text: string) => void): Promise<readonly string[]> {
+export async function pickFiles(ask: AskPassword, progress: (text: string) => void): Promise<Picked> {
   db();
   const picked = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "image/*"], multiple: true });
-  if (picked.canceled) return [];
-  const names: string[] = [];
-  const save = async (make: (output: string) => Promise<void>): Promise<void> => {
-    const name = `${newId()}.jpg`;
-    await make(fileUri(name));
-    names.push(name);
-  };
+  if (picked.canceled) return NOTHING;
+  const saver = new Saver();
   try {
     for (const { uri, name, mimeType } of picked.assets) {
       if (mimeType !== "application/pdf" && !name.toLowerCase().endsWith(".pdf")) {
-        await save((output) => scanKit.importPhoto(uri, output));
+        await saver.save((output) => scanKit.importPhoto(uri, output));
         continue;
       }
-      const pdf = await openPdf(uri, name, ask);
+      const pdf = await openPdf(uri, name, ask).catch((error: unknown) => {
+        saver.skip(error);
+        return null;
+      });
       for (let index = 0; pdf && index < pdf.pages; index += 1) {
         progress(`Opening page ${index + 1} of ${pdf.pages}`);
-        await save((output) => scanKit.pdfPage(uri, index, pdf.password, output));
+        await saver.save((output) => scanKit.pdfPage(uri, index, pdf.password, output));
       }
     }
-    return names;
-  } catch (error) {
-    deleteFiles(names);
-    throw error;
+    return saver.result();
   } finally {
     // The picker hands over copies, and a locked PDF shouldn't stay behind in one.
     picked.assets.map(({ uri }) => new File(uri)).forEach((copy) => copy.exists && copy.delete());
@@ -152,6 +209,11 @@ export async function copyFile(name: string): Promise<string> {
 }
 
 export const readPage = (name: string): Promise<ReadResult> => scanKit.read(fileUri(name));
+
+export async function sizeOf(name: string): Promise<{ readonly width: number; readonly height: number }> {
+  const { width, height } = await Image.getSize(fileUri(name));
+  return { width, height };
+}
 
 export const turnRight = (from: string, to: string): Promise<void> => scanKit.turnRight(fileUri(from), fileUri(to));
 

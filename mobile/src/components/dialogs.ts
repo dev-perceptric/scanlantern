@@ -1,4 +1,5 @@
 import { Alert, Platform } from "react-native";
+import { KEEP_DAYS } from "@/lib/versions";
 
 export function tell(title: string, text: string): void {
   if (Platform.OS === "web") window.alert(`${title}\n${text}`);
@@ -15,7 +16,10 @@ export function askPassword(file: string, wrong: boolean): Promise<string | null
   return new Promise((resolve) => Alert.prompt(title, text, [{ text: "Cancel", style: "cancel", onPress: () => resolve(null) }, { text: "Open", onPress: (password?: string) => resolve(password ?? "") }], "secure-text"));
 }
 
-/** Asks before something that can't be undone. */
+/** What happens to something that was just deleted. */
+export const DELETE_TEXT = `You can bring it back for ${KEEP_DAYS} days. It waits in Settings, under Recently deleted.`;
+
+/** Asks before deleting. */
 export function confirmDelete(title: string, text: string, go: () => void): void {
   if (Platform.OS === "web") {
     if (window.confirm(`${title}\n${text}`)) go();

@@ -16,6 +16,10 @@ One camera button. Point it at something on paper, and the app works out what it
 - **Every scan** can be named, searched, signed, shared, and sent with a password.
 - **Face ID lock** for the app.
 
+- **Recently deleted:** scans and pages can come back for 30 days, on every synced iPhone.
+- **Interrupted scans:** new pages are written down (`intake.ts`) before they're read, and the next start finishes them. A page that can't be read stays as a picture.
+- **Names:** a name the app chose never uses blacked-out words. When a typed name has one, the share screen says so.
+
 ## Later
 
 1. Whiteboards and book pages.
@@ -33,7 +37,7 @@ One camera button. Point it at something on paper, and the app works out what it
 - `mobile/` holds the app: Expo, TypeScript and Expo Router. It has its own `package.json`, so the website's build never installs it.
 - `mobile/modules/scan-kit` is our small Swift module on Apple's own tools: VisionKit (camera), Vision (text, codes, page edges), Core Image (clean-up) and Core Graphics (PDF, password).
 - Scans are listed in SQLite. Page pictures are files in the app's own folder.
-- `src/lib/sync.ts` holds the sync rules, and `CloudFolder.swift` the iCloud folder. It has one small file per scan, `<id>~<changed at>.json`, or `.gone` after a delete, plus the pictures. Files never change once written. The newest change to a scan wins, pictures arrive before the scan shows up, and a missing file never counts as a delete.
+- `src/lib/sync.ts` holds the sync rules, and `CloudFolder.swift` the iCloud folder. It has one small file per scan, `<id>~<changed at>.json`, or `.gone` after a delete, plus the pictures. Files never change once written. Each part of a scan keeps its newest edit (`versions.ts`), so a new name on one phone and a new total on another are both kept. When one page is edited on two phones, the version with more black boxes stays, then the newest, and the other goes to Recently deleted. Pictures arrive before the scan shows up, and a missing file never counts as a delete.
 - App ID: `com.scanlantern.app`. App Store name: ScanLantern: PDF & ID Scanner.
 
 ## Before sync works on real phones

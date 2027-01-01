@@ -6,6 +6,7 @@ import { useLock } from "@/components/Lock";
 import { Screen } from "@/components/Screen";
 import { Card, Icon, Notice, Row, Rows, SectionTitle, Txt } from "@/components/ui";
 import { useSync, type SyncStep } from "@/lib/sync-state";
+import { KEEP_DAYS } from "@/lib/versions";
 import { THEMES, useTheme, type ThemeChoice } from "@/lib/theme";
 
 const THEME_LABEL: Readonly<Record<ThemeChoice, string>> = { auto: "Auto, like your iPhone", day: "Day", night: "Night" };
@@ -36,6 +37,12 @@ export default function Settings(): ReactNode {
       </Card>
       {note ? <Notice>{note}</Notice> : null}
       <Txt kind="small">{"There's no ScanLantern account and no tracking. If your iPhone backs up to iCloud, your scans are part of that backup."}</Txt>
+      <Card>
+        <Row label="Recently deleted" onPress={() => router.push("/trash")}>
+          <Txt kind="strong">Recently deleted</Txt>
+          <Txt kind="small">{`Scans and pages wait here for ${KEEP_DAYS} days.`}</Txt>
+        </Row>
+      </Card>
       <SectionTitle>iCloud</SectionTitle>
       <Card>
         <Row right={<Switch accessibilityLabel="Sync with iCloud" value={sync.enabled} onValueChange={(on) => setSyncNote(sync.setEnabled(on))} trackColor={{ true: colors.toggle }} />}>

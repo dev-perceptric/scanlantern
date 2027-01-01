@@ -8,7 +8,7 @@ import type { Page, Word } from "../src/lib/types";
 
 /** Each row is its text, and how tall its letters are. */
 const words = (...rows: readonly (readonly [string, number?])[]): readonly Word[] => rows.flatMap(([row, h = 0.04], line) => row.split(" ").map((text, at) => ({ text, line, x: at * 0.1, y: line * 0.09, w: 0.09, h })));
-const page = (list: readonly Word[], width = 1050, height = 600): Page => ({ id: "p", source: "s", picture: "r", width, height, filter: "clean", marks: [], signature: null, words: list });
+const page = (list: readonly Word[], width = 1050, height = 600): Page => ({ id: "p", source: "s", picture: "r", width, height, filter: "clean", marks: [], signature: null, words: list, codes: [], changedAt: 0, was: [] });
 
 const CARD = words(["NORTHWIND LLC", 0.05], ["Anna Sample", 0.08], ["Head of Sales"], ["M: +1 (555) 010-0199"], ["Fax 555 010 0100"], ["anna@northwind.example"], ["www.northwind.example"], ["12 Market Street, Suite 4"], ["Springfield, IL 62701"]);
 

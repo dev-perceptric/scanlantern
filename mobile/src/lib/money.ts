@@ -23,16 +23,18 @@ const NO_CENTS = ["JPY", "KRW", "VND", "CLP", "ISK", "IDR"];
 const THOUSANDTHS = ["KWD", "BHD", "OMR", "JOD", "TND"];
 const decimalsOf = (currency: string | null): number => (currency && NO_CENTS.includes(currency) ? 0 : currency && THOUSANDTHS.includes(currency) ? 3 : 2);
 
-/** The currency printed on the paper, or the usual one where the phone is set to. */
-export function findCurrency(rows: readonly string[], region: string): string | null {
+/** The currency printed in the text, or null. */
+export function printedCurrency(text: string, region: string): string | null {
   const home = MONEY_OF[region] ?? null;
-  const text = rows.join("\n");
   const code = CODE_BY_AMOUNT.exec(text);
   if (code) return code[1] ?? code[2];
   const shared = SIGNS.find(([sign]) => sign.test(text))?.[1];
-  if (!shared) return home;
+  if (!shared) return null;
   return home && shared.includes(home) ? home : shared[0];
 }
+
+/** The currency printed on the paper, or the usual one where the phone is set to. */
+export const findCurrency = (rows: readonly string[], region: string): string | null => printedCurrency(rows.join("\n"), region) ?? MONEY_OF[region] ?? null;
 
 const AMOUNTS = /\d{1,3}(?: \d{3})+,\d{2}(?!\d)|\d[\d.,']*/g;
 
@@ -44,6 +46,9 @@ export function readAmount(text: string, currency: string | null): number | null
   const whole = (cents ? found.slice(0, cents.index) : found).replace(/\D/g, "");
   return Number(`${whole}.${cents?.[1] ?? 0}`);
 }
+
+/** True for an amount written as money back: "-5.00", "5.00-" or "(5.00)". */
+export const isMinus = (text: string): boolean => /(?:^|\s)[-−–]\s?\p{Sc}?\s?\d[\d.,]*\D*$|\d[-−]\s*$|\(\p{Sc}?\s?\d[\d.,]*\)\s*$|\p{Sc}[-−]\d[\d.,]*\s*$/u.test(text);
 
 export const hasCents = (text: string): boolean => /\d[.,]\d{2}(?!\d)/.test(text);
 

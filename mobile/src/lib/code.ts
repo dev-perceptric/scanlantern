@@ -33,8 +33,11 @@ function asLink(value: string): URL | null {
   }
 }
 
-/** One field of a Wi-Fi code. Special characters are written with a backslash in front. */
-const wifiField = (value: string, name: string): string => (new RegExp(`(?:^WIFI:|;)${name}:((?:\\\\.|[^;\\\\])*)`, "i").exec(value)?.[1] ?? "").replace(/\\(.)/g, "$1");
+/** One field of a Wi-Fi code. Special characters have a backslash in front, and some codes put quote marks around the whole field. */
+function wifiField(value: string, name: string): string {
+  const found = new RegExp(`(?:^WIFI:|;)${name}:(?:"((?:\\\\.|[^"\\\\])+)"(?=;|$)|((?:\\\\.|[^;\\\\])*))`, "i").exec(value);
+  return (found?.[1] ?? found?.[2] ?? "").replace(/\\(.)/g, "$1");
+}
 
 export function readCode({ value, format }: Code): CodeContent {
   const text = value.trim();

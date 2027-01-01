@@ -39,6 +39,20 @@ export interface Page {
   readonly marks: readonly Box[];
   readonly signature: Signature | null;
   readonly words: readonly Word[];
+  readonly codes: readonly PageCode[];
+  /** When this page last changed, was deleted or came back. */
+  readonly changedAt: number;
+  /** Earlier pictures of this page. They show whether another phone's version is older, or a separate edit. */
+  readonly was: readonly string[];
+}
+
+/** A page someone deleted. It can come back for a while. */
+export interface DeletedPage extends Page {
+  readonly deletedAt: number;
+  /** Where it was in the scan. */
+  readonly place: number;
+  /** True for the other version of a page that two phones changed at the same time. */
+  readonly version?: boolean;
 }
 
 export interface Code {
@@ -47,6 +61,9 @@ export interface Code {
   readonly format: string;
 }
 
+/** A code and its place on the page. */
+export interface PageCode extends Code, Box {}
+
 export const KINDS = ["document", "id", "receipt", "card", "code"] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -54,19 +71,35 @@ export type Kind = (typeof KINDS)[number];
 export interface Receipt {
   /** Such as "2026-12-05". */
   readonly date: string | null;
+  /** Below zero for a refund. */
   readonly total: number | null;
   /** Such as "USD". */
   readonly currency: string | null;
+  /** The person said this one isn't a copy of another receipt. */
+  readonly counted?: boolean;
 }
+
+/** The parts of a scan that can change on their own. */
+export const PARTS = ["title", "kind", "receipt", "deletedAt", "order"] as const;
+export type Part = (typeof PARTS)[number];
 
 export interface Scan {
   readonly id: string;
   readonly kind: Kind;
   readonly title: string;
+  /** True once the person typed the name. Otherwise it follows what's on the pages. */
+  readonly named: boolean;
   readonly createdAt: number;
-  /** When two phones disagree, the later change wins. */
   readonly changedAt: number;
+  /** When each part changed, so edits from two phones can be put together. */
+  readonly stamps: Readonly<Partial<Record<Part, number>>>;
+  /** When it was deleted, or null. */
+  readonly deletedAt: number | null;
   readonly pages: readonly Page[];
+  readonly deletedPages: readonly DeletedPage[];
+  /** Ids of pages that are gone for good, so an older copy can't bring them back. */
+  readonly gonePages: readonly string[];
+  /** Codes read with the live camera. Codes on paper belong to their page. */
   readonly codes: readonly Code[];
   /** Kept when the kind changes, so changing it back loses nothing. */
   readonly receipt: Receipt | null;

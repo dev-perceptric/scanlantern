@@ -36,9 +36,17 @@ export function sumOf(scans: readonly Scan[]): readonly Sum[] {
   return [...amounts].map(([currency, list]) => ({ currency, total: addUp(list, currency) })).sort((a, b) => (a.currency ?? "").localeCompare(b.currency ?? ""));
 }
 
+/** Other receipts with the same shop, day and total. Two bus tickets can look alike too, so the person decides. */
+export function copiesOf(scan: Scan, scans: readonly Scan[]): readonly Scan[] {
+  const shop = ({ title }: Scan): string => title.trim().toLowerCase();
+  const { receipt } = scan;
+  if (!receipt?.date || receipt.total === null || receipt.counted) return [];
+  return scans.filter((other) => other.id !== scan.id && other.kind === "receipt" && other.receipt && !other.receipt.counted && other.receipt.date === receipt.date && other.receipt.total === receipt.total && other.receipt.currency === receipt.currency && shop(other) === shop(scan));
+}
+
 /** A spreadsheet runs text that starts like a formula, so that text gets a mark in front. */
 function cell(text: string): string {
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  const safe = /^[=+\-@\t\r]/.test(text) && !/^-\d+(\.\d+)?$/.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

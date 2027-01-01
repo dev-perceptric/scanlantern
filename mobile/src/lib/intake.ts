@@ -1,0 +1,42 @@
+// New pages on their way into a scan. They're written down first, so a scan that gets interrupted is finished the next time the app opens.
+import type { Filter, Page, Scan } from "./types";
+
+export interface Intake {
+  readonly id: string;
+  /** Pictures already saved on this phone. */
+  readonly files: readonly string[];
+  readonly filter: Filter;
+  /** The scan they're added to, or null for a new one. */
+  readonly toScan: string | null;
+  /** How often the app started reading them. */
+  readonly tries: number;
+  readonly at: number;
+}
+
+/** After this many interrupted tries, pages are kept as plain pictures, in case reading them is what closes the app. */
+export const MAX_TRIES = 2;
+
+interface Steps {
+  readonly read: (source: string) => Promise<Page>;
+  /** The page as a picture only, without reading it. */
+  readonly plain: (source: string) => Promise<Page>;
+  readonly onPage: (number: number) => void;
+}
+
+/** Makes a page of each picture, one at a time to keep memory low. One that can't be read stays as a picture, and "lost" lists those that can't be opened at all. */
+export async function readPages(files: readonly string[], { read, plain, onPage }: Steps): Promise<{ readonly pages: readonly Page[]; readonly lost: readonly string[] }> {
+  const pages: Page[] = [];
+  const lost: string[] = [];
+  for (const [index, source] of files.entries()) {
+    onPage(index + 1);
+    try {
+      pages.push(await read(source).catch(() => plain(source)));
+    } catch {
+      lost.push(source);
+    }
+  }
+  return { pages, lost };
+}
+
+/** True when its pages already reached a scan, and only the note about them was left behind. */
+export const isDone = ({ files }: Intake, scans: readonly Scan[]): boolean => scans.some(({ pages, deletedPages }) => [...pages, ...deletedPages].some(({ source }) => files.includes(source)));

@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { CodeCard } from "@/components/CodeCard";
 import { ContactCard } from "@/components/ContactCard";
-import { confirmDelete, problem } from "@/components/dialogs";
+import { confirmDelete, DELETE_TEXT, problem } from "@/components/dialogs";
 import { BarIcon } from "@/components/header";
 import { PagePicture } from "@/components/PagePicture";
 import { Tray } from "@/components/Paper";
@@ -12,8 +12,8 @@ import { Screen } from "@/components/Screen";
 import { Button, Empty, Notice, Icon, RADIUS, Row, Rows, Tag, Txt } from "@/components/ui";
 import { hasCamera } from "@/lib/disk";
 import { useLibrary } from "@/lib/library";
-import { useSync } from "@/lib/sync-state";
 import { useTheme } from "@/lib/theme";
+import { codesOf } from "@/lib/page";
 import { detailOf } from "@/lib/title";
 import { useScan, useTask } from "@/lib/use-scan";
 
@@ -31,7 +31,6 @@ export default function ScanScreen(): ReactNode {
   const router = useRouter();
   const { add, change, remove, busy } = useLibrary();
   const { colors, dark } = useTheme();
-  const { deleteText } = useSync();
   const { width } = useWindowDimensions();
   const adding = useTask("That page didn't work");
   const [title, setTitle] = useState<string | null>(null);
@@ -44,7 +43,7 @@ export default function ScanScreen(): ReactNode {
     if (next && next !== scan.title) void change(scan.id, { title: next }).catch((error: unknown) => problem("The name didn't save", error));
   };
   const askDelete = (): void =>
-    confirmDelete("Delete this scan?", deleteText, () => {
+    confirmDelete("Delete this scan?", DELETE_TEXT, () => {
       router.back();
       void remove(scan.id).catch((error: unknown) => problem("The scan wasn't deleted", error));
     });
@@ -58,7 +57,7 @@ export default function ScanScreen(): ReactNode {
           <Tag icon={scan.kind}>{detailOf(scan)}</Tag>
         </View>
 
-        {scan.codes.map((code) => <CodeCard key={code.value} code={code} />)}
+        {codesOf(scan).map((code) => <CodeCard key={code.value} code={code} />)}
 
         {scan.kind === "receipt" ? <ReceiptFields scan={scan} /> : null}
         {scan.kind === "card" ? <ContactCard scan={scan} /> : null}
