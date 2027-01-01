@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { askBackupPassword, askPassword, problem, tell } from "@/components/dialogs";
 import { guessKind } from "./detect";
+import { contactOf, contactTitle } from "./contact";
 import * as disk from "./disk";
 import { isDone, MAX_TRIES, picturesIn, readPages, type Crop, type Intake } from "./intake";
 import { rotateBox, rotateItem, shareableWords } from "./page";
@@ -140,7 +141,11 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
       const scan = find(id);
       return save(revise(scan, change(scan), nextChange(scan.changedAt, Date.now())));
     };
-    const renamed = (scan: Scan): Scan => (scan.named ? scan : { ...scan, title: nameFor(scan.kind, scan.pages, new Date(scan.createdAt)) });
+    const renamed = (scan: Scan): Scan => {
+      if (scan.named) return scan;
+      const typed = scan.kind === "card" && scan.contact ? contactTitle(contactOf(scan)) : null;
+      return { ...scan, title: typed ?? nameFor(scan.kind, scan.pages, new Date(scan.createdAt)) };
+    };
     const drop = (scan: Scan): void => {
       show(latest.current.filter((item) => item.id !== scan.id));
       discard(picturesOf(scan));
@@ -276,7 +281,7 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
         await edit(id, (scan) => {
           const next = { ...scan, ...change, named: scan.named || change.title !== undefined };
           const filled = next.kind === "receipt" && !next.receipt ? { ...next, receipt: receiptOn(next.pages) } : next;
-          return next.kind === scan.kind ? filled : renamed(filled);
+          return next.kind === scan.kind && next.contact === scan.contact ? filled : renamed(filled);
         });
       },
       nameAgain: async (id: string): Promise<void> => void (await edit(id, (scan) => renamed({ ...scan, named: false }))),
