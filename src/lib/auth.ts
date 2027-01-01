@@ -98,7 +98,7 @@ export async function getSession(): Promise<SessionRow | undefined> {
   const [row] = await sql`
     select u.id, u.email, u.name, u.totp_enabled, u.is_admin, s.pending_2fa, s.workspace_id, s.view_as
     from sessions s join users u on u.id = s.user_id
-    where s.id = ${sha256(token)} and s.expires_at > now()`;
+    where s.id = ${sha256(token)} and s.kind = 'web' and s.expires_at > now()`;
   if (!row) return undefined;
   const isAdmin = Boolean(row.is_admin);
   return {

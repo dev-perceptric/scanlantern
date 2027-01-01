@@ -8,8 +8,8 @@ We build them in this order, one at a time. Each one ships, gets tested and is d
 | 2 | Ticket sync (Jira, Linear, GitHub) | 018_tickets.sql | Pro and up |
 | 3 | Free tools | 019_free_tools.sql | Public, no account |
 | 4 | Admin panel | 020_admin.sql | You only |
-| 5 | Cloud checks (AWS, Azure, Google Cloud) | 021_cloud.sql | Pro and up |
-| 6 | Trust page | 022_trust.sql | Starter and up |
+| 5 | Cloud checks (AWS, Azure, Google Cloud) | 022_cloud.sql | Pro and up |
+| 6 | Trust page | 023_trust.sql | Starter and up |
 
 Every feature follows the house rules: the TypeScript style hook, sealed secrets (`src/lib/crypto.ts`), `audit_log` rows for every change, rate limits, light and dark screenshots, and tests in `tests/`.
 
@@ -216,7 +216,7 @@ Prowler (open source, Apache-2.0) runs inside the worker image. It supports AWS,
 ### Build steps
 
 1. **Before coding:** a ScanLantern AWS account with one IAM user whose only right is `sts:AssumeRole`. You create it; I give you the exact policy.
-2. **Migration 021:**
+2. **Migration 022:**
    - `cloud_accounts` table: workspace_id, provider, display name, sealed credentials, status, last_checked_at, last_error.
    - Allow `scanner = 'cloud'` and a `cloud_account_id` on findings, alongside `target_id`.
 3. **Connect flow** at `/app/cloud`: pick a provider, follow the steps, then "Test connection" runs one read call before saving.
@@ -256,7 +256,7 @@ A test AWS account with a public S3 bucket and an Azure test subscription each s
 
 ### Build steps
 
-1. **Migration 022:**
+1. **Migration 023:**
    - `trust_pages` table: workspace_id, slug, enabled, show_counts, title, intro, noindex, created_at.
    - `trust_page_targets` table: page_id, target_id, sort order.
 2. **Settings screen** at `/app/trust`: turn on, choose a slug, pick targets, preview.

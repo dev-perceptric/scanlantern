@@ -25,6 +25,7 @@ import { evidenceHousekeeping, evidenceTick, failInterruptedPacks } from "./evid
 import { ticketHousekeeping, ticketTick } from "./tickets";
 import { purgeArchivedTargets } from "../src/lib/evidence";
 import { purgeToolResults } from "../src/lib/tools/purge";
+import { deleteExpiredSessions } from "../src/lib/mobile-session";
 import { reportStatus } from "./status";
 import { syncNessus } from "./nessus-sync";
 import { findSubdomains, scanApi, scanNuclei, scanPorts, scanSsl, scanZap } from "./tools";
@@ -437,9 +438,9 @@ async function statusLane(): Promise<void> {
   setTimeout(() => void statusLane(), STATUS_EVERY_MS);
 }
 
-/** Slow chores: stuck and expired evidence packs, removed-target history past its keep time, and old free tool results. Runs hourly. */
+/** Slow chores: stuck and expired evidence packs, removed-target history past its keep time, old free tool results, and logins that ran out. Runs hourly. */
 async function hourlyChores(): Promise<void> {
-  await Promise.all([evidenceHousekeeping(), purgeArchivedTargets(), ticketHousekeeping(), purgeToolResults()]).catch((error: unknown) => log(`hourly chores error: ${error instanceof Error ? error.message : String(error)}`));
+  await Promise.all([evidenceHousekeeping(), purgeArchivedTargets(), ticketHousekeeping(), purgeToolResults(), deleteExpiredSessions()]).catch((error: unknown) => log(`hourly chores error: ${error instanceof Error ? error.message : String(error)}`));
   setTimeout(() => void hourlyChores(), HOURLY_CHORES_MS);
 }
 
