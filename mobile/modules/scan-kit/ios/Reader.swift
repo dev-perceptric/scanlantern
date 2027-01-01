@@ -5,6 +5,10 @@ import Vision
 enum Reader {
   static func read(_ image: CGImage) throws -> [String: Any] {
     let codes = VNDetectBarcodesRequest()
+    #if targetEnvironment(simulator)
+    // The newest code reader needs a real iPhone's chip and finds nothing in the simulator.
+    if let oldest = VNDetectBarcodesRequest.supportedRevisions.min() { codes.revision = oldest }
+    #endif
     var text = textRequest(corrected: true)
     try VNImageRequestHandler(cgImage: image).perform([text, codes])
 

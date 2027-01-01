@@ -2,6 +2,7 @@
 import CoreImage
 import PDFKit
 import UIKit
+import Vision
 
 var failures = 0
 func check(_ ok: Bool, _ what: String) {
@@ -65,6 +66,18 @@ let qrPage = Pictures.redraw(blank, size: size) { canvas in
   UIGraphicsPopContext()
 }
 try Pictures.save(qrPage, to: file("qr.jpg"))
+// Shows whether a failure comes from the picture, the simulator or the app.
+let qrPicture = try Pictures.load(file("qr.jpg"))
+let plainFinds = CIDetector(ofType: CIDetectorTypeQRCode, context: nil)?.features(in: CIImage(cgImage: qrPicture)).compactMap { ($0 as? CIQRCodeFeature)?.messageString } ?? []
+print("note: Core Image finds \(plainFinds)")
+for revision in VNDetectBarcodesRequest.supportedRevisions {
+  let request = VNDetectBarcodesRequest()
+  request.revision = revision
+  do {
+    try VNImageRequestHandler(cgImage: qrPicture).perform([request])
+    print("note: Vision revision \(revision) finds \((request.results ?? []).map { "\($0.payloadStringValue ?? "nothing") at \($0.boundingBox)" })")
+  } catch { print("note: Vision revision \(revision) fails: \(error)") }
+}
 let codes = try Reader.read(try Pictures.load(file("qr.jpg")))["codes"] as? [[String: Any]] ?? []
 let corner = codes.first.map { ($0["x"] as? CGFloat ?? 0, $0["y"] as? CGFloat ?? 0) }
 check(codes.first?["value"] as? String == "https://example.com/maria", "reads a code on the page")
