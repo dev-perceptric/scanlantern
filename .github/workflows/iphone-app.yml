@@ -30,18 +30,24 @@ jobs:
           device=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
           echo "device=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
+          xcrun simctl bootstatus "$device" -b > /dev/null
           modules/scan-kit/tests/run.sh "$device"
+      # The app still builds when a page test fails, so one run shows both results.
       - run: npx expo prebuild --platform ios --no-install
+        if: ${{ !cancelled() }}
       - run: pod install
+        if: ${{ !cancelled() }}
         working-directory: mobile/ios
       - name: Build for the simulator
+        id: build
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           xcodebuild -workspace ios/ScanLantern.xcworkspace -scheme ScanLantern -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E " error: |BUILD FAILED" build.log | sort -u | head -40; exit 1; }
       - name: Open it and take a picture
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           xcrun simctl install "$device" build/Build/Products/Release-iphonesimulator/ScanLantern.app
           xcrun simctl launch "$device" com.scanlantern.app

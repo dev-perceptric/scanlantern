@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import UIKit
 
 // The same shapes as src/lib/types.ts. Boxes are 0 to 1 from the top left.
 
