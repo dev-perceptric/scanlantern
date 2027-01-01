@@ -4,9 +4,11 @@ import VisionKit
 
 public final class ScanKitModule: Module {
   private var camera: CameraSession?
+  private var watcher: CloudWatcher?
 
   public func definition() -> ModuleDefinition {
     Name("ScanKit")
+    Events("onCloudChange")
 
     Function("hasCamera") { () -> Bool in
       VNDocumentCameraViewController.isSupported
@@ -63,6 +65,48 @@ public final class ScanKitModule: Module {
     Function("protectFolder") { (folder: URL) in
       try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: folder.path)
     }
+
+    // iCloud. Each call opens the folder again, because the person can sign out at any time.
+
+    AsyncFunction("cloudReady") { () -> Bool in
+      try CloudFolder.open() != nil
+    }
+
+    AsyncFunction("cloudList") { () -> [String] in
+      try Self.cloud().list()
+    }
+
+    AsyncFunction("cloudRead") { (name: String) -> String in
+      String(decoding: try Self.cloud().read(name), as: UTF8.self)
+    }
+
+    AsyncFunction("cloudWrite") { (name: String, text: String) in
+      try Self.cloud().write(Data(text.utf8), to: name)
+    }
+
+    AsyncFunction("cloudPut") { (source: URL, name: String) in
+      try Self.cloud().write(try Data(contentsOf: source), to: name)
+    }
+
+    AsyncFunction("cloudGet") { (name: String, output: URL) in
+      try Self.cloud().read(name).write(to: output, options: [.atomic, .completeFileProtection])
+    }
+
+    AsyncFunction("cloudRemove") { (names: [String]) in
+      try Self.cloud().remove(names)
+    }
+
+    AsyncFunction("cloudWatch") { (on: Bool) in
+      MainActor.assumeIsolated {
+        self.watcher?.stop()
+        self.watcher = on ? CloudWatcher { [weak self] in self?.sendEvent("onCloudChange") } : nil
+      }
+    }.runOnQueue(.main)
+  }
+
+  private static func cloud() throws -> CloudFolder {
+    guard let folder = try CloudFolder.open() else { throw ScanKitError("iCloud isn't available on this iPhone right now.") }
+    return folder
   }
 }
 

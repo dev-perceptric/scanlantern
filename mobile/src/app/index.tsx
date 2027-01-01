@@ -7,13 +7,14 @@ import { BarIcon } from "@/components/header";
 import { Lantern } from "@/components/Lantern";
 import { PagePicture } from "@/components/PagePicture";
 import { Rule, Tray } from "@/components/Paper";
-import { Button, EDGE, Empty, Icon, Notice, RoundButton, Skeleton, Txt } from "@/components/ui";
+import { Button, Card, EDGE, Empty, Icon, Notice, RoundButton, Row, Skeleton, Txt } from "@/components/ui";
 import { Welcome } from "@/components/Welcome";
 import { hasCamera } from "@/lib/disk";
 import { useLibrary } from "@/lib/library";
+import { byMonth } from "@/lib/receipt-list";
 import { matches } from "@/lib/search";
 import { useTheme } from "@/lib/theme";
-import { detailOf, shortDetailOf } from "@/lib/title";
+import { detailOf, monthName, shortDetailOf, sumsText } from "@/lib/title";
 import type { Scan } from "@/lib/types";
 import { useAdd } from "@/lib/use-scan";
 
@@ -27,7 +28,7 @@ function ScanTile({ scan, width }: { readonly scan: Scan; readonly width: number
   const router = useRouter();
   const { colors } = useTheme();
   // IDs show an icon here, so nobody reads one over your shoulder.
-  const page = scan.kind === "document" ? scan.pages[0] : undefined;
+  const page = scan.kind === "document" || scan.kind === "receipt" ? scan.pages[0] : undefined;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${scan.title}. ${detailOf(scan)}`} onPress={() => router.push(`/scan/${scan.id}`)} style={({ pressed }) => [{ width }, pressed && styles.pressed]}>
       <Tray style={styles.tray} tint={colors.kind[scan.kind]}>
@@ -44,6 +45,23 @@ function ScanTile({ scan, width }: { readonly scan: Scan; readonly width: number
         <Txt kind="detail">{shortDetailOf(scan)}</Txt>
       </View>
     </Pressable>
+  );
+}
+
+/** Opens the receipts list, and shows what the latest month adds up to. */
+function ReceiptsRow({ scans }: { readonly scans: readonly Scan[] }): ReactNode {
+  const router = useRouter();
+  const { colors } = useTheme();
+  const latest = byMonth(scans.filter(({ kind }) => kind === "receipt")).at(0);
+  if (!latest) return null;
+  const text = [sumsText(latest.scans), monthName(latest.month)].filter(Boolean).join(" in ");
+  return (
+    <Card>
+      <Row label={`Receipts. ${text}`} onPress={() => router.push("/receipts")} right={<Icon name="receipt" size={22} color={colors.kindInk.receipt} />}>
+        <Txt kind="strong">Receipts</Txt>
+        <Txt kind="small">{text}</Txt>
+      </Row>
+    </Card>
   );
 }
 
@@ -85,6 +103,7 @@ export default function Library(): ReactNode {
             <View style={styles.head}>
               <Txt kind="display">Your scans</Txt>
               <Field label="Search" hideLabel placeholder="Search names and text" value={search} onChangeText={setSearch} autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" style={styles.search} />
+              {search ? null : <ReceiptsRow scans={scans} />}
             </View>
           ) : undefined
         }

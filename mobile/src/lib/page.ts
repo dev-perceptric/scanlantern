@@ -16,6 +16,9 @@ export const pageText = (page: Pick<Page, "words" | "marks">): string => linesOf
 
 export const textOf = (scan: Scan): string => scan.pages.map(pageText).filter(Boolean).join("\n\n");
 
+/** Text in all capitals, made easier to read. */
+export const calmCase = (text: string): string => (text === text.toUpperCase() ? text.charAt(0) + text.slice(1).toLowerCase() : text);
+
 /** Where a box ends up after the page turns a quarter to the right. */
 export const rotateBox = ({ x, y, w, h }: Box): Box => ({ x: 1 - y - h, y: x, w: h, h: w });
 

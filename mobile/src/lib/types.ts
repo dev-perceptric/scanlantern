@@ -29,7 +29,7 @@ export interface Signature {
 
 export interface Page {
   readonly id: string;
-  /** The straightened picture, before any edit. Never shared. */
+  /** The straightened picture, before any edit. Never shared. Sync copies it only to the person's own iCloud. */
   readonly source: string;
   /** What you see and share: filter, black boxes and signature burned in. */
   readonly picture: string;
@@ -47,14 +47,27 @@ export interface Code {
   readonly format: string;
 }
 
-export const KINDS = ["document", "id", "code"] as const;
+export const KINDS = ["document", "id", "receipt", "code"] as const;
 export type Kind = (typeof KINDS)[number];
+
+/** What a receipt says. Anything the app couldn't read is null. */
+export interface Receipt {
+  /** Such as "2026-12-05". */
+  readonly date: string | null;
+  readonly total: number | null;
+  /** Such as "USD". */
+  readonly currency: string | null;
+}
 
 export interface Scan {
   readonly id: string;
   readonly kind: Kind;
   readonly title: string;
   readonly createdAt: number;
+  /** When two phones disagree, the later change wins. */
+  readonly changedAt: number;
   readonly pages: readonly Page[];
   readonly codes: readonly Code[];
+  /** Kept when the kind changes, so changing it back loses nothing. */
+  readonly receipt: Receipt | null;
 }

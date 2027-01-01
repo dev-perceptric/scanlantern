@@ -33,4 +33,15 @@ export interface ScanKit {
   readonly render: (request: RenderRequest) => Promise<void>;
   readonly writePdf: (request: PdfRequest) => Promise<void>;
   readonly protectFolder: (folder: string) => void;
+  /** False without an iCloud account, or with iCloud Drive turned off. */
+  readonly cloudReady: () => Promise<boolean>;
+  readonly cloudList: () => Promise<readonly string[]>;
+  readonly cloudRead: (name: string) => Promise<string>;
+  readonly cloudWrite: (name: string, text: string) => Promise<void>;
+  readonly cloudPut: (source: string, name: string) => Promise<void>;
+  /** Throws while iCloud is still downloading the file. */
+  readonly cloudGet: (name: string, output: string) => Promise<void>;
+  readonly cloudRemove: (names: readonly string[]) => Promise<void>;
+  readonly cloudWatch: (on: boolean) => Promise<void>;
+  readonly addListener: (event: "onCloudChange", listener: () => void) => { readonly remove: () => void };
 }

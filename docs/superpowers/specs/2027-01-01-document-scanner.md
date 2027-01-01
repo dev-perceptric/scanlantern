@@ -1,25 +1,27 @@
 # ScanLantern document scanner for iPhone
 
-One camera button. Point it at something on paper, and the app works out what it is and gives you the right result. Everything happens on the phone. There is no account and no server.
+One camera button. Point it at something on paper, and the app works out what it is and gives you the right result. Everything is worked out on the phone. There is no ScanLantern account and no server of ours.
 
 ## Launch version (this build)
 
 - **Documents:** scan pages with the camera or pick photos. The app finds the edges, straightens the page and cleans it up. You get a PDF with text you can search.
 - **IDs and passports:** front and back on one page. Numbers can be blacked out.
 - **QR codes and barcodes:** shows what the code holds and where a link really goes before you open it.
+- **Receipts:** reads the shop, date, total and currency. Each can be corrected. The receipts list adds them up by month, keeps currencies apart, and shares a spreadsheet (CSV).
+- **iCloud sync**, off until the person turns it on: the same scans on all their iPhones.
 - **Every scan** can be named, searched, signed, shared, and sent with a password.
 - **Face ID lock** for the app.
 
 ## Later
 
-1. Receipts (shop, date, total, export) and business cards (new contact).
+1. Business cards (new contact).
 2. Whiteboards, book pages and translation.
 3. Pro: $19.99 a year or $39.99 once. It needs the App Store account first, so this build sells nothing.
 
 ## Rules
 
 - A blacked-out area is burned into the picture that gets shared, and its words are left out of the PDF's text and out of search. The untouched original stays only inside the app, so a mark can be removed again.
-- Scans stay on the phone. The one network request is "Check where it goes" on a link, and it only runs when tapped.
+- Scans stay on the phone unless the person turns on iCloud sync. Then copies go to their own iCloud, including the original under any black boxes, and the switch says so. Apart from that, the one network request is "Check where it goes" on a link, and it only runs when tapped.
 - Scan files are encrypted by iOS while the phone is locked.
 - No watermark, no tracking and no ads.
 
@@ -28,7 +30,12 @@ One camera button. Point it at something on paper, and the app works out what it
 - `mobile/` holds the app: Expo, TypeScript and Expo Router. It has its own `package.json`, so the website's build never installs it.
 - `mobile/modules/scan-kit` is our small Swift module on Apple's own tools: VisionKit (camera), Vision (text, codes, page edges), Core Image (clean-up) and Core Graphics (PDF, password).
 - Scans are listed in SQLite. Page pictures are files in the app's own folder.
+- `src/lib/sync.ts` holds the sync rules, and `CloudFolder.swift` the iCloud folder. It has one small file per scan, `<id>~<changed at>.json`, or `.gone` after a delete, plus the pictures. Files never change once written. The newest change to a scan wins, pictures arrive before the scan shows up, and a missing file never counts as a delete.
 - App ID: `com.scanlantern.app`. App Store name: ScanLantern: PDF & ID Scanner.
+
+## Before sync works on real phones
+
+The Apple Developer account needs the iCloud container `iCloud.com.scanlantern.app` on the app's ID, with iCloud Documents turned on. Then test with two iPhones on one Apple Account: add, edit on both while offline, delete, and sign out of iCloud. Without the container, the switch says iCloud isn't available and nothing else changes.
 
 ## Working on it
 

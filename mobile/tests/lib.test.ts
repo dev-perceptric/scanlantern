@@ -14,7 +14,7 @@ import type { Page, Scan, Word } from "../src/lib/types";
 const word = (text: string, line: number, x = 0.1, y = 0.1): Word => ({ text, line, x, y, w: 0.1, h: 0.05 });
 const lines = (...rows: string[]): readonly Word[] => rows.flatMap((row, line) => row.split(" ").map((text, index) => word(text, line, index * 0.12, line * 0.08)));
 const page = (words: readonly Word[], more: Partial<Page> = {}): Page => ({ id: "p", source: "s", picture: "r", width: 1000, height: 1400, filter: "clean", marks: [], signature: null, words, ...more });
-const scan = (more: Partial<Scan> = {}): Scan => ({ id: "s", kind: "document", title: "Lease", createdAt: 0, pages: [], codes: [], ...more });
+const scan = (more: Partial<Scan> = {}): Scan => ({ id: "s", kind: "document", title: "Lease", createdAt: 0, changedAt: 0, pages: [], codes: [], receipt: null, ...more });
 
 // The specimen passport and card from ICAO document 9303.
 const PASSPORT = ["P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<", "L898902C36UTO7408122F1204159ZE184226B<<<<<10"];

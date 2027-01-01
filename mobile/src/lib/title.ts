@@ -1,24 +1,39 @@
+import { money } from "./money";
+import { calmCase } from "./page";
+import { shopOf } from "./receipt";
+import { sumOf } from "./receipt-list";
 import type { Kind, Scan } from "./types";
 
 const MAX_TITLE = 60;
 const MIN_LETTERS = 4;
-const KIND_NAME: Readonly<Record<Kind, string>> = { document: "Document", id: "ID", code: "Code" };
+const KIND_NAME: Readonly<Record<Kind, string>> = { document: "Document", id: "ID", receipt: "Receipt", code: "Code" };
 
-const dayOf = (at: Date): string => at.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+export const dayOf = (at: Date): string => at.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 const dated = (kind: Kind, at: Date): string => `${KIND_NAME[kind]} ${dayOf(at)}`;
 
 /** The first line with real words in it. IDs never take a name from their text, so no one's details show in the list. */
 export function suggestTitle(kind: Kind, lines: readonly string[], at: Date): string {
-  const line = kind === "document" ? lines.find((text) => (text.match(/\p{L}/gu) ?? []).length >= MIN_LETTERS) : undefined;
-  if (!line) return dated(kind, at);
-  const calm = line === line.toUpperCase() ? line.charAt(0) + line.slice(1).toLowerCase() : line;
-  return calm.slice(0, MAX_TITLE).trim();
+  const shop = kind === "receipt" ? shopOf(lines) : null;
+  const line = shop ?? (kind === "document" ? lines.find((text) => (text.match(/\p{L}/gu) ?? []).length >= MIN_LETTERS) : undefined);
+  return line ? calmCase(line).slice(0, MAX_TITLE).trim() : dated(kind, at);
 }
 
 /** A name that works on any computer. */
 export const fileName = (title: string): string => title.replace(/[^\p{L}\p{N} ._-]+/gu, " ").replace(/\s+/g, " ").replace(/^[. ]+|[. ]+$/g, "").slice(0, MAX_TITLE) || "Scan";
 
-/** How many pages and when, for the list, where the picture already shows what it is. */
-export const shortDetailOf = ({ pages, createdAt }: Scan): string => `${pages.length > 1 ? `${pages.length} pages, ` : ""}${dayOf(new Date(createdAt))}`;
+/** "2026-12-05" the way this phone writes dates. */
+export const dayName = (day: string): string => dayOf(new Date(`${day}T12:00:00`));
+
+/** "2026-12" as "December 2026". */
+export const monthName = (month: string): string => new Date(`${month}-15T12:00:00`).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+
+/** What some receipts add up to, such as "$11.69 + €9.00". Empty when none has a total. */
+export const sumsText = (scans: readonly Scan[]): string => sumOf(scans).map(({ total, currency }) => money(total, currency)).join(" + ");
+
+/** How many pages and when, for the list, where the picture already shows what it is. A receipt shows its total. */
+export function shortDetailOf({ kind, pages, createdAt, receipt }: Scan): string {
+  if (kind === "receipt" && receipt) return [receipt.total === null ? null : money(receipt.total, receipt.currency), receipt.date ? dayName(receipt.date) : dayOf(new Date(createdAt))].filter(Boolean).join(", ");
+  return `${pages.length > 1 ? `${pages.length} pages, ` : ""}${dayOf(new Date(createdAt))}`;
+}
 
 export const detailOf = (scan: Scan): string => `${KIND_NAME[scan.kind]}, ${shortDetailOf(scan)}`;

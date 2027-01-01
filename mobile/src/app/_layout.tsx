@@ -7,6 +7,7 @@ import { useBarOptions } from "@/components/header";
 import { LockProvider } from "@/components/Lock";
 import { FONTS } from "@/components/ui";
 import { LibraryProvider } from "@/lib/library";
+import { SyncProvider } from "@/lib/sync-state";
 import { ThemeProvider, useTheme } from "@/lib/theme";
 
 void SplashScreen.preventAutoHideAsync();
@@ -28,6 +29,7 @@ function Screens(): ReactNode {
         <Stack.Screen name="scan/[id]/share" options={{ ...SHEET, title: "Share" }} />
         <Stack.Screen name="scan/[id]/sign" options={{ ...SHEET, title: "Sign", gestureEnabled: false }} />
         <Stack.Screen name="codes" options={{ ...SHEET, title: "Scan a code" }} />
+        <Stack.Screen name="receipts" options={{ title: "Receipts" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
         <Stack.Screen name="licenses" options={{ title: "Font licenses" }} />
       </Stack>
@@ -46,7 +48,9 @@ export default function RootLayout(): ReactNode {
     <ThemeProvider>
       <LockProvider>
         <LibraryProvider>
-          <Screens />
+          <SyncProvider>
+            <Screens />
+          </SyncProvider>
         </LibraryProvider>
       </LockProvider>
     </ThemeProvider>

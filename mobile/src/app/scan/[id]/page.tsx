@@ -10,6 +10,7 @@ import { Screen } from "@/components/Screen";
 import { Button, Empty, GAP, Icon, Segments, TOUCH, Txt, type IconName } from "@/components/ui";
 import { useLibrary } from "@/lib/library";
 import { move } from "@/lib/page";
+import { useSync } from "@/lib/sync-state";
 import { useTheme } from "@/lib/theme";
 import { FILTERS, type Filter } from "@/lib/types";
 import { useScan, useTask } from "@/lib/use-scan";
@@ -39,18 +40,19 @@ export default function PageScreen(): ReactNode {
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
   const { editPage, turnPage, removePage, change } = useLibrary();
+  const { deleteText } = useSync();
   const { working, run } = useTask("That change didn't save");
   const [mode, setMode] = useState<"view" | "mark" | "filter">("view");
 
   const index = scan?.pages.findIndex((item) => item.id === pageId) ?? -1;
   const page = scan?.pages[index];
-  if (!scan || !page) return <Screen><Empty icon="document" title="This page is gone">It was deleted from this iPhone.</Empty></Screen>;
+  if (!scan || !page) return <Screen><Empty icon="document" title="This page is gone">It was deleted.</Empty></Screen>;
 
   const room = Math.max(MIN_PAGE, height - insets.top - insets.bottom - CHROME);
   const pageWidth = Math.min(width - 2 * GAP, (room * page.width) / page.height);
   const shift = (by: -1 | 1): void => void run(() => change(scan.id, { pages: move(scan.pages, index, by) }));
   const askDelete = (): void =>
-    confirmDelete("Delete this page?", "It's removed from this iPhone for good.", () => {
+    confirmDelete("Delete this page?", deleteText, () => {
       router.back();
       void run(() => removePage(scan.id, page.id));
     });

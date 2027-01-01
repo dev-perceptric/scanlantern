@@ -40,7 +40,7 @@
     "start": "expo start",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/lib.test.ts"
+    "test": "tsx --test tests/*.test.ts"
   },
   "private": true,
   "overrides": {

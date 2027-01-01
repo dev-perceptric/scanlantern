@@ -1,7 +1,7 @@
 // Small values kept in the iOS Keychain, on this phone only.
 import * as SecureStore from "expo-secure-store";
 
-export type StorageKey = "theme" | "lock";
+export type StorageKey = "theme" | "lock" | "sync";
 
 const OPTIONS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 

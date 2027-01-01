@@ -29,7 +29,7 @@ export default function Sign(): ReactNode {
   const [spot, setSpot] = useState<Point | null>(null);
 
   const page = scan?.pages.find((item) => item.id === pageId);
-  if (!scan || !page) return <Screen><Empty icon="document" title="This page is gone">It was deleted from this iPhone.</Empty></Screen>;
+  if (!scan || !page) return <Screen><Empty icon="document" title="This page is gone">It was deleted.</Empty></Screen>;
 
   const sheetWidth = width - 2 * EDGE;
   const sheetHeight = (sheetWidth * page.height) / page.width;

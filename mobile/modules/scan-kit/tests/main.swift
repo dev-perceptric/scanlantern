@@ -105,5 +105,16 @@ check(PDFDocument(url: file("card.pdf"))?.pageCount == 1, "front and back share 
 let turned = Pictures.turnRight(try Pictures.load(file("source.jpg")))
 check(turned.size == CGSize(width: 1400, height: 1000), "a turned page swaps its sides")
 
+// The iCloud folder's file handling, on an ordinary folder.
+let cloud = try CloudFolder(url: folder.appendingPathComponent("cloud"))
+try cloud.write(Data("one".utf8), to: "a~1.json")
+try cloud.write(Data("two".utf8), to: "a~1.json")
+check(String(decoding: try cloud.read("a~1.json"), as: UTF8.self) == "two", "iCloud files can be saved, replaced and read")
+try Data().write(to: cloud.url.appendingPathComponent(".b~2.json.icloud"))
+check(try cloud.list().sorted() == ["a~1.json", "b~2.json"], "files that aren't downloaded yet are listed by their real name")
+check((try? cloud.read("b~2.json")) == nil, "a file that isn't here yet is an error, so sync tries again later")
+try cloud.remove(["a~1.json", "never-there.jpg"])
+check((try? cloud.read("a~1.json")) == nil, "iCloud files can be removed, even when another phone was first")
+
 try FileManager.default.removeItem(at: folder)
 exit(failures == 0 ? 0 : 1)

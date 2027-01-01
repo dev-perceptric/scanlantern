@@ -20,8 +20,8 @@ const DAY = {
   lamp: "#ffc53d",
   onLamp: "#222222",
   toggle: "#0b8168",
-  kind: { document: "#e9f3f2", id: "#f6eefb", code: "#fff6dc" },
-  kindInk: { document: "#075f50", id: "#7a3eb0", code: "#8a5a00" },
+  kind: { document: "#e9f3f2", id: "#f6eefb", receipt: "#e9f0fb", code: "#fff6dc" },
+  kindInk: { document: "#075f50", id: "#7a3eb0", receipt: "#1f55a5", code: "#8a5a00" },
   tone: { danger: "#b3261e", warn: "#8a5a00", info: "#565656" },
 } as const;
 
@@ -46,8 +46,8 @@ const NIGHT: Palette = {
   lamp: "#ffc53d",
   onLamp: "#222222",
   toggle: "#0b8168",
-  kind: { document: "#16211e", id: "#231b2a", code: "#29230f" },
-  kindInk: { document: "#7fd6bf", id: "#d2a8f0", code: "#ffc53d" },
+  kind: { document: "#16211e", id: "#231b2a", receipt: "#17202d", code: "#29230f" },
+  kindInk: { document: "#7fd6bf", id: "#d2a8f0", receipt: "#9cc2f7", code: "#ffc53d" },
   tone: { danger: "#ff8a80", warn: "#ffc53d", info: "#a5aeab" },
 };
 

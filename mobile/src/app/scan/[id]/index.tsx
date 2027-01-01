@@ -6,10 +6,12 @@ import { confirmDelete, problem } from "@/components/dialogs";
 import { BarIcon } from "@/components/header";
 import { PagePicture } from "@/components/PagePicture";
 import { Tray } from "@/components/Paper";
+import { ReceiptFields } from "@/components/ReceiptFields";
 import { Screen } from "@/components/Screen";
 import { Button, Empty, Notice, RADIUS, Segments, Tag, Txt } from "@/components/ui";
 import { hasCamera } from "@/lib/disk";
 import { useLibrary } from "@/lib/library";
+import { useSync } from "@/lib/sync-state";
 import { useTheme } from "@/lib/theme";
 import { detailOf } from "@/lib/title";
 import { useScan, useTask } from "@/lib/use-scan";
@@ -18,6 +20,7 @@ const MAX_TITLE = 60;
 const KINDS = [
   { value: "document", label: "Document", text: "One PDF page for each scan." },
   { value: "id", label: "ID or passport", text: "Front and back on one sheet, at real size." },
+  { value: "receipt", label: "Receipt", text: "Adds its total to your receipts list." },
 ] as const;
 const SHEET = 300;
 
@@ -26,11 +29,12 @@ export default function ScanScreen(): ReactNode {
   const router = useRouter();
   const { add, change, remove, busy } = useLibrary();
   const { colors, dark } = useTheme();
+  const { deleteText } = useSync();
   const { width } = useWindowDimensions();
   const adding = useTask("That page didn't work");
   const [title, setTitle] = useState<string | null>(null);
 
-  if (!scan) return <Screen><Empty icon="document" title="This scan is gone">It was deleted from this iPhone.</Empty></Screen>;
+  if (!scan) return <Screen><Empty icon="document" title="This scan is gone">It was deleted.</Empty></Screen>;
 
   const saveTitle = (): void => {
     const next = title?.trim();
@@ -38,7 +42,7 @@ export default function ScanScreen(): ReactNode {
     if (next && next !== scan.title) void change(scan.id, { title: next }).catch((error: unknown) => problem("The name didn't save", error));
   };
   const askDelete = (): void =>
-    confirmDelete("Delete this scan?", "It's removed from this iPhone for good.", () => {
+    confirmDelete("Delete this scan?", deleteText, () => {
       router.back();
       void remove(scan.id).catch((error: unknown) => problem("The scan wasn't deleted", error));
     });
@@ -53,6 +57,8 @@ export default function ScanScreen(): ReactNode {
         </View>
 
         {scan.codes.map((code) => <CodeCard key={code.value} code={code} />)}
+
+        {scan.kind === "receipt" ? <ReceiptFields scan={scan} /> : null}
 
         {scan.pages.length ? (
           <>
@@ -72,7 +78,7 @@ export default function ScanScreen(): ReactNode {
             </View>
             <View style={styles.kind}>
               <Txt kind="heading">Save as</Txt>
-              <Segments options={KINDS} value={scan.kind === "id" ? "id" : "document"} onChange={(kind) => void change(scan.id, { kind }).catch((error: unknown) => problem("That didn't save", error))} />
+              <Segments options={KINDS} value={scan.kind === "code" ? "document" : scan.kind} onChange={(kind) => void change(scan.id, { kind }).catch((error: unknown) => problem("That didn't save", error))} />
               <Txt kind="small">{KINDS.find(({ value }) => value === scan.kind)?.text}</Txt>
             </View>
           </>

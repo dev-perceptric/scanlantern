@@ -1,5 +1,6 @@
 // Stands in for the phone when previewing screens in a browser. Scans are made up and forgotten on reload.
 import type { RenderRequest } from "../../modules/scan-kit/src/types";
+import type { Cloud, Entry } from "./sync";
 import type { Box, Scan, Word } from "./types";
 
 const WIDTH = 1000;
@@ -10,11 +11,13 @@ const CHAR = 19;
 const SAMPLES: readonly { readonly height: number; readonly lines: readonly string[] }[] = [
   { height: 1414, lines: ["RENTAL AGREEMENT", "", "Between Harbor Homes and A. Sample", "Flat 4, 12 Example Street", "", "Monthly rent: 950.00", "Deposit: 1,900.00", "Starts 1 February 2027", "", "The tenant keeps the flat in good order", "and tells the owner about damage soon.", "", "Account number 0012 3456 7890"] },
   { height: 631, lines: ["DRIVER LICENSE", "SAMPLE ANNA", "DOB 01/02/1990", "No X1234567"] },
+  { height: 1950, lines: ["CORNER COFFEE", "12 Market Street", "", "12/05/2026 09:14", "", "Flat white                 4.50", "Bagel                      6.25", "", "Subtotal                  10.75", "Sales tax                  0.94", "TOTAL                    $11.69", "", "VISA 4242                 11.69", "", "Thank you"] },
 ];
 
 const pictures = new Map<string, string>();
 const pages = new Map<string, (typeof SAMPLES)[number]>();
 let count = 0;
+let picked = 0;
 
 export const newId = (): string => `${Date.now()}-${(count += 1)}`;
 export const fileUri = (name: string): string => pictures.get(name) ?? "";
@@ -46,11 +49,14 @@ const take = async (sample: (typeof SAMPLES)[number]): Promise<readonly string[]
 
 export const loadScans = async (): Promise<readonly Scan[]> => [];
 export const saveScan = async (_scan: Scan): Promise<void> => undefined;
-export const removeScan = async (_id: string): Promise<void> => undefined;
+export const removeScan = async (_id: string, _at: number): Promise<void> => undefined;
+export const loadDeleted = async (): Promise<readonly Entry[]> => [];
+export const clearLeftovers = (_used: readonly string[]): void => undefined;
+export const hasFile = (name: string): boolean => pictures.has(name);
 export const deleteFiles = (_names: readonly string[]): void => undefined;
 export const hasCamera = (): boolean => true;
 export const takePages = (): Promise<readonly string[]> => take(SAMPLES[0]);
-export const pickPhotos = (): Promise<readonly string[]> => take(SAMPLES[1]);
+export const pickPhotos = (): Promise<readonly string[]> => take(SAMPLES[1 + (picked++ % 2)]);
 
 export const readPage = async (name: string) => {
   const sample = pages.get(name) ?? SAMPLES[0];
@@ -66,4 +72,17 @@ export const turnRight = async (from: string, to: string): Promise<void> => {
 export const renderPage = async ({ source, output, marks, signature, filter }: RenderRequest): Promise<void> => draw(output, pages.get(source) ?? SAMPLES[0], marks, signature, filter === "original" ? "#efe6d2" : "#fff");
 
 export const sharePdf = async (request: { readonly name: string }): Promise<void> => console.info(`Would share ${request.name}.pdf`);
+export const shareSpreadsheet = async (name: string, csv: string): Promise<void> => console.info(`Would share ${name}.csv\n${csv}`);
 export const sharePicture = async (_picture: string): Promise<void> => undefined;
+
+const drive = new Map<string, string>();
+export const cloudReady = async (): Promise<boolean> => true;
+export const watchCloud = (_changed: () => void): (() => void) => () => undefined;
+export const cloud: Cloud = {
+  list: async () => [...drive.keys()],
+  read: async (name) => drive.get(name) ?? "",
+  write: async (name, text) => void drive.set(name, text),
+  put: async (name) => void drive.set(name, ""),
+  get: async () => undefined,
+  remove: async (names) => names.forEach((name) => drive.delete(name)),
+};
