@@ -1,0 +1,69 @@
+// Stands in for the phone when previewing screens in a browser. Scans are made up and forgotten on reload.
+import type { RenderRequest } from "../../modules/scan-kit/src/types";
+import type { Box, Scan, Word } from "./types";
+
+const WIDTH = 1000;
+const LINE = 62;
+const TOP = 150;
+const CHAR = 19;
+
+const SAMPLES: readonly { readonly height: number; readonly lines: readonly string[] }[] = [
+  { height: 1414, lines: ["RENTAL AGREEMENT", "", "Between Harbor Homes and A. Sample", "Flat 4, 12 Example Street", "", "Monthly rent: 950.00", "Deposit: 1,900.00", "Starts 1 February 2027", "", "The tenant keeps the flat in good order", "and tells the owner about damage soon.", "", "Account number 0012 3456 7890"] },
+  { height: 631, lines: ["DRIVER LICENSE", "SAMPLE ANNA", "DOB 01/02/1990", "No X1234567"] },
+];
+
+const pictures = new Map<string, string>();
+const pages = new Map<string, (typeof SAMPLES)[number]>();
+let count = 0;
+
+export const newId = (): string => `${Date.now()}-${(count += 1)}`;
+export const fileUri = (name: string): string => pictures.get(name) ?? "";
+
+const wordsOf = ({ lines, height }: (typeof SAMPLES)[number]): readonly Word[] =>
+  lines.flatMap((text, line) => {
+    let at = 0;
+    return text.split(" ").filter(Boolean).map((word) => {
+      const start = text.indexOf(word, at);
+      at = start + word.length;
+      return { text: word, line, x: (90 + start * CHAR) / WIDTH, y: (TOP + line * LINE - 30) / height, w: (word.length * CHAR) / WIDTH, h: 40 / height };
+    });
+  });
+
+const rect = ({ x, y, w, h }: Box, height: number): string => `<rect x="${x * WIDTH}" y="${y * height}" width="${w * WIDTH}" height="${h * height}" fill="#000"/>`;
+
+function draw(name: string, sample: (typeof SAMPLES)[number], marks: readonly Box[] = [], signature: RenderRequest["signature"] = null, paper = "#fff"): void {
+  const text = sample.lines.map((line, index) => `<text x="90" y="${TOP + index * LINE}" font-family="monospace" font-size="31.6" fill="#222" xml:space="preserve">${line}</text>`).join("");
+  const ink = signature ? signature.strokes.map((stroke) => `<polyline fill="none" stroke="#101f59" stroke-width="6" points="${stroke.map(({ x, y }) => `${(signature.box.x + x * signature.box.w) * WIDTH},${(signature.box.y + y * signature.box.h) * sample.height}`).join(" ")}"/>`).join("") : "";
+  pictures.set(name, `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${sample.height}"><rect width="100%" height="100%" fill="${paper}"/>${text}${marks.map((mark) => rect(mark, sample.height)).join("")}${ink}</svg>`)}`);
+}
+
+const take = async (sample: (typeof SAMPLES)[number]): Promise<readonly string[]> => {
+  const name = newId();
+  pages.set(name, sample);
+  draw(name, sample);
+  return [name];
+};
+
+export const loadScans = async (): Promise<readonly Scan[]> => [];
+export const saveScan = async (_scan: Scan): Promise<void> => undefined;
+export const removeScan = async (_id: string): Promise<void> => undefined;
+export const deleteFiles = (_names: readonly string[]): void => undefined;
+export const hasCamera = (): boolean => true;
+export const takePages = (): Promise<readonly string[]> => take(SAMPLES[0]);
+export const pickPhotos = (): Promise<readonly string[]> => take(SAMPLES[1]);
+
+export const readPage = async (name: string) => {
+  const sample = pages.get(name) ?? SAMPLES[0];
+  return { width: WIDTH, height: sample.height, words: wordsOf(sample), codes: [] };
+};
+
+export const turnRight = async (from: string, to: string): Promise<void> => {
+  const sample = pages.get(from) ?? SAMPLES[0];
+  pages.set(to, sample);
+  draw(to, sample);
+};
+
+export const renderPage = async ({ source, output, marks, signature, filter }: RenderRequest): Promise<void> => draw(output, pages.get(source) ?? SAMPLES[0], marks, signature, filter === "original" ? "#efe6d2" : "#fff");
+
+export const sharePdf = async (request: { readonly name: string }): Promise<void> => console.info(`Would share ${request.name}.pdf`);
+export const sharePicture = async (_picture: string): Promise<void> => undefined;

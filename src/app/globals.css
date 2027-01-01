@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The iPhone app has its own styles. */
+@source not "../../mobile";
 @import "../../brand/scanlantern.css" layer(components);
 @import "../../brand/site.css" layer(components);
 @import "../../brand/app-warp.css";

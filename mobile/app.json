@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "ScanLantern",
+    "slug": "scanlantern",
+    "scheme": "scanlantern",
+    "version": "1.0.0",
+    "platforms": ["ios", "web"],
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0b101b",
+    "ios": {
+      "bundleIdentifier": "com.scanlantern.app",
+      "supportsTablet": false,
+      "config": { "usesNonExemptEncryption": false }
+    },
+    "web": { "output": "single", "bundler": "metro" },
+    "plugins": [
+      ["expo-router", { "root": "./src/app" }],
+      ["expo-splash-screen", { "image": "./assets/splash.png", "imageWidth": 120, "backgroundColor": "#f1f3f8", "dark": { "image": "./assets/splash.png", "backgroundColor": "#0b101b" } }],
+      ["expo-camera", { "cameraPermission": "ScanLantern uses the camera to scan documents, IDs and codes.", "microphonePermission": false, "recordAudioAndroid": false }],
+      ["expo-image-picker", { "photosPermission": false, "cameraPermission": "ScanLantern uses the camera to scan documents, IDs and codes.", "microphonePermission": false }],
+      ["expo-local-authentication", { "faceIDPermission": "ScanLantern uses Face ID to keep your scans private on this phone." }],
+      "expo-secure-store",
+      "expo-sqlite",
+      "expo-font",
+      "expo-status-bar",
+      "expo-web-browser"
+    ],
+    "experiments": { "typedRoutes": true }
+  }
+}
