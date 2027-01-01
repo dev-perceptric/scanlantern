@@ -17,7 +17,8 @@ const dated = (kind: Kind, at: Date): string => `${KIND_NAME[kind]} ${dayOf(at)}
 export function suggestTitle(kind: Kind, lines: readonly string[], at: Date): string {
   const shop = kind === "receipt" ? shopOf(lines) : null;
   const line = shop ?? (kind === "document" || kind === "card" ? lines.find((text) => (text.match(/\p{L}/gu) ?? []).length >= MIN_LETTERS) : undefined);
-  return line ? calmCase(line).slice(0, MAX_TITLE).trim() : dated(kind, at);
+  // Bullets and stray marks at the start aren't part of a name.
+  return line ? calmCase(line.replace(/^[^\p{L}\p{N}(\["'“‘¿¡#]+/u, "")).slice(0, MAX_TITLE).trim() : dated(kind, at);
 }
 
 /** A scan's own name, from what's on its pages. Words under a black box are never used. */

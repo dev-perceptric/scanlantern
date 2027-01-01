@@ -98,6 +98,8 @@ test("search looks at names and text, ignoring case, accents and word order", ()
 test("names a scan after its first real line", () => {
   const at = new Date(2027, 0, 5);
   assert.equal(suggestTitle("document", ["12", "LEASE AGREEMENT", "between"], at), "Lease agreement");
+  assert.equal(suggestTitle("document", ["▪ • Meeting notes"], at), "Meeting notes");
+  assert.equal(suggestTitle("document", ["2026 tax return (draft)"], at), "2026 tax return (draft)");
   assert.match(suggestTitle("document", ["--"], at), /^Document .*5/);
   assert.match(suggestTitle("id", ["SMITH", "X123"], at), /^ID /);
   assert.ok(suggestTitle("document", ["word ".repeat(40)], at).length <= 60);
