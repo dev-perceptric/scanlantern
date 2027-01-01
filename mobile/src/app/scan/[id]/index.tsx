@@ -48,7 +48,7 @@ export default function ScanScreen(): ReactNode {
       <Stack.Screen options={{ headerRight: scan.pages.length ? () => <BarIcon icon="share" label="Share" onPress={() => router.push(`/scan/${scan.id}/share`)} /> : undefined }} />
       <Screen>
         <View style={styles.head}>
-          <TextInput accessibilityLabel="Name" accessibilityHint="Change the name of this scan" value={title ?? scan.title} onChangeText={setTitle} onBlur={saveTitle} submitBehavior="blurAndSubmit" maxLength={MAX_TITLE} multiline rows={Platform.OS === "web" ? 1 : undefined} returnKeyType="done" keyboardAppearance={dark ? "dark" : "light"} selectionColor={colors.spark} style={[styles.name, { color: colors.title }]} />
+          <TextInput accessibilityLabel="Name" accessibilityHint="Change the name of this scan" value={title ?? scan.title} onChangeText={setTitle} onBlur={saveTitle} submitBehavior="blurAndSubmit" maxLength={MAX_TITLE} multiline rows={Platform.OS === "web" ? 1 : undefined} returnKeyType="done" keyboardAppearance={dark ? "dark" : "light"} selectionColor={colors.action} style={[styles.name, { color: colors.title }]} />
           <Tag icon={scan.kind}>{detailOf(scan)}</Tag>
         </View>
 
@@ -60,7 +60,7 @@ export default function ScanScreen(): ReactNode {
               {scan.pages.map((page, index) => (
                 <Pressable key={page.id} accessibilityRole="button" accessibilityLabel={`Edit page ${index + 1} of ${scan.pages.length}`} onPress={() => router.push({ pathname: "/scan/[id]/page", params: { id: scan.id, page: page.id } })} style={({ pressed }) => [styles.page, pressed && styles.pressed]}>
                   <PagePicture page={page} label={`Page ${index + 1}`} width={Math.min(scan.pages.length > 1 ? (width - 112) / 2 : width - 104, (SHEET * page.width) / page.height)} />
-                  {scan.pages.length > 1 ? <Txt kind="code" shade="title">{String(index + 1)}</Txt> : null}
+                  {scan.pages.length > 1 ? <Txt kind="detail" shade="title">{String(index + 1)}</Txt> : null}
                 </Pressable>
               ))}
             </Tray>
@@ -86,7 +86,7 @@ export default function ScanScreen(): ReactNode {
 const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   head: { gap: 10 },
-  name: { padding: 0, fontFamily: "Newsreader-Display", fontSize: 36, lineHeight: 40, letterSpacing: -0.9 },
+  name: { padding: 0, fontFamily: "Commissioner-Medium", fontSize: 33, lineHeight: 39, letterSpacing: -1.5 },
   tray: { borderRadius: RADIUS, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 24, paddingHorizontal: 20, paddingVertical: 32 },
   page: { alignItems: "center", gap: 10 },
   pair: { flexDirection: "row", flexWrap: "wrap", gap: 10 },

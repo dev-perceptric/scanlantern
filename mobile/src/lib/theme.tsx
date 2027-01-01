@@ -1,26 +1,28 @@
-// Warm paper and ink, for Day and Night. Buttons are ink. The lantern's yellow is kept for small marks.
+// Green, ink and soft mint, for Day and Night. Yellow is kept for the lantern and small marks.
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Appearance, Platform, useColorScheme } from "react-native";
 import { readValue, saveValue } from "./storage";
 
 const DAY = {
-  ground: "#fdfcfc",
+  ground: "#fcfcfc",
   card: "#ffffff",
-  tray: "#f3f2f0",
-  pressed: "#eceae7",
+  tray: "#e9f3f2",
+  pressed: "#eef1f0",
   raised: "#ffffff",
-  line: "#e5e3e1",
-  lineStrong: "#d3d0cc",
-  dot: "#dedbd7",
-  title: "#130f0c",
-  text: "#6b6560",
-  action: "#130f0c",
+  line: "#e4e7e6",
+  lineStrong: "#cfd6d4",
+  dot: "#c6ddd7",
+  title: "#222222",
+  text: "#565656",
+  action: "#0b8168",
   onAction: "#ffffff",
-  lamp: "#ffc857",
-  spark: "#e8a317",
-  onLamp: "#130f0c",
-  toggle: "#130f0c",
-  tone: { danger: "#b3261e", warn: "#8f5a00", info: "#6b6560" },
+  accent: "#075f50",
+  lamp: "#ffc53d",
+  onLamp: "#222222",
+  toggle: "#0b8168",
+  kind: { document: "#e9f3f2", id: "#f6eefb", code: "#fff6dc" },
+  kindInk: { document: "#075f50", id: "#7a3eb0", code: "#8a5a00" },
+  tone: { danger: "#b3261e", warn: "#8a5a00", info: "#565656" },
 } as const;
 
 type Shape<T> = { readonly [K in keyof T]: T[K] extends string ? string : Shape<T[K]> };
@@ -28,23 +30,25 @@ export type Palette = Shape<typeof DAY>;
 export type Tone = keyof Palette["tone"];
 
 const NIGHT: Palette = {
-  ground: "#12100e",
-  card: "#1b1816",
-  tray: "#1a1715",
-  pressed: "#292522",
-  raised: "#48413c",
-  line: "#2b2724",
-  lineStrong: "#423c37",
-  dot: "#312c28",
-  title: "#f7f4f1",
-  text: "#a8a19a",
-  action: "#f7f4f1",
-  onAction: "#130f0c",
-  lamp: "#ffc857",
-  spark: "#ffc857",
-  onLamp: "#130f0c",
-  toggle: "#b8811a",
-  tone: { danger: "#ff8a80", warn: "#ffc857", info: "#a8a19a" },
+  ground: "#111413",
+  card: "#1a1f1d",
+  tray: "#16211e",
+  pressed: "#222a27",
+  raised: "#3a4642",
+  line: "#28302d",
+  lineStrong: "#3d4844",
+  dot: "#26403a",
+  title: "#f3f6f5",
+  text: "#a5aeab",
+  action: "#0b8168",
+  onAction: "#ffffff",
+  accent: "#7fd6bf",
+  lamp: "#ffc53d",
+  onLamp: "#222222",
+  toggle: "#0b8168",
+  kind: { document: "#16211e", id: "#231b2a", code: "#29230f" },
+  kindInk: { document: "#7fd6bf", id: "#d2a8f0", code: "#ffc53d" },
+  tone: { danger: "#ff8a80", warn: "#ffc53d", info: "#a5aeab" },
 };
 
 export const THEMES = ["auto", "day", "night"] as const;

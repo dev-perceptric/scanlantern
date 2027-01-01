@@ -38,7 +38,7 @@ export default function Settings(): ReactNode {
       <Card>
         <Row label="Font licenses" onPress={() => router.push("/licenses")}><Txt>Font licenses</Txt></Row>
       </Card>
-      <Txt kind="code">{`Version ${Constants.expoConfig?.version ?? ""}`}</Txt>
+      <Txt kind="detail">{`Version ${Constants.expoConfig?.version ?? ""}`}</Txt>
     </Screen>
   );
 }

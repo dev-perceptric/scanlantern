@@ -21,7 +21,7 @@ export function Field({ label, hideLabel = false, style, ...rest }: FieldProps):
         accessibilityLabel={label}
         keyboardAppearance={dark ? "dark" : "light"}
         placeholderTextColor={colors.text}
-        selectionColor={colors.spark}
+        selectionColor={colors.action}
         {...rest}
         style={[styles.input, { backgroundColor: colors.card, borderColor: colors.lineStrong, color: colors.title }, style]}
       />
@@ -31,5 +31,5 @@ export function Field({ label, hideLabel = false, style, ...rest }: FieldProps):
 
 const styles = StyleSheet.create({
   wrap: { gap: 6 },
-  input: { minHeight: 50, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, fontFamily: "Inter-Regular", fontSize: 16 },
+  input: { minHeight: 50, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, fontFamily: "Hanken-Regular", fontSize: 17 },
 });

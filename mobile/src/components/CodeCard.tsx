@@ -40,7 +40,7 @@ function LinkCode({ content }: { readonly content: Extract<CodeContent, { type: 
       <Card style={styles.card}>
         <Txt kind="label">{found ? "This link ends at" : LABEL.link}</Txt>
         <Txt kind="title" selectable>{shown.site}</Txt>
-        <Txt kind="code" selectable>{shown.url}</Txt>
+        <Txt kind="detail" selectable>{shown.url}</Txt>
       </Card>
       {shown.warnings.map((warning) => <Notice key={warning} icon="warn" tone="warn">{warning}</Notice>)}
       {found ? null : <Button title="Check where it goes" look="plain" icon="search" busy={working} onPress={() => void run(async () => setFound(await finalAddress(content.url)))} />}
@@ -60,7 +60,7 @@ export function CodeCard({ code }: { readonly code: Code }): ReactNode {
         <Card style={styles.card}>
           <Txt kind="label">{LABEL.wifi}</Txt>
           <Txt kind="title" selectable>{content.network}</Txt>
-          <Txt kind="code" selectable>{content.password ? `Password: ${content.password}` : "No password"}</Txt>
+          <Txt kind="detail" selectable>{content.password ? `Password: ${content.password}` : "No password"}</Txt>
         </Card>
         {content.password ? <CopyButton text={content.password} title="Copy password" /> : null}
         <Txt kind="small">To join, open Settings on your iPhone, tap Wi-Fi, pick this network and paste the password.</Txt>

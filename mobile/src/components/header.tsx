@@ -12,7 +12,7 @@ export function useBarOptions(): StackOptions {
   const { colors } = useTheme();
   return {
     headerStyle: { backgroundColor: colors.ground },
-    headerTitleStyle: { fontFamily: "Inter-SemiBold", fontSize: 16, color: colors.title },
+    headerTitleStyle: { fontFamily: "Hanken-SemiBold", fontSize: 16, color: colors.title },
     headerTintColor: colors.title,
     headerShadowVisible: false,
     headerBackButtonDisplayMode: "minimal",

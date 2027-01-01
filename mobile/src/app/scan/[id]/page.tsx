@@ -105,6 +105,6 @@ const styles = StyleSheet.create({
   panel: { paddingTop: 12, paddingHorizontal: GAP, gap: 12 },
   pair: { flexDirection: "row", gap: 10 },
   tools: { flexGrow: 1, justifyContent: "space-around", gap: 4 },
-  toolIcon: { width: 40, height: 32, alignItems: "center", justifyContent: "center" },
+  toolIcon: { width: 44, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   tool: { minWidth: 76, minHeight: TOUCH + 16, paddingHorizontal: 6, borderRadius: 10, alignItems: "center", justifyContent: "center", gap: 4 },
 });

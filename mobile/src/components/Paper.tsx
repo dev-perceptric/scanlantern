@@ -1,4 +1,4 @@
-// The drawn backgrounds: a dotted tray that pages lie on, and lamplight made of small plus signs.
+// The drawn backgrounds: a dotted tray that pages lie on, and light made of small plus signs.
 import { useId, useState, type ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Circle, Defs, Path, Pattern, Rect } from "react-native-svg";
@@ -30,27 +30,28 @@ function sparkPath(width: number, height: number): string {
 interface TrayProps {
   readonly children?: ReactNode;
   readonly style?: StyleProp<ViewStyle>;
-  /** How much of the height the lamplight fills, from 0 to 1. */
+  /** How much of the height the light fills, from 0 to 1. */
   readonly light?: number;
+  readonly tint?: string;
 }
 
-export function Tray({ children, style, light = 0 }: TrayProps): ReactNode {
+export function Tray({ children, style, light = 0, tint }: TrayProps): ReactNode {
   const { colors } = useTheme();
   const [size, setSize] = useState({ width: 0, height: 0 });
   // Each drawing needs its own name, or they borrow the dots of a hidden screen.
   const dots = `dots${useId().replace(/\W/g, "")}`;
   const lit = size.height * light;
   return (
-    <View style={[{ backgroundColor: colors.tray, overflow: "hidden" }, style]} onLayout={({ nativeEvent: { layout } }) => setSize({ width: layout.width, height: layout.height })}>
+    <View style={[{ backgroundColor: tint ?? colors.tray, overflow: "hidden" }, style]} onLayout={({ nativeEvent: { layout } }) => setSize({ width: layout.width, height: layout.height })}>
       <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Svg width="100%" height="100%">
           <Defs>
             <Pattern id={dots} width={DOT_STEP} height={DOT_STEP} patternUnits="userSpaceOnUse">
-              <Circle cx={DOT_STEP / 2} cy={DOT_STEP / 2} r={0.7} fill={colors.dot} />
+              <Circle cx={DOT_STEP / 2} cy={DOT_STEP / 2} r={0.7} fill={tint ? colors.lineStrong : colors.dot} />
             </Pattern>
           </Defs>
           <Rect width="100%" height="100%" fill={`url(#${dots})`} />
-          {lit ? <Path d={sparkPath(size.width, lit)} transform={`translate(0 ${size.height - lit})`} stroke={colors.spark} strokeWidth={1} /> : null}
+          {lit ? <Path d={sparkPath(size.width, lit)} transform={`translate(0 ${size.height - lit})`} stroke={colors.action} strokeWidth={1} /> : null}
         </Svg>
       </View>
       {children}
@@ -65,8 +66,8 @@ export function Rule({ inset = EDGE }: { readonly inset?: number }): ReactNode {
   const { colors } = useTheme();
   const cross = (side: ViewStyle): ReactNode => (
     <View style={[styles.cross, side]}>
-      <View style={[styles.across, { backgroundColor: colors.title }]} />
-      <View style={[styles.down, { backgroundColor: colors.title }]} />
+      <View style={[styles.across, { backgroundColor: colors.accent }]} />
+      <View style={[styles.down, { backgroundColor: colors.accent }]} />
     </View>
   );
   return (

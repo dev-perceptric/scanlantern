@@ -23,7 +23,7 @@ export function PagePicture({ page, label, width, children }: PagePictureProps):
 }
 
 const styles = StyleSheet.create({
-  sheet: { borderRadius: 3, backgroundColor: "#ffffff", shadowColor: "#130f0c", shadowOpacity: 0.16, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  sheet: { borderRadius: 6, backgroundColor: "#ffffff", shadowColor: "#222222", shadowOpacity: 0.16, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   // The cut is a layer of its own, because cutting the corners would also cut off the shadow.
-  cut: { ...StyleSheet.absoluteFill, borderRadius: 3, overflow: "hidden" },
+  cut: { ...StyleSheet.absoluteFill, borderRadius: 6, overflow: "hidden" },
 });

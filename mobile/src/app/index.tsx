@@ -30,18 +30,18 @@ function ScanTile({ scan, width }: { readonly scan: Scan; readonly width: number
   const page = scan.kind === "document" ? scan.pages[0] : undefined;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${scan.title}. ${detailOf(scan)}`} onPress={() => router.push(`/scan/${scan.id}`)} style={({ pressed }) => [{ width }, pressed && styles.pressed]}>
-      <Tray style={styles.tray}>
+      <Tray style={styles.tray} tint={colors.kind[scan.kind]}>
         {page ? (
           <PagePicture page={page} label="" width={Math.min(width * SHEET_SHARE, (SHEET_HEIGHT * page.width) / page.height)} />
         ) : (
-          <View style={[styles.square, { backgroundColor: scan.kind === "id" ? colors.action : colors.lamp }]}>
-            <Icon name={scan.kind} size={28} color={scan.kind === "id" ? colors.onAction : colors.onLamp} />
+          <View style={[styles.square, { backgroundColor: colors.card }]}>
+            <Icon name={scan.kind} size={28} color={colors.kindInk[scan.kind]} />
           </View>
         )}
       </Tray>
       <View style={styles.caption}>
         <Txt kind="strong" numberOfLines={2}>{scan.title}</Txt>
-        <Txt kind="code">{shortDetailOf(scan)}</Txt>
+        <Txt kind="detail">{shortDetailOf(scan)}</Txt>
       </View>
     </Pressable>
   );
@@ -119,13 +119,13 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   top: { minHeight: 56, paddingLeft: EDGE, paddingRight: EDGE - 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   brand: { flexDirection: "row", alignItems: "center", gap: 8 },
-  name: { fontFamily: "Inter-SemiBold", fontSize: 19, letterSpacing: -0.6 },
+  name: { fontFamily: "Commissioner-Medium", fontSize: 19, letterSpacing: -0.6 },
   content: { paddingHorizontal: EDGE, paddingBottom: 32, gap: 26 },
   head: { paddingTop: 28, gap: 18 },
   search: { borderRadius: 99, paddingHorizontal: 20 },
   pair: { gap: 14 },
-  tray: { height: TRAY_HEIGHT, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  square: { width: 60, height: 60, alignItems: "center", justifyContent: "center" },
+  tray: { height: TRAY_HEIGHT, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  square: { width: 64, height: 64, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   caption: { paddingTop: 10, gap: 3 },
   bar: { minHeight: 76, paddingHorizontal: EDGE, paddingTop: 12, flexDirection: "row", alignItems: "center", gap: 10 },
   busy: { flex: 1, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },

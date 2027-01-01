@@ -22,7 +22,7 @@ export function Welcome(): ReactNode {
       <Tray light={0.6} style={[styles.tray, { borderColor: colors.line }]}>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.scene}>
           <View style={styles.page}>
-            {CORNERS.map((corner, index) => <View key={index} style={[styles.corner, { borderColor: colors.title }, corner]} />)}
+            {CORNERS.map((corner, index) => <View key={index} style={[styles.corner, { borderColor: colors.accent }, corner]} />)}
             <Txt kind="heading" style={styles.ink} maxFontSizeMultiplier={1}>Lease</Txt>
             {LINES.map((width, index) => <View key={index} style={[styles.line, { width }]} />)}
             <View style={styles.hidden} />
@@ -42,10 +42,10 @@ const styles = StyleSheet.create({
   wrap: { gap: 16, paddingTop: 28 },
   tray: { marginTop: 8, borderRadius: RADIUS, borderWidth: StyleSheet.hairlineWidth },
   scene: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", columnGap: 30, rowGap: 28, paddingHorizontal: 16, paddingVertical: 36 },
-  page: { width: 122, padding: 14, gap: 8, backgroundColor: "#ffffff", borderRadius: 2, shadowColor: "#130f0c", shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
-  ink: { color: "#130f0c" },
+  page: { width: 122, padding: 14, gap: 8, backgroundColor: "#ffffff", borderRadius: 6, shadowColor: "#222222", shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  ink: { color: "#222222" },
   line: { height: 4, borderRadius: 2, backgroundColor: "#dcd8d4" },
-  hidden: { height: 11, width: "70%", backgroundColor: "#130f0c" },
+  hidden: { height: 11, width: "70%", backgroundColor: "#222222" },
   corner: { position: "absolute", width: 14, height: 14 },
   tags: { gap: 8 },
 });
