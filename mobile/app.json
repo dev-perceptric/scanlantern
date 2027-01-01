@@ -13,6 +13,7 @@
       "bundleIdentifier": "com.scanlantern.app",
       "supportsTablet": false,
       "config": { "usesNonExemptEncryption": false },
+      "infoPlist": { "NSContactsUsageDescription": "ScanLantern adds the business cards you scan to your contacts." },
       "entitlements": {
         "com.apple.developer.icloud-container-identifiers": ["iCloud.com.scanlantern.app"],
         "com.apple.developer.ubiquity-container-identifiers": ["iCloud.com.scanlantern.app"],

@@ -16,6 +16,27 @@ export const pageText = (page: Pick<Page, "words" | "marks">): string => linesOf
 
 export const textOf = (scan: Scan): string => scan.pages.map(pageText).filter(Boolean).join("\n\n");
 
+export interface Line {
+  readonly text: string;
+  readonly x: number;
+  readonly right: number;
+  readonly top: number;
+  readonly height: number;
+}
+
+/** Each line with its place on the page, in reading order. */
+export function linePlaces(words: readonly Word[]): readonly Line[] {
+  const lines = new Map<number, Word[]>();
+  words.forEach((word) => lines.set(word.line, [...(lines.get(word.line) ?? []), word]));
+  return [...lines.values()].map((line) => ({
+    text: line.map(({ text }) => text).join(" "),
+    x: Math.min(...line.map(({ x }) => x)),
+    right: Math.max(...line.map(({ x, w }) => x + w)),
+    top: line.reduce((sum, { y }) => sum + y, 0) / line.length,
+    height: Math.max(...line.map(({ h }) => h)),
+  }));
+}
+
 /** Text in all capitals, made easier to read. */
 export const calmCase = (text: string): string => (text === text.toUpperCase() ? text.charAt(0) + text.slice(1).toLowerCase() : text);
 

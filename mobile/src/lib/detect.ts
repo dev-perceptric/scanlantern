@@ -1,4 +1,5 @@
 // Works out what was scanned. A wrong guess costs little: the kind can be changed on the scan.
+import { looksLikeCard } from "./contact";
 import { findMrz } from "./mrz";
 import { linesOf } from "./page";
 import { looksLikeReceipt } from "./receipt";
@@ -19,6 +20,7 @@ export function guessKind(pages: readonly Page[], codes: readonly Code[]): Kind 
   if (pages.length <= MAX_ID_PAGES) {
     if (findMrz(lines)) return "id";
     if (pages.every(cardShaped) && ID_WORDS.test(lines.join(" "))) return "id";
+    if (pages.length && looksLikeCard(pages[0].words, pages[0].width, pages[0].height)) return "card";
   }
   const words = pages.reduce((count, page) => count + page.words.length, 0);
   if (pages.length === 1 && codes.length && words < FEW_WORDS) return "code";

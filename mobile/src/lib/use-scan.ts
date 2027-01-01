@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { problem } from "@/components/dialogs";
-import { useLibrary } from "./library";
+import { useLibrary, type Source } from "./library";
 import type { Scan } from "./types";
 
 /** The scan this screen is about, or null after it was deleted. */
@@ -11,7 +11,7 @@ export function useScan(): Scan | null {
 }
 
 /** Starts a scan or a photo import, then opens the result. */
-export function useAdd(): (from: "camera" | "photos") => Promise<void> {
+export function useAdd(): (from: Source) => Promise<void> {
   const { add } = useLibrary();
   const router = useRouter();
   return async (from) => {

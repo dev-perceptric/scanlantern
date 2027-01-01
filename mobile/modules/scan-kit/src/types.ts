@@ -24,6 +24,13 @@ export interface PdfRequest {
   readonly cards: boolean;
 }
 
+export interface Language {
+  /** Such as "es". */
+  readonly code: string;
+  /** In the phone's own language, such as "Spanish". */
+  readonly name: string;
+}
+
 export interface ScanKit {
   readonly hasCamera: () => boolean;
   readonly scanPages: (folder: string) => Promise<readonly string[]>;
@@ -32,6 +39,14 @@ export interface ScanKit {
   readonly turnRight: (source: string, output: string) => Promise<void>;
   readonly render: (request: RenderRequest) => Promise<void>;
   readonly writePdf: (request: PdfRequest) => Promise<void>;
+  readonly pdfInfo: (source: string, password: string | null) => Promise<{ readonly pages: number; readonly locked: boolean }>;
+  /** Saves one page of a PDF as a picture. */
+  readonly pdfPage: (source: string, index: number, password: string | null, output: string) => Promise<void>;
+  /** False when the person cancels. */
+  readonly addContact: (vcard: string) => Promise<boolean>;
+  /** Empty when this iPhone can't translate. */
+  readonly languages: () => Promise<readonly Language[]>;
+  readonly translate: (texts: readonly string[], target: string) => Promise<readonly string[]>;
   readonly protectFolder: (folder: string) => void;
   /** False without an iCloud account, or with iCloud Drive turned off. */
   readonly cloudReady: () => Promise<boolean>;

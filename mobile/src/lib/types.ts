@@ -47,7 +47,7 @@ export interface Code {
   readonly format: string;
 }
 
-export const KINDS = ["document", "id", "receipt", "code"] as const;
+export const KINDS = ["document", "id", "receipt", "card", "code"] as const;
 export type Kind = (typeof KINDS)[number];
 
 /** What a receipt says. Anything the app couldn't read is null. */

@@ -7,9 +7,10 @@ import { StyleSheet } from "react-native";
 import { readCode, type CodeContent } from "@/lib/code";
 import type { Code } from "@/lib/types";
 import { useTask } from "@/lib/use-scan";
+import { ContactButtons } from "./ContactCard";
 import { Button, Card, Notice, Txt } from "./ui";
 
-const LABEL: Readonly<Record<CodeContent["type"], string>> = { link: "Link to", wifi: "Wi-Fi network", email: "Email address", phone: "Phone number", product: "Product number", text: "Text" };
+const LABEL: Readonly<Record<CodeContent["type"], string>> = { link: "Link to", wifi: "Wi-Fi network", email: "Email address", phone: "Phone number", contact: "Contact", product: "Product number", text: "Text" };
 const LOOKUP_MS = 10_000;
 
 /** Follows a link's redirects and returns the address it ends at. */
@@ -64,6 +65,17 @@ export function CodeCard({ code }: { readonly code: Code }): ReactNode {
         </Card>
         {content.password ? <CopyButton text={content.password} title="Copy password" /> : null}
         <Txt kind="small">To join, open Settings on your iPhone, tap Wi-Fi, pick this network and paste the password.</Txt>
+      </>
+    );
+  }
+  if (content.type === "contact") {
+    return (
+      <>
+        <Card style={styles.card}>
+          <Txt kind="label">{LABEL.contact}</Txt>
+          <Txt kind="title" selectable>{content.name}</Txt>
+        </Card>
+        <ContactButtons name={content.name} vcard={content.vcard} />
       </>
     );
   }

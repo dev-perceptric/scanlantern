@@ -1,5 +1,7 @@
 // All scans, kept in memory and saved on the phone after each change.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { askPassword } from "@/components/dialogs";
+import { contactFrom, contactTitle } from "./contact";
 import { guessKind } from "./detect";
 import * as disk from "./disk";
 import { linesOf, rotateBox, rotateSignature, shareableWords } from "./page";
@@ -8,6 +10,7 @@ import { nextChange, picturesOf, sync, type Cloud, type SyncResult } from "./syn
 import { suggestTitle } from "./title";
 import type { Code, Page, Receipt, Scan } from "./types";
 
+export type Source = "camera" | "photos" | "files";
 type PageEdit = Partial<Pick<Page, "filter" | "marks" | "signature">>;
 
 interface Library {
@@ -16,8 +19,10 @@ interface Library {
   readonly error: string | null;
   /** What the app is doing with new pages, or null. */
   readonly busy: string | null;
-  /** Adds pages from the camera or photos. Returns the scan they went to, or null when nothing was added. */
-  readonly add: (from: "camera" | "photos", toScan?: string) => Promise<Scan | null>;
+  /** Adds pages from the camera, photos or files. Returns the scan they went to, or null when nothing was added. */
+  readonly add: (from: Source, toScan?: string) => Promise<Scan | null>;
+  /** Copies another scan's pages to the end of this one. */
+  readonly combine: (id: string, otherId: string) => Promise<void>;
   readonly addCode: (code: Code) => Promise<Scan>;
   readonly change: (id: string, edit: Partial<Pick<Scan, "title" | "kind" | "pages" | "receipt">>) => Promise<void>;
   readonly editPage: (scanId: string, pageId: string, edit: PageEdit) => Promise<void>;
@@ -32,10 +37,17 @@ const LibraryContext = createContext<Library | null>(null);
 const filesOf = (pages: readonly Page[]): readonly string[] => picturesOf({ pages });
 const receiptOn = (pages: readonly Page[]): Receipt => readReceipt(pages.flatMap((page) => rowsOf(shareableWords(page))), phoneRegion(), new Date());
 
-async function makePage(source: string): Promise<{ readonly page: Page; readonly codes: readonly Code[] }> {
+/** A first name for a scan, from what's on it. */
+function nameFor(kind: Scan["kind"], pages: readonly Page[], at: Date): string {
+  if (kind === "receipt") return suggestTitle(kind, rowsOf(pages[0].words), at);
+  const person = kind === "card" ? contactTitle(contactFrom(pages[0].words)) : null;
+  return suggestTitle(kind, person ? [person] : pages.flatMap((page) => linesOf(page.words)), at);
+}
+
+async function makePage(source: string, filter: Page["filter"]): Promise<{ readonly page: Page; readonly codes: readonly Code[] }> {
   const { codes, ...read } = await disk.readPage(source);
   const picture = `${disk.newId()}.jpg`;
-  const page: Page = { id: disk.newId(), source, picture, filter: "clean", marks: [], signature: null, ...read };
+  const page: Page = { id: disk.newId(), source, picture, filter, marks: [], signature: null, ...read };
   await disk.renderPage({ source, output: picture, filter: page.filter, marks: [], signature: null });
   return { page, codes };
 }
@@ -106,14 +118,21 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
       error,
       busy,
       add: async (from, toScan) => {
-        const sources = await (from === "camera" ? disk.takePages() : disk.pickPhotos());
-        if (!sources.length) return null;
+        const pick = { camera: disk.takePages, photos: disk.pickPhotos, files: () => disk.pickFiles(askPassword, setBusy) }[from];
+        const sources = await pick().catch((caught: unknown) => {
+          setBusy(null);
+          throw caught;
+        });
+        if (!sources.length) {
+          setBusy(null);
+          return null;
+        }
         const made: { readonly page: Page; readonly codes: readonly Code[] }[] = [];
         try {
           // One page at a time keeps memory low on long scans.
           for (const source of sources) {
             setBusy(sources.length > 1 ? `Reading page ${made.length + 1} of ${sources.length}` : "Reading the page");
-            made.push(await makePage(source));
+            made.push(await makePage(source, from === "files" ? "original" : "clean")); // files are clean already
           }
           const pages = made.map(({ page }) => page);
           const codes = made.flatMap((item) => item.codes);
@@ -126,12 +145,24 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
           }
           const kind = guessKind(pages, codes);
           const now = new Date();
-          return await store({ id: disk.newId(), kind, title: suggestTitle(kind, kind === "receipt" ? rowsOf(pages[0].words) : pages.flatMap((page) => linesOf(page.words)), now), createdAt: now.getTime(), pages, codes, receipt: kind === "receipt" ? receiptOn(pages) : null });
+          return await store({ id: disk.newId(), kind, title: nameFor(kind, pages, now), createdAt: now.getTime(), pages, codes, receipt: kind === "receipt" ? receiptOn(pages) : null });
         } catch (caught) {
           disk.deleteFiles([...sources, ...filesOf(made.map(({ page }) => page))]);
           throw caught;
         } finally {
           setBusy(null);
+        }
+      },
+      combine: async (id, otherId) => {
+        const other = find(otherId);
+        const pages: Page[] = [];
+        try {
+          for (const page of other.pages) pages.push({ ...page, id: disk.newId(), source: await disk.copyFile(page.source), picture: await disk.copyFile(page.picture) });
+          const scan = find(id);
+          await store({ ...scan, kind: scan.kind === "code" ? "document" : scan.kind, pages: [...scan.pages, ...pages], codes: [...scan.codes, ...other.codes] });
+        } catch (caught) {
+          disk.deleteFiles(filesOf(pages));
+          throw caught;
         }
       },
       addCode: async (code) => {

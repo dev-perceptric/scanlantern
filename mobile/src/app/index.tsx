@@ -28,7 +28,7 @@ function ScanTile({ scan, width }: { readonly scan: Scan; readonly width: number
   const router = useRouter();
   const { colors } = useTheme();
   // IDs show an icon here, so nobody reads one over your shoulder.
-  const page = scan.kind === "document" || scan.kind === "receipt" ? scan.pages[0] : undefined;
+  const page = scan.kind === "id" || scan.kind === "code" ? undefined : scan.pages[0];
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${scan.title}. ${detailOf(scan)}`} onPress={() => router.push(`/scan/${scan.id}`)} style={({ pressed }) => [{ width }, pressed && styles.pressed]}>
       <Tray style={styles.tray} tint={colors.kind[scan.kind]}>
@@ -125,6 +125,7 @@ export default function Library(): ReactNode {
           <>
             <Button title={camera ? "Scan" : "Pick photos"} icon={camera ? "camera" : "photos"} onPress={() => void add(camera ? "camera" : "photos")} style={styles.fill} />
             {camera ? <RoundButton icon="photos" label="Photos" onPress={() => void add("photos")} /> : null}
+            <RoundButton icon="files" label="Files" onPress={() => void add("files")} />
             <RoundButton icon="code" label="QR code" onPress={() => router.push("/codes")} />
           </>
         )}

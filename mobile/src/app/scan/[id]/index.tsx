@@ -2,13 +2,14 @@ import { Stack, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { CodeCard } from "@/components/CodeCard";
+import { ContactCard } from "@/components/ContactCard";
 import { confirmDelete, problem } from "@/components/dialogs";
 import { BarIcon } from "@/components/header";
 import { PagePicture } from "@/components/PagePicture";
 import { Tray } from "@/components/Paper";
 import { ReceiptFields } from "@/components/ReceiptFields";
 import { Screen } from "@/components/Screen";
-import { Button, Empty, Notice, RADIUS, Segments, Tag, Txt } from "@/components/ui";
+import { Button, Empty, Notice, Icon, RADIUS, Row, Rows, Tag, Txt } from "@/components/ui";
 import { hasCamera } from "@/lib/disk";
 import { useLibrary } from "@/lib/library";
 import { useSync } from "@/lib/sync-state";
@@ -21,6 +22,7 @@ const KINDS = [
   { value: "document", label: "Document", text: "One PDF page for each scan." },
   { value: "id", label: "ID or passport", text: "Front and back on one sheet, at real size." },
   { value: "receipt", label: "Receipt", text: "Adds its total to your receipts list." },
+  { value: "card", label: "Business card", text: "Reads the details so you can save a contact." },
 ] as const;
 const SHEET = 300;
 
@@ -59,6 +61,7 @@ export default function ScanScreen(): ReactNode {
         {scan.codes.map((code) => <CodeCard key={code.value} code={code} />)}
 
         {scan.kind === "receipt" ? <ReceiptFields scan={scan} /> : null}
+        {scan.kind === "card" ? <ContactCard scan={scan} /> : null}
 
         {scan.pages.length ? (
           <>
@@ -73,13 +76,21 @@ export default function ScanScreen(): ReactNode {
             <Txt kind="small">{scan.kind === "id" && scan.pages.every((page) => !page.marks.length) ? "Sending this to someone? Tap a page to black out numbers they don't need." : "Tap a page to sign it, clean it up or black something out."}</Txt>
             <Button title="Share" icon="share" onPress={() => router.push(`/scan/${scan.id}/share`)} />
             <View style={styles.pair}>
-              <Button title={busy ?? (scan.kind === "id" && scan.pages.length === 1 ? "Add back" : "Add page")} look="plain" icon="camera" busy={adding.working} onPress={() => void adding.run(async () => void (await add(hasCamera() ? "camera" : "photos", scan.id)))} style={styles.half} />
+              <Button title={busy ?? (scan.kind === "id" && scan.pages.length === 1 ? "Add back" : "Add pages")} look="plain" icon="camera" busy={adding.working} onPress={() => (scan.kind === "id" && scan.pages.length === 1 ? void adding.run(async () => void (await add(hasCamera() ? "camera" : "photos", scan.id))) : router.push(`/scan/${scan.id}/add`))} style={styles.half} />
               <Button title="Text" look="plain" icon="text" onPress={() => router.push(`/scan/${scan.id}/text`)} style={styles.half} />
             </View>
             <View style={styles.kind}>
               <Txt kind="heading">Save as</Txt>
-              <Segments options={KINDS} value={scan.kind === "code" ? "document" : scan.kind} onChange={(kind) => void change(scan.id, { kind }).catch((error: unknown) => problem("That didn't save", error))} />
-              <Txt kind="small">{KINDS.find(({ value }) => value === scan.kind)?.text}</Txt>
+              <Rows
+                items={KINDS}
+                keyOf={({ value }) => value}
+                render={({ value, label, text }) => (
+                  <Row chevron={false} label={label} hint={text} selected={scan.kind === value} onPress={() => void change(scan.id, { kind: value }).catch((error: unknown) => problem("That didn't save", error))} right={scan.kind === value ? <Icon name="check" color={colors.title} /> : null}>
+                    <Txt kind="strong">{label}</Txt>
+                    <Txt kind="small">{text}</Txt>
+                  </Row>
+                )}
+              />
             </View>
           </>
         ) : null}

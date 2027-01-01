@@ -1,12 +1,17 @@
 // The phone side of a scan: files in the app's own folder, and a list in SQLite. disk.web.ts stands in for it in a browser preview.
 import * as Crypto from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
+import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import * as Sharing from "expo-sharing";
 import * as SQLite from "expo-sqlite";
-import { scanKit, type ReadResult, type RenderRequest } from "../../modules/scan-kit";
+import { scanKit, type Language, type ReadResult, type RenderRequest } from "../../modules/scan-kit";
+import { docx } from "./docx";
+import type { Paragraph } from "./paragraphs";
 import type { Cloud, Entry } from "./sync";
 import type { Scan, Word } from "./types";
+
+export type { Language };
 
 const folder = new Directory(Paths.document, "scans");
 const outbox = new Directory(Paths.cache, "share");
@@ -91,6 +96,61 @@ export async function pickPhotos(): Promise<readonly string[]> {
   return names;
 }
 
+/** Asks for the password of a locked PDF. Null means the person gave up. */
+export type AskPassword = (file: string, wrong: boolean) => Promise<string | null>;
+const MAX_PDF_PAGES = 100;
+
+async function openPdf(file: string, name: string, ask: AskPassword): Promise<{ readonly pages: number; readonly password: string | null } | null> {
+  let password: string | null = null;
+  for (;;) {
+    const { pages, locked } = await scanKit.pdfInfo(file, password);
+    if (pages > MAX_PDF_PAGES) throw new Error(`${name} has ${pages} pages. ScanLantern can open up to ${MAX_PDF_PAGES} at once, so try a shorter part of it.`);
+    if (!locked) return { pages, password };
+    password = await ask(name, password !== null);
+    if (password === null) return null;
+  }
+}
+
+/** Opens PDFs and pictures from the Files app. Each PDF page becomes a picture, so a black box removes what's under it. */
+export async function pickFiles(ask: AskPassword, progress: (text: string) => void): Promise<readonly string[]> {
+  db();
+  const picked = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "image/*"], multiple: true });
+  if (picked.canceled) return [];
+  const names: string[] = [];
+  const save = async (make: (output: string) => Promise<void>): Promise<void> => {
+    const name = `${newId()}.jpg`;
+    await make(fileUri(name));
+    names.push(name);
+  };
+  try {
+    for (const { uri, name, mimeType } of picked.assets) {
+      if (mimeType !== "application/pdf" && !name.toLowerCase().endsWith(".pdf")) {
+        await save((output) => scanKit.importPhoto(uri, output));
+        continue;
+      }
+      const pdf = await openPdf(uri, name, ask);
+      for (let index = 0; pdf && index < pdf.pages; index += 1) {
+        progress(`Opening page ${index + 1} of ${pdf.pages}`);
+        await save((output) => scanKit.pdfPage(uri, index, pdf.password, output));
+      }
+    }
+    return names;
+  } catch (error) {
+    deleteFiles(names);
+    throw error;
+  } finally {
+    // The picker hands over copies, and a locked PDF shouldn't stay behind in one.
+    picked.assets.map(({ uri }) => new File(uri)).forEach((copy) => copy.exists && copy.delete());
+  }
+}
+
+/** Copies a picture under a new name, because each scan deletes its own files. */
+export async function copyFile(name: string): Promise<string> {
+  const copy = `${newId()}.jpg`;
+  await new File(folder, name).copy(new File(folder, copy));
+  return copy;
+}
+
 export const readPage = (name: string): Promise<ReadResult> => scanKit.read(fileUri(name));
 
 export const turnRight = (from: string, to: string): Promise<void> => scanKit.turnRight(fileUri(from), fileUri(to));
@@ -123,6 +183,14 @@ export async function sharePdf({ name, pages, ...rest }: ShareRequest): Promise<
 }
 
 export const shareSpreadsheet = (name: string, csv: string): Promise<void> => shareOnce(`${name}.csv`, { mimeType: "text/csv", UTI: "public.comma-separated-values-text" }, async (file) => file.write(csv));
+
+export const shareWord = (name: string, pages: readonly (readonly Paragraph[])[]): Promise<void> => shareOnce(`${name}.docx`, { mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", UTI: "org.openxmlformats.wordprocessingml.document" }, async (file) => file.write(docx(pages)));
+
+export const shareContact = (name: string, vcard: string): Promise<void> => shareOnce(`${name}.vcf`, { mimeType: "text/vcard", UTI: "public.vcard" }, async (file) => file.write(vcard));
+export const addContact = (vcard: string): Promise<boolean> => scanKit.addContact(vcard);
+
+export const languages = async (): Promise<readonly Language[]> => [...(await scanKit.languages())].sort((a, b) => a.name.localeCompare(b.name));
+export const translate = (texts: readonly string[], target: string): Promise<readonly string[]> => scanKit.translate(texts, target);
 
 export const sharePicture = (picture: string): Promise<void> => Sharing.shareAsync(fileUri(picture), { mimeType: "image/jpeg", UTI: "public.jpeg" });
 

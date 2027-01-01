@@ -1,20 +1,21 @@
 import { money } from "./money";
-import { calmCase } from "./page";
-import { shopOf } from "./receipt";
+import { calmCase, shareableWords } from "./page";
+import { paragraphsOf, type Paragraph } from "./paragraphs";
+import { rowsOf, shopOf } from "./receipt";
 import { sumOf } from "./receipt-list";
-import type { Kind, Scan } from "./types";
+import type { Kind, Page, Scan } from "./types";
 
 const MAX_TITLE = 60;
 const MIN_LETTERS = 4;
-const KIND_NAME: Readonly<Record<Kind, string>> = { document: "Document", id: "ID", receipt: "Receipt", code: "Code" };
+const KIND_NAME: Readonly<Record<Kind, string>> = { document: "Document", id: "ID", receipt: "Receipt", card: "Business card", code: "Code" };
 
 export const dayOf = (at: Date): string => at.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 const dated = (kind: Kind, at: Date): string => `${KIND_NAME[kind]} ${dayOf(at)}`;
 
-/** The first line with real words in it. IDs never take a name from their text, so no one's details show in the list. */
+/** The first line with real words in it. For a receipt that's the shop, and for a business card the name found on it. IDs never take a name from their text, so no one's details show in the list. */
 export function suggestTitle(kind: Kind, lines: readonly string[], at: Date): string {
   const shop = kind === "receipt" ? shopOf(lines) : null;
-  const line = shop ?? (kind === "document" ? lines.find((text) => (text.match(/\p{L}/gu) ?? []).length >= MIN_LETTERS) : undefined);
+  const line = shop ?? (kind === "document" || kind === "card" ? lines.find((text) => (text.match(/\p{L}/gu) ?? []).length >= MIN_LETTERS) : undefined);
   return line ? calmCase(line).slice(0, MAX_TITLE).trim() : dated(kind, at);
 }
 
@@ -37,3 +38,6 @@ export function shortDetailOf({ kind, pages, createdAt, receipt }: Scan): string
 }
 
 export const detailOf = (scan: Scan): string => `${KIND_NAME[scan.kind]}, ${shortDetailOf(scan)}`;
+
+/** A page's text for Word and translation, without anything blacked out. Receipts keep each name next to its price. */
+export const paragraphsOn = ({ kind }: Scan, page: Page): readonly Paragraph[] => (kind === "receipt" ? rowsOf(shareableWords(page)).map((text) => ({ text, heading: false })) : paragraphsOf(shareableWords(page)));

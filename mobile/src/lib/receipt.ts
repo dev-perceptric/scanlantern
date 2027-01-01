@@ -1,32 +1,16 @@
 // Reads the shop, date and total from a receipt's words. Anything unclear is left empty for the person to fill in.
 import { findCurrency, hasCents, readAmount } from "./money";
-import { calmCase } from "./page";
+import { calmCase, linePlaces, type Line } from "./page";
 import type { Receipt, Word } from "./types";
 
-interface Line {
-  readonly text: string;
-  readonly x: number;
-  readonly middle: number;
-  readonly height: number;
-}
-
-function linesWithPlaces(words: readonly Word[]): readonly Line[] {
-  const lines = new Map<number, Word[]>();
-  words.forEach((word) => lines.set(word.line, [...(lines.get(word.line) ?? []), word]));
-  return [...lines.values()].map((line) => ({
-    text: line.map(({ text }) => text).join(" "),
-    x: Math.min(...line.map(({ x }) => x)),
-    middle: line.reduce((sum, { y, h }) => sum + y + h / 2, 0) / line.length,
-    height: Math.max(...line.map(({ h }) => h)),
-  }));
-}
+const middleOf = ({ top, height }: Line): number => top + height / 2;
 
 /** The printed rows, top to bottom. "Total" and its price are read as two lines, so lines at the same height are joined. */
 export function rowsOf(words: readonly Word[]): readonly string[] {
   const rows: Line[][] = [];
-  for (const line of [...linesWithPlaces(words)].sort((a, b) => a.middle - b.middle)) {
+  for (const line of [...linePlaces(words)].sort((a, b) => middleOf(a) - middleOf(b))) {
     const first = rows.at(-1)?.[0];
-    if (first && line.middle - first.middle < Math.min(first.height, line.height) / 2) rows.at(-1)?.push(line);
+    if (first && middleOf(line) - middleOf(first) < Math.min(first.height, line.height) / 2) rows.at(-1)?.push(line);
     else rows.push([line]);
   }
   return rows.map((row) => row.sort((a, b) => a.x - b.x).map(({ text }) => text).join(" "));

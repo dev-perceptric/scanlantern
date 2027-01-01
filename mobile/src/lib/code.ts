@@ -4,6 +4,7 @@ import type { Code } from "./types";
 export type CodeContent =
   | { readonly type: "link"; readonly url: string; readonly site: string; readonly warnings: readonly string[] }
   | { readonly type: "wifi"; readonly network: string; readonly password: string }
+  | { readonly type: "contact"; readonly name: string; readonly vcard: string }
   | { readonly type: "email" | "phone" | "product" | "text"; readonly text: string };
 
 const PRODUCT_FORMATS: readonly string[] = ["ean13", "ean8", "upce", "upca", "itf14"];
@@ -40,6 +41,7 @@ export function readCode({ value, format }: Code): CodeContent {
   const url = asLink(text);
   if (url) return { type: "link", url: url.href, site: url.hostname, warnings: warningsFor(url, text) };
   if (/^WIFI:/i.test(text)) return { type: "wifi", network: wifiField(text, "S"), password: wifiField(text, "P") };
+  if (/^BEGIN:VCARD/i.test(text)) return { type: "contact", name: /^FN[^:\r\n]*:(.+)$/im.exec(text)?.[1].trim() || "Contact", vcard: text };
   if (/^mailto:/i.test(text)) return { type: "email", text: text.slice("mailto:".length).split("?")[0] };
   if (/^tel:/i.test(text)) return { type: "phone", text: text.slice("tel:".length) };
   return { type: PRODUCT_FORMATS.includes(format) ? "product" : "text", text };

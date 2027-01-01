@@ -18,7 +18,7 @@ export function Welcome(): ReactNode {
   return (
     <View style={styles.wrap}>
       <Txt kind="display">Scan your first page.</Txt>
-      <Txt shade="text">{"Point the camera at a document, an ID, a receipt or a code. We'll work out what it is and tidy it up. Your scans stay on this iPhone unless you turn on iCloud sync."}</Txt>
+      <Txt shade="text">{"Point the camera at a document, an ID, a receipt, a business card or a code. We'll work out what it is and tidy it up. Your scans stay on this iPhone unless you turn on iCloud sync."}</Txt>
       <Tray light={0.6} style={[styles.tray, { borderColor: colors.line }]}>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.scene}>
           <View style={styles.page}>

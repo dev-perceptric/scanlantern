@@ -1,3 +1,4 @@
+import Contacts
 import ExpoModulesCore
 import UIKit
 import VisionKit
@@ -5,6 +6,7 @@ import VisionKit
 public final class ScanKitModule: Module {
   private var camera: CameraSession?
   private var watcher: CloudWatcher?
+  private var contactForm: ContactForm?
 
   public func definition() -> ModuleDefinition {
     Name("ScanKit")
@@ -59,6 +61,61 @@ public final class ScanKitModule: Module {
 
     AsyncFunction("writePdf") { (options: PdfOptions) in
       try PdfWriter.write(options)
+    }
+
+    AsyncFunction("pdfInfo") { (source: URL, password: String?) -> [String: Any] in
+      try PdfReader.info(source, password: password)
+    }
+
+    AsyncFunction("pdfPage") { (source: URL, index: Int, password: String?, output: URL) in
+      try PdfReader.savePage(index, of: source, password: password, to: output)
+    }
+
+    /// Opens Apple's contact form, filled in. Returns false when the person cancels.
+    AsyncFunction("addContact") { (vcard: String, promise: Promise) in
+      guard self.contactForm == nil else {
+        promise.reject(ScanKitError("The contact form is already open."))
+        return
+      }
+      CNContactStore().requestAccess(for: .contacts) { allowed, _ in
+        DispatchQueue.main.async {
+          guard allowed else {
+            promise.reject(ScanKitError("ScanLantern can't reach your contacts. Allow it in your iPhone's Settings, under Apps, or use Share contact instead."))
+            return
+          }
+          guard let screen = self.appContext?.utilities?.currentViewController() else {
+            promise.reject(ScanKitError("The contact form can't open right now."))
+            return
+          }
+          do {
+            let contact = try ContactForm.contact(from: vcard)
+            let form = ContactForm { [weak self] saved in
+              self?.contactForm = nil
+              promise.resolve(saved)
+            }
+            self.contactForm = form
+            form.show(contact, over: screen)
+          } catch {
+            promise.reject(ScanKitError("This contact can't be read."))
+          }
+        }
+      }
+    }.runOnQueue(.main)
+
+    /// Empty before iOS 18.
+    AsyncFunction("languages") { () async -> [[String: String]] in
+      guard #available(iOS 18.0, *) else { return [] }
+      return await Translator.languages()
+    }
+
+    AsyncFunction("translate") { (texts: [String], target: String) async throws -> [String] in
+      guard #available(iOS 18.0, *) else { throw ScanKitError("Translation needs iOS 18 or later.") }
+      guard let screen = await MainActor.run(body: { self.appContext?.utilities?.currentViewController() }) else { throw ScanKitError("The translator can't open right now.") }
+      do {
+        return try await Translator.translate(texts, to: target, over: screen)
+      } catch {
+        throw ScanKitError("Apple's translator couldn't do this one. The page may already be in that language, or the language isn't downloaded yet.")
+      }
     }
 
     /// Files made in this folder from now on can't be read while the phone is locked.

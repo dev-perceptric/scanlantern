@@ -8,15 +8,18 @@ One camera button. Point it at something on paper, and the app works out what it
 - **IDs and passports:** front and back on one page. Numbers can be blacked out.
 - **QR codes and barcodes:** shows what the code holds and where a link really goes before you open it.
 - **Receipts:** reads the shop, date, total and currency. Each can be corrected. The receipts list adds them up by month, keeps currencies apart, and shares a spreadsheet (CSV).
+- **Business cards:** reads the name, job, company, phone, email, website and address, then opens Apple's own contact form filled in. A QR code that holds a contact works the same way.
+- **PDFs from Files:** open one, locked or not, up to 100 pages. Each page becomes a picture with fresh searchable text, so a black box truly removes what's under it. Pages from any scan can be added to another.
+- **Translation:** the page's text, on the phone, with Apple's translator (iOS 18 and later).
+- **Word export:** the text in paragraphs, one Word page for each scanned page. Pictures and tables stay in the PDF.
 - **iCloud sync**, off until the person turns it on: the same scans on all their iPhones.
 - **Every scan** can be named, searched, signed, shared, and sent with a password.
 - **Face ID lock** for the app.
 
 ## Later
 
-1. Business cards (new contact).
-2. Whiteboards, book pages and translation.
-3. Pro: $19.99 a year or $39.99 once. It needs the App Store account first, so this build sells nothing.
+1. Whiteboards and book pages.
+2. Pro: $19.99 a year or $39.99 once. It needs the App Store account first, so this build sells nothing.
 
 ## Rules
 

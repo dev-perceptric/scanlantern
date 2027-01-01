@@ -1,5 +1,7 @@
 // Stands in for the phone when previewing screens in a browser. Scans are made up and forgotten on reload.
-import type { RenderRequest } from "../../modules/scan-kit/src/types";
+import type { Language, RenderRequest } from "../../modules/scan-kit/src/types";
+import { docx } from "./docx";
+import type { Paragraph } from "./paragraphs";
 import type { Cloud, Entry } from "./sync";
 import type { Box, Scan, Word } from "./types";
 
@@ -12,6 +14,7 @@ const SAMPLES: readonly { readonly height: number; readonly lines: readonly stri
   { height: 1414, lines: ["RENTAL AGREEMENT", "", "Between Harbor Homes and A. Sample", "Flat 4, 12 Example Street", "", "Monthly rent: 950.00", "Deposit: 1,900.00", "Starts 1 February 2027", "", "The tenant keeps the flat in good order", "and tells the owner about damage soon.", "", "Account number 0012 3456 7890"] },
   { height: 631, lines: ["DRIVER LICENSE", "SAMPLE ANNA", "DOB 01/02/1990", "No X1234567"] },
   { height: 1950, lines: ["CORNER COFFEE", "12 Market Street", "", "12/05/2026 09:14", "", "Flat white                 4.50", "Bagel                      6.25", "", "Subtotal                  10.75", "Sales tax                  0.94", "TOTAL                    $11.69", "", "VISA 4242                 11.69", "", "Thank you"] },
+  { height: 600, lines: ["NORTHWIND LLC", "Anna Sample", "Head of Sales", "M: +1 (555) 010-0199", "anna@northwind.example", "www.northwind.example", "12 Market Street, Springfield, IL 62701"] },
 ];
 
 const pictures = new Map<string, string>();
@@ -56,7 +59,18 @@ export const hasFile = (name: string): boolean => pictures.has(name);
 export const deleteFiles = (_names: readonly string[]): void => undefined;
 export const hasCamera = (): boolean => true;
 export const takePages = (): Promise<readonly string[]> => take(SAMPLES[0]);
-export const pickPhotos = (): Promise<readonly string[]> => take(SAMPLES[1 + (picked++ % 2)]);
+export const pickPhotos = (): Promise<readonly string[]> => take(SAMPLES[1 + (picked++ % 3)]);
+
+export const pickFiles = async (_ask: unknown, progress: (text: string) => void): Promise<readonly string[]> => {
+  progress("Opening page 1 of 2");
+  return [...(await take(SAMPLES[0])), ...(await take(SAMPLES[2]))];
+};
+export const copyFile = async (name: string): Promise<string> => {
+  const copy = newId();
+  pictures.set(copy, pictures.get(name) ?? "");
+  pages.set(copy, pages.get(name) ?? SAMPLES[0]);
+  return copy;
+};
 
 export const readPage = async (name: string) => {
   const sample = pages.get(name) ?? SAMPLES[0];
@@ -73,6 +87,12 @@ export const renderPage = async ({ source, output, marks, signature, filter }: R
 
 export const sharePdf = async (request: { readonly name: string }): Promise<void> => console.info(`Would share ${request.name}.pdf`);
 export const shareSpreadsheet = async (name: string, csv: string): Promise<void> => console.info(`Would share ${name}.csv\n${csv}`);
+export type { Language };
+export const shareWord = async (name: string, text: readonly (readonly Paragraph[])[]): Promise<void> => console.info(`Would share ${name}.docx, ${docx(text).length} bytes`);
+export const shareContact = async (name: string, vcard: string): Promise<void> => console.info(`Would share ${name}.vcf\n${vcard}`);
+export const addContact = async (_vcard: string): Promise<boolean> => true;
+export const languages = async (): Promise<readonly Language[]> => [{ code: "fr", name: "French" }, { code: "es", name: "Spanish" }, { code: "vi", name: "Vietnamese" }];
+export const translate = async (texts: readonly string[], target: string): Promise<readonly string[]> => texts.map((text) => `[${target}] ${text}`);
 export const sharePicture = async (_picture: string): Promise<void> => undefined;
 
 const drive = new Map<string, string>();

@@ -7,15 +7,17 @@ import { PagePicture } from "@/components/PagePicture";
 import { Tray } from "@/components/Paper";
 import { Screen } from "@/components/Screen";
 import { Button, Card, Empty, Notice, RADIUS, Row, Tag, Txt } from "@/components/ui";
-import { sharePdf, sharePicture } from "@/lib/disk";
+import { sharePdf, sharePicture, shareWord } from "@/lib/disk";
 import { shareableWords } from "@/lib/page";
 import { passwordProblem } from "@/lib/password";
 import { useTheme } from "@/lib/theme";
-import { fileName } from "@/lib/title";
+import { fileName, paragraphsOn } from "@/lib/title";
 import { useScan, useTask } from "@/lib/use-scan";
 
 const SHEET_WIDTH = 200;
 const SHEET_HEIGHT = 170;
+/** Longer scans would fill the screen with buttons. */
+const MAX_PICTURES = 10;
 
 export default function Share(): ReactNode {
   const scan = useScan();
@@ -27,6 +29,7 @@ export default function Share(): ReactNode {
   const [tried, setTried] = useState(false);
   if (!scan?.pages.length) return <Screen><Empty icon="document" title="Nothing to share">This scan has no pages.</Empty></Screen>;
 
+  const text = scan.pages.map((page) => paragraphsOn(scan, page));
   const wrong = locked ? passwordProblem(password) : null;
   const share = (): void => {
     setTried(true);
@@ -63,7 +66,13 @@ export default function Share(): ReactNode {
           </>
         ) : null}
         <Button title="Share PDF" icon="share" busy={working} onPress={share} />
-        {locked ? null : scan.pages.map((page, index) => <Button key={page.id} title={scan.pages.length > 1 ? `Share page ${index + 1} as a picture` : "Share as a picture"} look="plain" icon="photos" disabled={working} onPress={() => void run(() => sharePicture(page.picture))} />)}
+        {locked || !text.flat().length ? null : (
+          <>
+            <Button title="Share as Word" look="plain" icon="text" disabled={working} onPress={() => void run(() => shareWord(fileName(scan.title), text))} />
+            <Txt kind="small">Word gets the text, ready to edit. Pictures and table layouts stay in the PDF.</Txt>
+          </>
+        )}
+        {locked || scan.pages.length > MAX_PICTURES ? null : scan.pages.map((page, index) => <Button key={page.id} title={scan.pages.length > 1 ? `Share page ${index + 1} as a picture` : "Share as a picture"} look="plain" icon="photos" disabled={working} onPress={() => void run(() => sharePicture(page.picture))} />)}
       </Screen>
     </>
   );

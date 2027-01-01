@@ -26,6 +26,8 @@ function Screens(): ReactNode {
         <Stack.Screen name="scan/[id]/index" options={{ title: "" }} />
         <Stack.Screen name="scan/[id]/page" options={{ title: "Edit page", gestureEnabled: false }} />
         <Stack.Screen name="scan/[id]/text" options={{ title: "Text" }} />
+        <Stack.Screen name="scan/[id]/translate" options={{ title: "Translate" }} />
+        <Stack.Screen name="scan/[id]/add" options={{ ...SHEET, title: "Add pages" }} />
         <Stack.Screen name="scan/[id]/share" options={{ ...SHEET, title: "Share" }} />
         <Stack.Screen name="scan/[id]/sign" options={{ ...SHEET, title: "Sign", gestureEnabled: false }} />
         <Stack.Screen name="codes" options={{ ...SHEET, title: "Scan a code" }} />
