@@ -62,6 +62,8 @@ export interface Page {
   /** When the person last corrected the words, or 0. */
   readonly wordsAt: number;
   readonly codes: readonly PageCode[];
+  /** True when the picture came out blurry, until the person says it's fine. */
+  readonly blurry?: boolean;
   /** When this page last changed, was deleted or came back. */
   readonly changedAt: number;
   /** Earlier pictures of this page. They show whether another phone's version is older, or a separate edit. */

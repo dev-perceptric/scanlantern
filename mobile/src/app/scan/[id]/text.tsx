@@ -6,6 +6,7 @@ import { Field } from "@/components/Field";
 import { BarText } from "@/components/header";
 import { Screen } from "@/components/Screen";
 import { Button, Card, Empty, SectionTitle, Txt } from "@/components/ui";
+import { helperState } from "@/lib/disk";
 import { useLibrary } from "@/lib/library";
 import { shareableWords, textOf } from "@/lib/page";
 import { retypeLine } from "@/lib/retype";
@@ -45,6 +46,7 @@ export default function TextScreen(): ReactNode {
         ) : (
           <>
             <Button title={copied ? "Copied" : "Copy all text"} icon={copied ? "check" : "copy"} onPress={() => void Clipboard.setStringAsync(text).then(() => setCopied(true))} />
+            {helperState() === "none" ? null : <Button title="Summarize" look="plain" icon="spark" onPress={() => router.push(`/scan/${scan.id}/ask`)} />}
             <Button title="Translate" look="plain" icon="translate" onPress={() => router.push(`/scan/${scan.id}/translate`)} />
             <Card style={{ padding: 16 }}><Txt selectable>{text}</Txt></Card>
           </>

@@ -6,7 +6,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as Sharing from "expo-sharing";
 import * as SQLite from "expo-sqlite";
 import { Image } from "react-native";
-import { scanKit, type Language, type Paper, type ReadResult, type RenderRequest } from "../../modules/scan-kit";
+import { scanKit, type Answer, type HelperState, type Language, type Paper, type ReadResult, type RenderRequest } from "../../modules/scan-kit";
 import { docx, xlsx, type Block } from "./docx";
 import { leakedText, readableUnder } from "./finished";
 import type { Crop, Intake } from "./intake";
@@ -14,11 +14,12 @@ import { shareableWords } from "./page";
 import type { Reminder } from "./identity";
 import type { Patch } from "./paragraphs";
 import type { Report } from "./receipt-list";
+import type { SearchItem } from "./search-items";
 import type { Table } from "./tables";
 import type { Cloud, Entry } from "./sync";
 import type { CalendarEvent, Corners, Page, Point, Scan, Word } from "./types";
 
-export type { Language };
+export type { Answer, Language };
 
 const folder = new Directory(Paths.document, "scans");
 /** Where the camera leaves its pages. Whatever is still here when the app opens belongs to a scan that was interrupted. */
@@ -199,14 +200,18 @@ async function openPdf(file: string, name: string, ask: AskPassword): Promise<{ 
   }
 }
 
-/** Opens PDFs and pictures from the Files app. Each PDF page becomes a picture, so a black box removes what's under it. */
+/** Lets the person pick PDFs and pictures from the Files app. */
 export async function pickFiles(ask: AskPassword, progress: (text: string) => void): Promise<Picked> {
-  db();
   const picked = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "image/*"], multiple: true });
-  if (picked.canceled) return NOTHING;
+  return picked.canceled ? NOTHING : openFiles(picked.assets, ask, progress);
+}
+
+/** Opens copies of PDFs and pictures, and deletes them afterwards. Each PDF page becomes a picture, so a black box removes what's under it. */
+export async function openFiles(files: readonly { readonly uri: string; readonly name?: string; readonly mimeType?: string }[], ask: AskPassword, progress: (text: string) => void): Promise<Picked> {
+  db();
   const saver = new Saver();
   try {
-    for (const { uri, name, mimeType } of picked.assets) {
+    for (const { uri, name = nameOf(uri), mimeType } of files) {
       if (mimeType !== "application/pdf" && !name.toLowerCase().endsWith(".pdf")) {
         await saver.photo(uri);
         continue;
@@ -222,8 +227,8 @@ export async function pickFiles(ask: AskPassword, progress: (text: string) => vo
     }
     return saver.result();
   } finally {
-    // The picker hands over copies, and a locked PDF shouldn't stay behind in one.
-    picked.assets.map(({ uri }) => new File(uri)).forEach((copy) => copy.exists && copy.delete());
+    // A locked PDF shouldn't stay behind.
+    files.map(({ uri }) => new File(uri)).forEach((copy) => copy.exists && copy.delete());
   }
 }
 
@@ -427,6 +432,17 @@ export const cloud: Cloud = {
   get: (name) => scanKit.cloudGet(name, fileUri(name)),
   remove: (names) => scanKit.cloudRemove(names),
 };
+
+export const takeDoors = (): readonly string[] => scanKit.takeDoors();
+/** Calls back when something is asked for outside the app. Returns how to stop. */
+export function onDoor(opened: () => void): () => void {
+  const listening = scanKit.addListener("onDoor", opened);
+  return () => listening.remove();
+}
+
+export const setSearch = (scans: readonly SearchItem[]): Promise<void> => scanKit.setSearch(scans);
+export const helperState = (): HelperState => scanKit.helperState();
+export const answer = (text: string, question: string | null): Promise<Answer> => scanKit.answer(text, question);
 
 /** Calls back when another phone changes something. Returns how to stop. */
 export function watchCloud(changed: () => void): () => void {

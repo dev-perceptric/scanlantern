@@ -1,10 +1,11 @@
 // Stands in for the phone when previewing screens in a browser. Scans are made up and forgotten on reload.
-import type { Language, RenderRequest } from "../../modules/scan-kit/src/types";
+import type { Answer, HelperState, Language, RenderRequest } from "../../modules/scan-kit/src/types";
 import type { PdfLook, ShareRequest } from "./disk";
 import { docx, xlsx, type Block } from "./docx";
 import type { Crop, Intake } from "./intake";
 import type { Reminder } from "./identity";
 import type { Patch } from "./paragraphs";
+import type { SearchItem } from "./search-items";
 import type { Table } from "./tables";
 import type { Cloud, Entry } from "./sync";
 import type { Box, CalendarEvent, Corners, Item, Page, PageCode, Point, Scan, Word } from "./types";
@@ -20,6 +21,9 @@ const SAMPLES: readonly { readonly height: number; readonly lines: readonly stri
   { height: 1950, lines: ["CORNER COFFEE", "12 Market Street", "", "12/05/2026 09:14", "", "Flat white                 4.50", "Bagel                      6.25", "", "Subtotal                  10.75", "Sales tax                  0.94", "TOTAL                    $11.69", "", "VISA 4242                 11.69", "", "Thank you"] },
   { height: 600, lines: ["NORTHWIND LLC", "Anna Sample", "Head of Sales", "M: +1 (555) 010-0199", "anna@northwind.example", "www.northwind.example", "12 Market Street, Springfield, IL 62701"] },
 ];
+
+/** An open book, handed over by another app. */
+const BOOK: (typeof SAMPLES)[number] & { readonly blurry: boolean } = { height: 700, blurry: true, lines: ["CHAPTER ONE             She opened", "The lamp was old and    the door and", "had a crack in it.      looked outside.", "Nobody knew who         It was snowing", "had made it.            again."] };
 
 const pictures = new Map<string, string>();
 const pages = new Map<string, (typeof SAMPLES)[number]>();
@@ -96,7 +100,7 @@ export const copyFile = async (name: string): Promise<string> => {
 
 export const readPage = async (name: string) => {
   const sample = pages.get(name) ?? SAMPLES[0];
-  return { width: WIDTH, height: sample.height, words: wordsOf(sample), codes: [...(sample.code ? [sample.code] : [])] };
+  return { width: WIDTH, height: sample.height, words: wordsOf(sample), codes: [...(sample.code ? [sample.code] : [])], blurry: "blurry" in sample };
 };
 
 /** Shows the same page, since this preview has no real photo to cut. */
@@ -147,6 +151,18 @@ export const askReminders = async (): Promise<boolean> => true;
 export const setReminders = async (reminders: readonly Reminder[]): Promise<void> => void (reminders.length && console.info(`Would remind on ${reminders.map(({ day }) => day).join()}`));
 export const patchPages = async (list: readonly { readonly page: Page; readonly patches: readonly Patch[] }[]): Promise<readonly string[]> => list.map(({ page }) => fileUri(page.picture));
 export const sharePictures = async (name: string, pictures: readonly string[]): Promise<void> => console.info(`Would share ${name}.pdf with ${pictures.length} pages`);
+
+/** The browser walk puts what it asks for in a global list. */
+const asked = globalThis as { doors?: string[] };
+export const takeDoors = (): readonly string[] => asked.doors?.splice(0) ?? [];
+export function onDoor(opened: () => void): () => void {
+  addEventListener("door", opened);
+  return () => removeEventListener("door", opened);
+}
+export const openFiles = async (_files: readonly { readonly uri: string }[], _ask: unknown, _progress: unknown): Promise<Picked> => take(BOOK);
+export const setSearch = async (scans: readonly SearchItem[]): Promise<void> => console.info(`Would show in iPhone search: ${scans.map(({ title }) => title).join(", ")}`);
+export const helperState = (): HelperState => "ready";
+export const answer = async (_text: string, question: string | null): Promise<Answer> => ({ text: question ? "The lease starts on 1 February 2027. It doesn't give an end date." : "This is a rental agreement for Flat 4, 12 Example Street. The rent is 950.00 a month, with a deposit of 1,900.00. It starts on 1 February 2027.", part: false });
 
 const drive = new Map<string, string>();
 export const cloudReady = async (): Promise<boolean> => true;

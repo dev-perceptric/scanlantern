@@ -243,6 +243,22 @@ try Pictures.patch(file("source.jpg"), to: file("translated.jpg"), with: [patch]
 let translated = joined(wordRecords(try Reader.read(try Pictures.load(file("translated.jpg")))))
 check(translated.contains("MIETVERTRAG") && !translated.contains("RENTAL") && translated.contains("90123456"), "a translation takes the place of the old text: \(translated)")
 
+// Blurry pages are spotted, and sharp or empty ones aren't.
+let letter = Pictures.redraw(blank, size: CGSize(width: 2100, height: 2970)) { canvas in
+  UIGraphicsPushContext(canvas)
+  UIColor.white.setFill()
+  canvas.fill(CGRect(x: 0, y: 0, width: 2100, height: 2970))
+  for line in 0..<40 { ("The tenant keeps the flat in good order and tells the owner \(line)" as NSString).draw(at: CGPoint(x: 150, y: 150 + line * 66), withAttributes: [.font: UIFont.systemFont(ofSize: 44), .foregroundColor: UIColor.black]) }
+  UIGraphicsPopContext()
+}.cgImage!
+let smeared = { (by: Double) -> CGImage in
+  let sharp = CIImage(cgImage: letter)
+  return CIContext().createCGImage(sharp.clampedToExtent().applyingGaussianBlur(sigma: by), from: sharp.extent)!
+}
+check(!Pictures.isBlurry(letter) && !Pictures.isBlurry(smeared(1.5)), "a sharp page isn't called blurry")
+check(Pictures.isBlurry(smeared(6)) && Pictures.isBlurry(smeared(10)), "a blurry page is spotted")
+check(!Pictures.isBlurry(Pictures.redraw(blank, size: CGSize(width: 2100, height: 2970)).cgImage!), "an empty page isn't called blurry")
+
 // A code we make can be read again.
 try Codes.write("WIFI:T:WPA;S:Café;P:secret;;", to: file("code.png"))
 let codeImage = CIImage(contentsOf: file("code.png"))!

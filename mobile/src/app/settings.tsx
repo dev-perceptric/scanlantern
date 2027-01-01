@@ -5,6 +5,7 @@ import { Switch } from "react-native";
 import { useLock } from "@/components/Lock";
 import { Screen } from "@/components/Screen";
 import { Card, Icon, Notice, Row, Rows, SectionTitle, Txt } from "@/components/ui";
+import { usePhoneSearch } from "@/lib/phone-search";
 import { useSync, type SyncStep } from "@/lib/sync-state";
 import { KEEP_DAYS } from "@/lib/versions";
 import { THEMES, useTheme, type ThemeChoice } from "@/lib/theme";
@@ -22,6 +23,7 @@ const SYNC_TEXT: Readonly<Record<SyncStep, string>> = {
 export default function Settings(): ReactNode {
   const { colors, choice, choose } = useTheme();
   const lock = useLock();
+  const search = usePhoneSearch();
   const sync = useSync();
   const router = useRouter();
   const [note, setNote] = useState<string | null>(null);
@@ -36,6 +38,12 @@ export default function Settings(): ReactNode {
         </Row>
       </Card>
       {note ? <Notice>{note}</Notice> : null}
+      <Card>
+        <Row right={<Switch accessibilityLabel="Show in iPhone search" value={search.enabled} onValueChange={search.setEnabled} trackColor={{ true: colors.toggle }} />}>
+          <Txt kind="strong">Show in iPhone search</Txt>
+          <Txt kind="small">{"Swipe down on your Home Screen to find a scan by its name or text. IDs, codes and locked folders never show up there."}</Txt>
+        </Row>
+      </Card>
       <Txt kind="small">{"There's no ScanLantern account and no tracking. If your iPhone backs up to iCloud, your scans are part of that backup."}</Txt>
       <Card>
         <Row label="Recently deleted" onPress={() => router.push("/trash")}>

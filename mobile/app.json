@@ -13,7 +13,15 @@
       "bundleIdentifier": "com.scanlantern.app",
       "supportsTablet": false,
       "config": { "usesNonExemptEncryption": false },
-      "infoPlist": { "NSContactsUsageDescription": "ScanLantern adds the business cards you scan to your contacts.", "NSCalendarsUsageDescription": "ScanLantern adds the events you scan to your calendar.", "NSCalendarsWriteOnlyAccessUsageDescription": "ScanLantern adds the events you scan to your calendar." },
+      "infoPlist": {
+        "CFBundleDocumentTypes": [{ "CFBundleTypeName": "PDFs and pictures", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate", "LSItemContentTypes": ["com.adobe.pdf", "public.image"] }],
+        "LSSupportsOpeningDocumentsInPlace": false,
+        "UIApplicationShortcutItems": [
+          { "UIApplicationShortcutItemType": "camera", "UIApplicationShortcutItemTitle": "Scan a document", "UIApplicationShortcutItemIconSymbolName": "camera.viewfinder" },
+          { "UIApplicationShortcutItemType": "photos", "UIApplicationShortcutItemTitle": "Pick photos", "UIApplicationShortcutItemIconSymbolName": "photo.on.rectangle" },
+          { "UIApplicationShortcutItemType": "codes", "UIApplicationShortcutItemTitle": "Scan a code", "UIApplicationShortcutItemIconSymbolName": "qrcode.viewfinder" }
+        ],
+        "NSContactsUsageDescription": "ScanLantern adds the business cards you scan to your contacts.", "NSCalendarsUsageDescription": "ScanLantern adds the events you scan to your calendar.", "NSCalendarsWriteOnlyAccessUsageDescription": "ScanLantern adds the events you scan to your calendar." },
       "entitlements": {
         "com.apple.developer.icloud-container-identifiers": ["iCloud.com.scanlantern.app"],
         "com.apple.developer.ubiquity-container-identifiers": ["iCloud.com.scanlantern.app"],
@@ -32,8 +40,12 @@
       "expo-sqlite",
       "expo-font",
       "expo-status-bar",
-      "expo-web-browser"
+      "expo-web-browser",
+      "./plugins/home-screen"
     ],
+    "extra": {
+      "eas": { "build": { "experimental": { "ios": { "appExtensions": [{ "targetName": "ScanWidget", "bundleIdentifier": "com.scanlantern.app.widget" }] } } } }
+    },
     "experiments": { "typedRoutes": true }
   }
 }

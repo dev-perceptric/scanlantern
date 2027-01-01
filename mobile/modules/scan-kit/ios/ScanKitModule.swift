@@ -8,10 +8,36 @@ public final class ScanKitModule: Module {
   private var watcher: CloudWatcher?
   private var contactForm: ContactForm?
   private var eventForm: EventForm?
+  private var doors: (any NSObjectProtocol)?
 
   public func definition() -> ModuleDefinition {
     Name("ScanKit")
-    Events("onCloudChange")
+    Events("onCloudChange", "onDoor")
+
+    OnStartObserving("onDoor") {
+      self.doors = NotificationCenter.default.addObserver(forName: Doorway.opened, object: nil, queue: nil) { [weak self] _ in self?.sendEvent("onDoor") }
+    }
+
+    OnStopObserving("onDoor") {
+      self.doors.map(NotificationCenter.default.removeObserver)
+      self.doors = nil
+    }
+
+    Function("takeDoors") { () -> [String] in
+      Doorway.take()
+    }
+
+    AsyncFunction("setSearch") { (scans: [SearchRecord]) async throws in
+      try await PhoneSearch.set(scans)
+    }
+
+    Function("helperState") { () -> String in
+      Helper.state()
+    }
+
+    AsyncFunction("answer") { (text: String, question: String?) async throws -> [String: Any] in
+      try await Helper.answer(text, question: question)
+    }
 
     Function("hasCamera") { () -> Bool in
       VNDocumentCameraViewController.isSupported

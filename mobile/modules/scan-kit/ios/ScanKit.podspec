@@ -10,7 +10,7 @@ Pod::Spec.new do |s|
   s.source = { git: '' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.frameworks = 'VisionKit', 'Vision', 'CoreImage', 'PDFKit', 'Contacts', 'ContactsUI', 'EventKit', 'EventKitUI', 'NetworkExtension', 'UserNotifications'
-  s.weak_frameworks = 'Translation' # iOS 17.4 and later
+  s.frameworks = 'VisionKit', 'Vision', 'CoreImage', 'PDFKit', 'Contacts', 'ContactsUI', 'EventKit', 'EventKitUI', 'NetworkExtension', 'UserNotifications', 'CoreSpotlight'
+  s.weak_frameworks = 'Translation', 'FoundationModels' # iOS 17.4 and iOS 26
   s.source_files = '**/*.swift'
 end

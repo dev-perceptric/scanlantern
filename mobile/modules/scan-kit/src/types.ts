@@ -1,6 +1,7 @@
 // What the Swift module offers. Pictures and folders are file:// addresses.
 import type { Reminder } from "../../../src/lib/identity";
 import type { Report } from "../../../src/lib/receipt-list";
+import type { SearchItem } from "../../../src/lib/search-items";
 import type { Box, CalendarEvent, Corners, Filter, Item, PageCode, Point, Word } from "../../../src/lib/types";
 
 export interface ReadResult {
@@ -8,6 +9,7 @@ export interface ReadResult {
   readonly height: number;
   readonly words: readonly Word[];
   readonly codes: readonly PageCode[];
+  readonly blurry: boolean;
 }
 
 export interface RenderRequest {
@@ -38,6 +40,15 @@ export interface Language {
   readonly code: string;
   /** In the phone's own language, such as "Spanish". */
   readonly name: string;
+}
+
+/** Apple's language model: "off" while Apple Intelligence is turned off, "loading" while it downloads, and "none" on phones without it. */
+export type HelperState = "ready" | "off" | "loading" | "none";
+
+export interface Answer {
+  readonly text: string;
+  /** True when only the start of a long text was read. */
+  readonly part: boolean;
 }
 
 export interface ScanKit {
@@ -85,5 +96,10 @@ export interface ScanKit {
   readonly cloudGet: (name: string, output: string) => Promise<void>;
   readonly cloudRemove: (names: readonly string[]) => Promise<void>;
   readonly cloudWatch: (on: boolean) => Promise<void>;
-  readonly addListener: (event: "onCloudChange", listener: () => void) => { readonly remove: () => void };
+  /** What was asked for outside the app since the last call. */
+  readonly takeDoors: () => readonly string[];
+  readonly setSearch: (scans: readonly SearchItem[]) => Promise<void>;
+  readonly helperState: () => HelperState;
+  readonly answer: (text: string, question: string | null) => Promise<Answer>;
+  readonly addListener: (event: "onCloudChange" | "onDoor", listener: () => void) => { readonly remove: () => void };
 }

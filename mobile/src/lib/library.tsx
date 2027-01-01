@@ -1,16 +1,20 @@
 // All scans, kept in memory and saved on the phone after each change.
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { askBackupPassword, askPassword, problem, tell } from "@/components/dialogs";
+import { foldOf, halves } from "./book";
 import { guessKind } from "./detect";
 import { codeTitle } from "./code";
 import { contactOf, contactTitle } from "./contact";
 import * as disk from "./disk";
+import { useFolderLocks } from "./folder-locks";
+import { isHidden } from "./folder-rules";
+import { remindersFor, type Reminder } from "./identity";
 import { isDone, MAX_TRIES, picturesIn, readPages, type Crop, type Intake } from "./intake";
 import { rotateBox, rotateItem, shareableWords } from "./page";
 import { phoneRegion, readReceipt, rowsOf } from "./receipt";
 import { backupText, scansIn } from "./backup";
 import { moveBox, turnCorners, WHOLE, widen } from "./shape";
-import { copyName } from "./shelf";
+import { copyName, foldersOf } from "./shelf";
 import { nextChange, picturesOf, sync, type Cloud, type SyncResult } from "./sync";
 import { nameFor } from "./title";
 import type { Code, Corners, Page, Receipt, Scan, Word } from "./types";
@@ -63,6 +67,18 @@ interface Library {
   readonly backUp: (password: string) => Promise<void>;
   /** Returns how many scans came back, or null when the person changed their mind. */
   readonly restoreBackup: () => Promise<number | null>;
+  /** Opens files that another app handed over. Null when there was nothing to open. */
+  readonly addFiles: (uris: readonly string[]) => Promise<Scan | null>;
+  /** Cuts a photo of an open book into its two pages. */
+  readonly splitPage: (scanId: string, pageId: string) => Promise<void>;
+  /** The person looked at a blurry page and is fine with it. */
+  readonly keepPage: (scanId: string, pageId: string) => Promise<void>;
+  /** Every folder with a scan in it, also locked ones. */
+  readonly folders: readonly string[];
+  /** The locked folder a scan is in, or null when it can be shown. */
+  readonly hiddenIn: (id: string) => string | null;
+  /** For IDs that run out, also those in locked folders. Null while the scans load. */
+  readonly reminders: readonly Reminder[] | null;
   readonly syncWith: (cloud: Cloud) => Promise<SyncResult>;
 }
 
@@ -182,6 +198,31 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
       });
     };
 
+    /** Cuts a page out of its photo another way, with everything on it moved along. Its picture still has to be drawn. */
+    const recut = async (page: Page, corners: Corners, original: string): Promise<Page> => {
+      const source = `${disk.newId()}.jpg`;
+      await disk.cropPage(original, corners, source);
+      const read = await disk.readPage(source);
+      const from = page.corners ?? WHOLE;
+      const shifted = <T extends Page["words"][number] | Page["marks"][number]>(box: T, grow = 0): readonly T[] => {
+        const place = moveBox(box, from, corners);
+        return place ? [{ ...box, ...(grow ? widen(place, grow) : place) }] : [];
+      };
+      return {
+        ...page,
+        ...read,
+        source,
+        original,
+        corners,
+        words: page.wordsAt ? page.words.flatMap((word) => shifted(word)) : read.words,
+        marks: page.marks.flatMap((mark) => shifted(mark, MARK_EDGE)),
+        items: page.items.flatMap((item) => {
+          const box = moveBox(item.box, from, corners);
+          return box ? [{ ...item, box }] : [];
+        }),
+      };
+    };
+
     const movePages = async (id: string, pageIds: readonly string[], toScan: string | null): Promise<Scan> => {
       const scan = find(id);
       const moving = scan.pages.filter((page) => pageIds.includes(page.id));
@@ -235,6 +276,17 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
       }
     };
 
+    /** Lets the person pick something, and makes a scan of it. */
+    const bring = async (pick: () => Promise<disk.Picked>, where: Pick<Intake, "filter" | "toScan" | "instead">): Promise<Scan | null> => {
+      const { files, crops, failed } = await pick().catch((caught: unknown) => {
+        setBusy(null);
+        throw caught;
+      });
+      if (files.length) return finish({ id: disk.newId(), files, crops, ...where, tries: 0, at: Date.now() }, failed);
+      setBusy(null);
+      return null;
+    };
+
     const open = async (): Promise<void> => {
       const saved = await disk.loadScans();
       const intakes = await disk.loadIntakes();
@@ -255,14 +307,9 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
       open,
       add: async (from: Source, toScan?: string, instead?: string): Promise<Scan | null> => {
         const pick = { camera: disk.takePages, photos: disk.pickPhotos, files: () => disk.pickFiles(askPassword, setBusy) }[from];
-        const { files, crops, failed } = await pick().catch((caught: unknown) => {
-          setBusy(null);
-          throw caught;
-        });
-        if (files.length) return finish({ id: disk.newId(), files, crops, filter: from === "files" ? "original" : "clean", toScan: toScan ?? null, instead: instead ?? null, tries: 0, at: Date.now() }, failed); // files are clean already
-        setBusy(null);
-        return null;
+        return bring(pick, { filter: from === "files" ? "original" : "clean", toScan: toScan ?? null, instead: instead ?? null }); // files are clean already
       },
+      addFiles: (uris: readonly string[]): Promise<Scan | null> => bring(() => disk.openFiles(uris.map((uri) => ({ uri })), askPassword, setBusy), { filter: "original", toScan: null, instead: null }),
       combine: async (id: string, otherId: string): Promise<void> => {
         const other = find(otherId);
         const pages = await copyPages(other.pages);
@@ -307,28 +354,22 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
       },
       cropPage: async (scanId: string, pageId: string, corners: Corners): Promise<void> => {
         const page = pageOf(scanId, pageId);
+        await redraw(scanId, await recut(page, corners, page.original ?? page.source));
+      },
+      keepPage: async (scanId: string, pageId: string): Promise<void> => void (await edit(scanId, (scan) => ({ ...scan, pages: scan.pages.map((page) => (page.id === pageId ? { ...page, blurry: false } : page)) }))),
+      splitPage: async (scanId: string, pageId: string): Promise<void> => {
+        const page = pageOf(scanId, pageId);
+        const [left, right] = halves(page.corners ?? WHOLE, foldOf(shareableWords(page)));
         const original = page.original ?? page.source;
-        const source = `${disk.newId()}.jpg`;
-        await disk.cropPage(original, corners, source);
-        const read = await disk.readPage(source);
-        const from = page.corners ?? WHOLE;
-        const shifted = <T extends Page["words"][number] | Page["marks"][number]>(box: T, grow = 0): readonly T[] => {
-          const place = moveBox(box, from, corners);
-          return place ? [{ ...box, ...(grow ? widen(place, grow) : place) }] : [];
-        };
-        await redraw(scanId, {
-          ...page,
-          ...read,
-          source,
-          original,
-          corners,
-          words: page.wordsAt ? page.words.flatMap((word) => shifted(word)) : read.words,
-          marks: page.marks.flatMap((mark) => shifted(mark, MARK_EDGE)),
-          items: page.items.flatMap((item) => {
-            const box = moveBox(item.box, from, corners);
-            return box ? [{ ...item, box }] : [];
-          }),
-        });
+        // Each page deletes its own pictures, so the second one gets its own copy of the photo.
+        const parts = [await recut(page, left, original), { ...(await recut(page, right, await disk.copyFile(original))), id: disk.newId(), was: [] }];
+        const pages: Page[] = [];
+        for (const part of parts) {
+          const picture = `${disk.newId()}.jpg`;
+          await disk.renderPage({ source: part.source, output: picture, filter: part.filter, marks: part.marks, items: part.items });
+          pages.push({ ...part, picture, changedAt: Date.now() });
+        }
+        await edit(scanId, (scan) => renamed({ ...scan, pages: scan.pages.flatMap((item) => (item.id === pageId ? pages : [item])) }));
       },
       retype: async (scanId: string, pageId: string, words: readonly Word[]): Promise<void> => void (await edit(scanId, (scan) => renamed({ ...scan, pages: scan.pages.map((page) => (page.id === pageId ? { ...page, words, wordsAt: nextChange(page.wordsAt, Date.now()) } : page)) }))),
       removePage: async (scanId: string, pageId: string): Promise<void> => void (await edit(scanId, (scan) => withoutPage(scan, pageId, Date.now()))),
@@ -397,10 +438,22 @@ export function LibraryProvider({ children }: { readonly children: ReactNode }):
     actions.open().catch(() => setError("Your scans can't be opened right now. Close the app and open it again."));
   }, [actions]);
 
+  const { locked, open } = useFolderLocks();
   const value = useMemo<Library>(() => {
     const { open: _open, ...rest } = actions;
-    return { scans: all?.filter(({ deletedAt }) => deletedAt === null) ?? null, deleted: all?.filter(({ deletedAt }) => deletedAt !== null) ?? [], error, busy, ...rest };
-  }, [actions, all, error, busy]);
+    const kept = all?.filter(({ deletedAt }) => deletedAt === null) ?? null;
+    const shown = (scan: Scan): boolean => !isHidden(scan, locked, open);
+    return {
+      scans: kept?.filter(shown) ?? null,
+      deleted: all?.filter((scan) => scan.deletedAt !== null && shown(scan)) ?? [],
+      folders: foldersOf(kept ?? []),
+      hiddenIn: (id) => kept?.find((scan) => scan.id === id && !shown(scan))?.folder ?? null,
+      reminders: kept && remindersFor(kept, new Date()),
+      error,
+      busy,
+      ...rest,
+    };
+  }, [actions, all, error, busy, locked, open]);
 
   return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;
 }

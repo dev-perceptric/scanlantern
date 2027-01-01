@@ -11,14 +11,22 @@ import { Button, Txt } from "./ui";
 
 interface LockValue {
   readonly enabled: boolean;
+  /** True while the app waits for Face ID. */
+  readonly locked: boolean;
+  /** Asks for Face ID or the passcode. */
+  readonly confirm: (reason: string) => Promise<boolean>;
+  /** False on a phone without a passcode. */
+  readonly canLock: () => Promise<boolean>;
   /** Turns the lock on or off, after Face ID or the passcode. Returns what to tell the person when it didn't work. */
   readonly setEnabled: (on: boolean) => Promise<string | null>;
 }
 
 const LockContext = createContext<LockValue | null>(null);
 
-/** Face ID first. iOS offers the phone's passcode when Face ID fails. */
-const askOwner = async (reason: string): Promise<boolean> => (await LocalAuthentication.authenticateAsync({ promptMessage: reason, fallbackLabel: "Use passcode" })).success;
+/** Face ID first. A browser preview has neither, so it always says yes. iOS offers the phone's passcode when Face ID fails. */
+const askOwner = async (reason: string): Promise<boolean> => Platform.OS === "web" || (await LocalAuthentication.authenticateAsync({ promptMessage: reason, fallbackLabel: "Use passcode" })).success;
+
+const canLock = async (): Promise<boolean> => Platform.OS === "web" || (await LocalAuthentication.getEnrolledLevelAsync()) !== LocalAuthentication.SecurityLevel.NONE;
 
 /** iOS shows sheets above the rest of the app, so the cover needs its own layer on top of them. */
 const OnTop = ({ children }: { readonly children: ReactNode }): ReactNode => (Platform.OS === "ios" ? <FullWindowOverlay>{children}</FullWindowOverlay> : children);
@@ -31,13 +39,16 @@ export function LockProvider({ children }: { readonly children: ReactNode }): Re
   const leftAt = useRef<number | null>(null);
   const asking = useRef(false);
 
-  const unlock = useCallback(async () => {
-    if (asking.current) return;
+  const confirm = useCallback(async (reason: string): Promise<boolean> => {
+    if (asking.current) return false;
     asking.current = true;
-    const ok = await askOwner("Unlock ScanLantern").catch(() => false);
+    const ok = await askOwner(reason).catch(() => false);
     asking.current = false;
-    if (ok) setLocked(false);
+    return ok;
   }, []);
+  const unlock = useCallback(async () => {
+    if (await confirm("Unlock ScanLantern")) setLocked(false);
+  }, [confirm]);
 
   useEffect(() => {
     const watching = AppState.addEventListener("change", (state) => {
@@ -60,12 +71,12 @@ export function LockProvider({ children }: { readonly children: ReactNode }): Re
   const value = useMemo<LockValue>(
     () => ({
       enabled,
+      locked: closed,
+      confirm,
+      canLock,
       setEnabled: async (on) => {
-        if (on && (await LocalAuthentication.getEnrolledLevelAsync()) === LocalAuthentication.SecurityLevel.NONE) return "Set a passcode on this iPhone first, in Settings. Then turn the lock on here.";
-        asking.current = true;
-        const ok = await askOwner(on ? "Turn on the lock" : "Turn off the lock").catch(() => false);
-        asking.current = false;
-        if (!ok) return null;
+        if (on && !(await canLock())) return "Set a passcode on this iPhone first, in Settings. Then turn the lock on here.";
+        if (!(await confirm(on ? "Turn on the lock" : "Turn off the lock"))) return null;
         try {
           saveValue("lock", on ? "on" : null);
         } catch {
@@ -76,7 +87,7 @@ export function LockProvider({ children }: { readonly children: ReactNode }): Re
         return null;
       },
     }),
-    [enabled],
+    [closed, confirm, enabled],
   );
 
   return (

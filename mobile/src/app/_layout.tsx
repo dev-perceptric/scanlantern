@@ -4,9 +4,12 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, type ReactNode } from "react";
 import { useBarOptions } from "@/components/header";
+import { Doors } from "@/components/Doors";
 import { LockProvider } from "@/components/Lock";
+import { PhoneSearch } from "@/components/PhoneSearch";
 import { Reminders } from "@/components/Reminders";
 import { FONTS } from "@/components/ui";
+import { FolderLocksProvider } from "@/lib/folder-locks";
 import { LibraryProvider } from "@/lib/library";
 import { SyncProvider } from "@/lib/sync-state";
 import { ThemeProvider, useTheme } from "@/lib/theme";
@@ -22,6 +25,7 @@ function Screens(): ReactNode {
   return (
     <NavigationTheme value={{ ...base, colors: { ...base.colors, primary: colors.title, background: colors.ground, card: colors.card, text: colors.title, border: colors.line } }}>
       <StatusBar style={dark ? "light" : "dark"} />
+      <Doors />
       <Stack screenOptions={bar}>
         <Stack.Screen name="index" options={{ headerShown: false, title: "Scans" }} />
         <Stack.Screen name="scan/[id]/index" options={{ title: "" }} />
@@ -36,6 +40,7 @@ function Screens(): ReactNode {
         <Stack.Screen name="backup" options={{ title: "Backup" }} />
         <Stack.Screen name="scan/[id]/private" options={{ ...SHEET, title: "Private details" }} />
         <Stack.Screen name="scan/[id]/translate" options={{ title: "Translate" }} />
+        <Stack.Screen name="scan/[id]/ask" options={{ title: "Summary" }} />
         <Stack.Screen name="scan/[id]/add" options={{ ...SHEET, title: "Add pages" }} />
         <Stack.Screen name="scan/[id]/share" options={{ ...SHEET, title: "Share" }} />
         <Stack.Screen name="scan/[id]/sign" options={{ ...SHEET, title: "Fill and sign", gestureEnabled: false }} />
@@ -61,12 +66,15 @@ export default function RootLayout(): ReactNode {
   return (
     <ThemeProvider>
       <LockProvider>
-        <LibraryProvider>
-          <SyncProvider>
-            <Reminders />
-            <Screens />
-          </SyncProvider>
-        </LibraryProvider>
+        <FolderLocksProvider>
+          <LibraryProvider>
+            <SyncProvider>
+              <Reminders />
+              <PhoneSearch />
+              <Screens />
+            </SyncProvider>
+          </LibraryProvider>
+        </FolderLocksProvider>
       </LockProvider>
     </ThemeProvider>
   );

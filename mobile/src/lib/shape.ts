@@ -28,6 +28,9 @@ function place([a, b, c, d, e, f, g, h, i]: Grid, { x, y }: Point): Point | null
   return depth > 1e-6 ? { x: (a * x + b * y + c) / depth, y: (d * x + e * y + f) / depth } : null;
 }
 
+/** Where a point on the page is in the photo it was cut from. */
+export const pointOn = (corners: Corners, point: Point): Point => place(gridFor(corners), point) ?? point;
+
 const clamp = (value: number): number => Math.min(1, Math.max(0, value));
 const EVERYTHING: Box = { x: 0, y: 0, w: 1, h: 1 };
 

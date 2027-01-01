@@ -85,6 +85,8 @@ const ICONS = {
   later: ["arrow.right", "arrow_forward"],
   close: ["xmark", "close"],
   crop: ["crop", "crop"],
+  book: ["book", "menu_book"],
+  spark: ["sparkles", "auto_awesome"],
   calendar: ["calendar", "calendar_today"],
   larger: ["plus.magnifyingglass", "zoom_in"],
   smaller: ["minus.magnifyingglass", "zoom_out"],

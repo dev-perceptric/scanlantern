@@ -4,7 +4,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, View, useWindowDime
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Field } from "@/components/Field";
 import { Chips } from "@/components/Chips";
-import { confirmDelete, DELETE_TEXT } from "@/components/dialogs";
+import { confirmDelete, DELETE_TEXT, tell } from "@/components/dialogs";
 import { BarIcon, BarText } from "@/components/header";
 import { Lantern } from "@/components/Lantern";
 import { PagePicture } from "@/components/PagePicture";
@@ -13,10 +13,12 @@ import { Button, Card, EDGE, Empty, Icon, Notice, RoundButton, Row, Skeleton, Tx
 import { Tool } from "@/components/Tool";
 import { Welcome } from "@/components/Welcome";
 import { hasCamera } from "@/lib/disk";
+import { useFolderLocks } from "@/lib/folder-locks";
+import { isHidden } from "@/lib/folder-rules";
 import { useLibrary } from "@/lib/library";
 import { byMonth } from "@/lib/receipt-list";
 import { findScans } from "@/lib/search";
-import { arranged, EVERYTHING, foldersOf, isFiltered } from "@/lib/shelf";
+import { arranged, EVERYTHING, isFiltered } from "@/lib/shelf";
 import { setView, useView } from "@/lib/shelf-state";
 import { useTheme } from "@/lib/theme";
 import { detailOf, monthName, shortDetailOf, sumsText } from "@/lib/title";
@@ -99,7 +101,8 @@ function CardsRow({ scans }: { readonly scans: readonly Scan[] }): ReactNode {
 /** Quick ways to show fewer scans. */
 function ViewChips({ scans }: { readonly scans: readonly Scan[] }): ReactNode {
   const view = useView();
-  const folders = foldersOf(scans);
+  const { folders } = useLibrary();
+  const { locked, open, unlock } = useFolderLocks();
   const some = scans.some(({ favorite }) => favorite) || view.favorites;
   if (!folders.length && !some && view.kind === null) return null;
   return (
@@ -107,9 +110,25 @@ function ViewChips({ scans }: { readonly scans: readonly Scan[] }): ReactNode {
       chips={[
         { label: "All", on: !isFiltered(view), pick: () => setView({ ...EVERYTHING, sort: view.sort }) },
         ...(some ? [{ label: "Favorites", on: view.favorites, pick: () => setView({ favorites: !view.favorites }) }] : []),
-        ...folders.map((folder) => ({ label: folder, on: view.folder === folder, pick: () => setView({ folder: view.folder === folder ? null : folder }) })),
+        ...folders.map((folder) => ({ label: folder, on: view.folder === folder, icon: isHidden({ folder }, locked, open) ? ("lock" as const) : undefined, pick: () => void unlock(folder).then((ok) => ok && setView({ folder: view.folder === folder ? null : folder })) })),
       ]}
     />
+  );
+}
+
+/** Turns Face ID on or off for the folder on screen. */
+function FolderLock({ folder }: { readonly folder: string }): ReactNode {
+  const { locked, setLocked } = useFolderLocks();
+  const { working, run } = useTask("The lock didn't change");
+  const on = locked?.includes(folder) ?? true;
+  return (
+    <View style={styles.lock}>
+      <Button title={on ? "Take off the lock" : "Lock this folder"} look="plain" icon="lock" busy={working} onPress={() => void run(async () => {
+        const note = await setLocked(folder, !on);
+        if (note) tell("The folder isn't locked", note);
+      })} />
+      <Txt kind="small">{on ? "This folder asks for Face ID on this iPhone, and closes after a minute away." : "A locked folder asks for Face ID, and its scans stay out of your lists and search until then."}</Txt>
+    </View>
   );
 }
 
@@ -140,7 +159,7 @@ function PickedTools({ scans, onDone }: { readonly scans: readonly Scan[]; reado
 }
 
 export default function Library(): ReactNode {
-  const { scans, error, busy } = useLibrary();
+  const { scans, folders, error, busy } = useLibrary();
   const { colors } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -183,15 +202,16 @@ export default function Library(): ReactNode {
         keyboardDismissMode="on-drag"
         contentContainerStyle={styles.content}
         ListHeaderComponent={
-          scans?.length ? (
+          scans?.length || folders.length ? (
             <View style={styles.head}>
               <View style={styles.title}>
                 <Txt kind="display" style={styles.fill}>{view.folder ?? "Your scans"}</Txt>
                 <BarIcon icon="sort" label="Sort and filter" onPress={() => router.push("/sort")} />
               </View>
               <Field label="Search" hideLabel placeholder="Search names and text" value={search} onChangeText={setSearch} autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" style={styles.search} />
-              <ViewChips scans={scans} />
-              {search || picking || isFiltered(view) ? null : <><ReceiptsRow scans={scans} /><CardsRow scans={scans} /></>}
+              <ViewChips scans={scans ?? []} />
+              {view.folder && !picking ? <FolderLock folder={view.folder} /> : null}
+              {search || picking || isFiltered(view) ? null : <><ReceiptsRow scans={scans ?? []} /><CardsRow scans={scans ?? []} /></>}
             </View>
           ) : undefined
         }
@@ -199,6 +219,7 @@ export default function Library(): ReactNode {
           error ? <Notice icon="warn" tone="warn">{error}</Notice>
           : scans === null ? <Skeleton />
           : search ? <Empty icon="search" title="Nothing matches">Try a shorter word, or one from the page itself.</Empty>
+          : folders.length && !scans.length ? <Empty icon="lock" title="Your scans are in locked folders">Tap a folder above to open it.</Empty>
           : isFiltered(view) && scans.length ? <Empty icon="folder" title="Nothing here" action={<Button title="Show all scans" look="plain" onPress={() => setView({ ...EVERYTHING, sort: view.sort })} />}>No scan fits what you picked.</Empty>
           : <Welcome />
         }
@@ -233,6 +254,7 @@ const styles = StyleSheet.create({
   name: { fontFamily: "Commissioner-Medium", fontSize: 19, letterSpacing: -0.6 },
   content: { paddingHorizontal: EDGE, paddingBottom: 32, gap: 26 },
   head: { paddingTop: 28, gap: 18 },
+  lock: { gap: 10 },
   search: { borderRadius: 99, paddingHorizontal: 20 },
   pair: { gap: 14 },
   tray: { height: TRAY_HEIGHT, borderRadius: 20, alignItems: "center", justifyContent: "center" },

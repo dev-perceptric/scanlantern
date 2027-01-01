@@ -25,6 +25,7 @@ enum Reader {
     return [
       "width": image.width,
       "height": image.height,
+      "blurry": Pictures.isBlurry(image),
       "words": (text.results ?? []).enumerated().flatMap { index, line in words(in: line, number: index) },
       "codes": (codes.results ?? []).compactMap { code -> [String: Any]? in
         guard let value = code.payloadStringValue else { return nil }

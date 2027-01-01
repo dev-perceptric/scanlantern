@@ -1,4 +1,4 @@
-import { Stack, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { CodeCard } from "@/components/CodeCard";
@@ -12,6 +12,7 @@ import { ReceiptFields } from "@/components/ReceiptFields";
 import { Screen } from "@/components/Screen";
 import { Button, Card, Empty, Notice, Icon, RADIUS, Row, Rows, Tag, Txt } from "@/components/ui";
 import { hasCamera } from "@/lib/disk";
+import { useFolderLocks } from "@/lib/folder-locks";
 import { useLibrary } from "@/lib/library";
 import { useTheme } from "@/lib/theme";
 import { codesOf } from "@/lib/page";
@@ -28,14 +29,18 @@ const KINDS = [
 const SHEET = 300;
 
 export default function ScanScreen(): ReactNode {
+  const { id } = useLocalSearchParams<{ id: string }>();
   const scan = useScan();
+  const { unlock } = useFolderLocks();
   const router = useRouter();
-  const { add, splitPages, change, duplicate, remove, busy } = useLibrary();
+  const { add, hiddenIn, keepPage, splitPages, change, duplicate, remove, busy } = useLibrary();
   const { colors, dark } = useTheme();
   const { width } = useWindowDimensions();
   const adding = useTask("That page didn't work");
   const [title, setTitle] = useState<string | null>(null);
 
+  const folder = hiddenIn(id);
+  if (folder) return <Screen><Empty icon="lock" title="This folder is locked" action={<Button title="Open folder" icon="lock" onPress={() => void unlock(folder)} />}>Use Face ID or your passcode to see this scan.</Empty></Screen>;
   if (!scan) return <Screen><Empty icon="document" title="This scan is gone">It was deleted.</Empty></Screen>;
 
   const saveTitle = (): void => {
@@ -57,6 +62,16 @@ export default function ScanScreen(): ReactNode {
           <TextInput accessibilityLabel="Name" accessibilityHint="Change the name of this scan" value={title ?? scan.title} onChangeText={setTitle} onBlur={saveTitle} submitBehavior="blurAndSubmit" maxLength={MAX_TITLE} multiline rows={Platform.OS === "web" ? 1 : undefined} returnKeyType="done" keyboardAppearance={dark ? "dark" : "light"} selectionColor={colors.action} style={[styles.name, { color: colors.title }]} />
           <Tag icon={scan.kind}>{detailOf(scan)}</Tag>
         </View>
+
+        {scan.pages.map((page, index) => page.blurry ? (
+          <View key={page.id} style={styles.head}>
+            <Notice icon="warn" tone="warn">{`${scan.pages.length > 1 ? `Page ${index + 1}` : "This page"} looks blurry, so some words may be wrong or missing. Good light and a steady hand usually fix it.`}</Notice>
+            <View style={styles.pair}>
+              <Button title="Retake" look="plain" icon="camera" busy={adding.working} onPress={() => void adding.run(async () => void (await add(hasCamera() ? "camera" : "photos", scan.id, page.id)))} style={styles.half} />
+              <Button title="Keep it" look="plain" icon="check" disabled={adding.working} onPress={() => void adding.run(() => keepPage(scan.id, page.id))} style={styles.half} />
+            </View>
+          </View>
+        ) : null)}
 
         {codesOf(scan).map((code) => <CodeCard key={code.value} code={code} />)}
 

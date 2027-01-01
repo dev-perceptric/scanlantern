@@ -80,6 +80,17 @@ jobs:
           waiting=$(sqlite3 "$scans/scans.db" "select count(*) from intakes")
           echo "Scans with the page: $saved. Still waiting: $waiting."
           test "$saved" = 1 && test "$waiting" = 0 && test -f "$scans/0000-left-behind.jpg"
+      # The widget, the Siri shortcuts and links all start outside the app.
+      - name: Come in from outside
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          app=build/Build/Products/Release-iphonesimulator/ScanLantern.app
+          test -d "$app/PlugIns/ScanWidget.appex" && test -d "$app/Metadata.appintents"
+          xcrun simctl terminate "$device" com.scanlantern.app
+          xcrun simctl openurl "$device" scanlantern://do/codes
+          sleep 15
+          xcrun simctl io "$device" screenshot from-outside.png
+          xcrun simctl spawn "$device" launchctl list | grep com.scanlantern.app
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -87,4 +98,5 @@ jobs:
           path: |
             mobile/first-screen.png
             mobile/interrupted-scan.png
+            mobile/from-outside.png
           if-no-files-found: ignore

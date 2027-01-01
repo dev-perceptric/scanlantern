@@ -47,6 +47,44 @@ enum Pictures {
     return redraw(image, size: CGSize(width: (pixels.width * factor).rounded(), height: (pixels.height * factor).rounded()))
   }
 
+  /// True when the letters on a page are smeared. Blurring a sharp page again changes its edges a lot, and blurring a smeared page hardly does (Crete and others, 2007).
+  static func isBlurry(_ image: CGImage) -> Bool {
+    let side: CGFloat = 1000
+    let limit = 0.4
+    /// A page with next to nothing on it has no edges to judge.
+    let fewestEdges = 0.7
+    let scale = side / CGFloat(max(image.width, image.height))
+    let (width, height) = (Int(CGFloat(image.width) * scale), Int(CGFloat(image.height) * scale))
+    let edge = 8
+    guard scale < 1, min(width, height) > edge * 4 else { return false }
+    var dots = [UInt8](repeating: 255, count: width * height)
+    guard let canvas = CGContext(data: &dots, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+    canvas.interpolationQuality = .medium
+    canvas.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+    /// How much blur there is along the rows or the columns, from 0 to 1, or nil without enough edges.
+    func blur(step: Int, length: Int, lineStep: Int, lines: Int) -> Double? {
+      let reach = 4
+      var (before, lost) = (0, 0.0)
+      for line in edge..<(lines - edge) {
+        let start = line * lineStep
+        var sum = (0..<(reach * 2 + 1)).reduce(0) { $0 + Int(dots[start + ($1 + edge - reach - 1) * step]) }
+        for place in edge..<(length - edge) {
+          let (dot, last) = (Int(dots[start + place * step]), Int(dots[start + (place - 1) * step]))
+          let next = sum + Int(dots[start + (place + reach) * step]) - Int(dots[start + (place - reach - 1) * step])
+          let change = abs(dot - last)
+          before += change
+          lost += max(0, Double(change) - Double(abs(next - sum)) / Double(reach * 2 + 1))
+          sum = next
+        }
+      }
+      let count = (lines - edge * 2) * (length - edge * 2)
+      return Double(before) / Double(count) < fewestEdges ? nil : 1 - lost / Double(before)
+    }
+    let found = [blur(step: 1, length: width, lineStep: width, lines: height), blur(step: width, length: height, lineStep: 1, lines: width)].compactMap { $0 }
+    return (found.max() ?? 0) > limit
+  }
+
   /// Finds the sheet of paper in a photo. Its corners go around from the top left, as shares of the photo from the top left. Nil without a clear sheet.
   static func sheet(in image: CGImage) -> [CGPoint]? {
     let minConfidence: Float = 0.8

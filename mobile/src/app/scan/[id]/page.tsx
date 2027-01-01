@@ -27,7 +27,7 @@ export default function PageScreen(): ReactNode {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
-  const { editPage, turnPage, removePage, add, busy } = useLibrary();
+  const { editPage, splitPage, turnPage, removePage, add, busy } = useLibrary();
   const { working, run } = useTask("That change didn't save");
   const [mode, setMode] = useState<"view" | "mark" | "filter">("view");
   const [selected, setSelected] = useState<number | null>(null);
@@ -49,6 +49,10 @@ export default function PageScreen(): ReactNode {
     if (next) router.back();
   });
   const open = (tool: "sign" | "crop"): void => router.push({ pathname: `/scan/[id]/${tool}`, params: { id: scan.id, page: page.id } });
+  const split = (): void => void run(async () => {
+    await splitPage(scan.id, page.id);
+    router.back();
+  });
   const askDelete = (): void =>
     confirmDelete("Delete this page?", DELETE_TEXT, () => {
       router.back();
@@ -89,6 +93,7 @@ export default function PageScreen(): ReactNode {
             <Tool icon="mark" label="Black out" on={page.marks.length > 0} disabled={working} onPress={() => setMode("mark")} />
             <Tool icon="sign" label="Fill and sign" on={page.items.length > 0} disabled={working} onPress={() => open("sign")} />
             <Tool icon="crop" label="Crop" disabled={working} onPress={() => open("crop")} />
+            {page.width > page.height ? <Tool icon="book" label="Split" disabled={working} onPress={split} /> : null}
             <Tool icon="filter" label="Look" disabled={working} onPress={() => setMode("filter")} />
             <Tool icon="turn" label="Turn" disabled={working} onPress={() => void run(() => turnPage(scan.id, page.id))} />
             <Tool icon="camera" label="Retake" disabled={working} onPress={retake} />
