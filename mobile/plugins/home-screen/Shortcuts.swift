@@ -1,6 +1,6 @@
 // Lets Siri, the Shortcuts app, iPhone search and the Action button start a scan. Added to the app by home-screen/index.js.
 import AppIntents
-import ScanKit
+internal import ScanKit
 
 struct ScanDocument: AppIntent {
   static let title: LocalizedStringResource = "Scan a document"
