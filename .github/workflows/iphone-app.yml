@@ -9,6 +9,18 @@ concurrency:
   group: iphone-app-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  # Quick, and apart from the app, so a mistake in the page tools shows up within minutes.
+  tools:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the page tools in a simulator
+        run: |
+          device=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b > /dev/null
+          mobile/modules/scan-kit/tests/run.sh "$device"
   build:
     runs-on: macos-26
     timeout-minutes: 60
@@ -25,22 +37,17 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
-      - name: Start a simulator and test the page tools
+      - name: Start a simulator
         run: |
           device=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
           echo "device=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b > /dev/null
-          modules/scan-kit/tests/run.sh "$device"
-      # The app still builds when a page test fails, so one run shows both results.
       - run: npx expo prebuild --platform ios --no-install
-        if: ${{ !cancelled() }}
       - run: pod install
-        if: ${{ !cancelled() }}
         working-directory: mobile/ios
       - name: Build for the simulator
         id: build
-        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           xcodebuild -workspace ios/ScanLantern.xcworkspace -scheme ScanLantern -configuration Release \

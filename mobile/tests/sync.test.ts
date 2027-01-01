@@ -4,8 +4,8 @@ import { nextChange, sync, type Cloud, type Entry, type Local } from "../src/lib
 import { expire, mergeScans, revise, withoutPage, withPage } from "../src/lib/versions";
 import type { Page, Scan } from "../src/lib/types";
 
-const page = (id: string, picture = `${id}-look.jpg`): Page => ({ id, source: `${id}.jpg`, picture, width: 10, height: 14, filter: "clean", marks: [], signature: null, words: [], codes: [], changedAt: 0, was: [] });
-const scan = (id: string, changedAt: number, more: Partial<Scan> = {}): Scan => ({ id, kind: "document", title: id, named: false, createdAt: 1, changedAt, stamps: {}, deletedAt: null, pages: [page(`${id}1`)], deletedPages: [], gonePages: [], codes: [], receipt: null, ...more });
+const page = (id: string, picture = `${id}-look.jpg`): Page => ({ id, source: `${id}.jpg`, picture, width: 10, height: 14, filter: "clean", marks: [], items: [], original: null, corners: null, wordsAt: 0, words: [], codes: [], changedAt: 0, was: [] });
+const scan = (id: string, changedAt: number, more: Partial<Scan> = {}): Scan => ({ id, kind: "document", title: id, named: false, createdAt: 1, changedAt, stamps: {}, deletedAt: null, pages: [page(`${id}1`)], deletedPages: [], gonePages: [], codes: [], receipt: null, contact: null, folder: null, favorite: false, ...more });
 /** An edit, the way the app saves one. */
 const edit = (phone: Phone, id: string, at: number, change: Partial<Scan>): void => {
   const old = phone.scans.get(id)?.scan;

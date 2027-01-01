@@ -21,24 +21,46 @@ export interface Point {
   readonly y: number;
 }
 
-/** A drawn signature: where it sits on the page, and its strokes inside that box. */
-export interface Signature {
+/** Something drawn by hand: where it sits on the page, and its strokes inside that box. */
+export interface Ink {
+  readonly type: "ink";
   readonly box: Box;
   readonly strokes: readonly (readonly Point[])[];
 }
+
+/** Typed text on a page, such as a date. It fills the height of its box. */
+export interface Label {
+  readonly type: "text";
+  readonly box: Box;
+  readonly text: string;
+  /** Quarter turns to the right, for text that was placed before the page was turned. */
+  readonly turn: number;
+}
+
+/** What a person puts on a page. */
+export type Item = Ink | Label;
+
+/** The corners of a sheet: top left, top right, bottom right, bottom left. */
+export type Corners = readonly [Point, Point, Point, Point];
 
 export interface Page {
   readonly id: string;
   /** The straightened picture, before any edit. Never shared. Sync copies it only to the person's own iCloud. */
   readonly source: string;
-  /** What you see and share: filter, black boxes and signature burned in. */
+  /** The whole photo from before it was cropped, or null when the page was never cropped. */
+  readonly original: string | null;
+  /** Where the page sits in that photo. */
+  readonly corners: Corners | null;
+  /** What you see and share: filter, black boxes, signatures and text burned in. */
   readonly picture: string;
   readonly width: number;
   readonly height: number;
   readonly filter: Filter;
   readonly marks: readonly Box[];
-  readonly signature: Signature | null;
+  readonly items: readonly Item[];
   readonly words: readonly Word[];
+  /** When the person last corrected the words, or 0. */
+  readonly wordsAt: number;
   readonly codes: readonly PageCode[];
   /** When this page last changed, was deleted or came back. */
   readonly changedAt: number;
@@ -67,6 +89,22 @@ export interface PageCode extends Code, Box {}
 export const KINDS = ["document", "id", "receipt", "card", "code"] as const;
 export type Kind = (typeof KINDS)[number];
 
+export interface Phone {
+  readonly type: "CELL" | "WORK" | "FAX";
+  readonly number: string;
+}
+
+/** What a business card says. */
+export interface Contact {
+  readonly name: string | null;
+  readonly job: string | null;
+  readonly company: string | null;
+  readonly phones: readonly Phone[];
+  readonly emails: readonly string[];
+  readonly website: string | null;
+  readonly address: string | null;
+}
+
 /** What a receipt says. Anything the app couldn't read is null. */
 export interface Receipt {
   /** Such as "2026-12-05". */
@@ -80,7 +118,7 @@ export interface Receipt {
 }
 
 /** The parts of a scan that can change on their own. */
-export const PARTS = ["title", "kind", "receipt", "deletedAt", "order"] as const;
+export const PARTS = ["title", "kind", "receipt", "contact", "folder", "favorite", "deletedAt", "order"] as const;
 export type Part = (typeof PARTS)[number];
 
 export interface Scan {
@@ -103,4 +141,9 @@ export interface Scan {
   readonly codes: readonly Code[];
   /** Kept when the kind changes, so changing it back loses nothing. */
   readonly receipt: Receipt | null;
+  /** The card's details after the person fixed them, or null while they come from the page. */
+  readonly contact: Contact | null;
+  /** The name of its folder, or null. A folder exists as long as a scan is in it. */
+  readonly folder: string | null;
+  readonly favorite: boolean;
 }

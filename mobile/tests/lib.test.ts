@@ -5,7 +5,7 @@ import { readCode } from "../src/lib/code";
 import { guessKind } from "../src/lib/detect";
 import { lockedAtStart, shouldLock } from "../src/lib/lock-rules";
 import { findMrz } from "../src/lib/mrz";
-import { codesOf, move, overlaps, pageText, rotateBox, rotateSignature, shareableWords, textOf } from "../src/lib/page";
+import { codesOf, move, overlaps, pageText, rotateBox, rotateItem, shareableWords, textOf } from "../src/lib/page";
 import { findScans, matches } from "../src/lib/search";
 import { fileName, hiddenInTitle, nameFor, suggestTitle } from "../src/lib/title";
 import { passwordProblem } from "../src/lib/password";
@@ -13,8 +13,8 @@ import type { Page, PageCode, Scan, Word } from "../src/lib/types";
 
 const word = (text: string, line: number, x = 0.1, y = 0.1): Word => ({ text, line, x, y, w: 0.1, h: 0.05 });
 const lines = (...rows: string[]): readonly Word[] => rows.flatMap((row, line) => row.split(" ").map((text, index) => word(text, line, index * 0.12, line * 0.08)));
-const page = (words: readonly Word[], more: Partial<Page> = {}): Page => ({ id: "p", source: "s", picture: "r", width: 1000, height: 1400, filter: "clean", marks: [], signature: null, words, codes: [], changedAt: 0, was: [], ...more });
-const scan = (more: Partial<Scan> = {}): Scan => ({ id: "s", kind: "document", title: "Lease", named: false, createdAt: 0, changedAt: 0, stamps: {}, deletedAt: null, pages: [], deletedPages: [], gonePages: [], codes: [], receipt: null, ...more });
+const page = (words: readonly Word[], more: Partial<Page> = {}): Page => ({ id: "p", source: "s", picture: "r", width: 1000, height: 1400, filter: "clean", marks: [], items: [], original: null, corners: null, wordsAt: 0, words, codes: [], changedAt: 0, was: [], ...more });
+const scan = (more: Partial<Scan> = {}): Scan => ({ id: "s", kind: "document", title: "Lease", named: false, createdAt: 0, changedAt: 0, stamps: {}, deletedAt: null, pages: [], deletedPages: [], gonePages: [], codes: [], receipt: null, contact: null, folder: null, favorite: false, ...more });
 
 // The specimen passport and card from ICAO document 9303.
 const PASSPORT = ["P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<", "L898902C36UTO7408122F1204159ZE184226B<<<<<10"];
@@ -83,7 +83,8 @@ test("turning a page four times brings everything back", () => {
   near(once.x, 0.7); near(once.y, 0.1); near(once.w, 0.1); near(once.h, 0.3);
   const back = rotateBox(rotateBox(rotateBox(once)));
   near(back.x, box.x); near(back.y, box.y);
-  const signed = rotateSignature({ box, strokes: [[{ x: 0, y: 0 }]] });
+  const signed = rotateItem({ type: "ink", box, strokes: [[{ x: 0, y: 0 }]] });
+  assert.ok(signed.type === "ink");
   near(signed.strokes[0][0].x, 1); near(signed.strokes[0][0].y, 0);
 });
 

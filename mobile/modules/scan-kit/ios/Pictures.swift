@@ -47,26 +47,29 @@ enum Pictures {
     return redraw(image, size: CGSize(width: (pixels.width * factor).rounded(), height: (pixels.height * factor).rounded()))
   }
 
-  /// Finds the sheet of paper in a photo and straightens it. A photo without a clear sheet stays as it is.
-  static func flatten(_ image: CGImage) -> CGImage {
+  /// Finds the sheet of paper in a photo. Its corners go around from the top left, as shares of the photo from the top left. Nil without a clear sheet.
+  static func sheet(in image: CGImage) -> [CGPoint]? {
     let minConfidence: Float = 0.8
     let minArea: CGFloat = 0.15
     let request = VNDetectDocumentSegmentationRequest()
     try? VNImageRequestHandler(cgImage: image).perform([request])
     guard let sheet = request.results?.first, sheet.confidence >= minConfidence,
       sheet.boundingBox.width * sheet.boundingBox.height >= minArea
-    else { return image }
+    else { return nil }
+    return [sheet.topLeft, sheet.topRight, sheet.bottomRight, sheet.bottomLeft].map { CGPoint(x: $0.x, y: 1 - $0.y) }
+  }
 
-    let width = CGFloat(image.width)
-    let height = CGFloat(image.height)
-    let place = { (point: CGPoint) in CGPoint(x: point.x * width, y: point.y * height) }
+  /// Cuts a sheet out by its corners and straightens it.
+  static func crop(_ image: CGImage, to corners: [CGPoint]) throws -> CGImage {
+    guard corners.count == 4 else { throw ScanKitError("A page needs four corners.") }
+    let places = corners.map { CGPoint(x: $0.x * CGFloat(image.width), y: (1 - $0.y) * CGFloat(image.height)) }
     let filter = CIFilter.perspectiveCorrection()
     filter.inputImage = CIImage(cgImage: image)
-    filter.topLeft = place(sheet.topLeft)
-    filter.topRight = place(sheet.topRight)
-    filter.bottomLeft = place(sheet.bottomLeft)
-    filter.bottomRight = place(sheet.bottomRight)
-    guard let output = filter.outputImage, let straight = context.createCGImage(output, from: output.extent) else { return image }
+    filter.topLeft = places[0]
+    filter.topRight = places[1]
+    filter.bottomRight = places[2]
+    filter.bottomLeft = places[3]
+    guard let output = filter.outputImage, output.extent.width >= 1, output.extent.height >= 1, let straight = context.createCGImage(output, from: output.extent) else { throw ScanKitError("This page can't be cropped that way.") }
     return straight
   }
 
@@ -95,7 +98,7 @@ enum Pictures {
     return context.createCGImage(output, from: input.extent) ?? image
   }
 
-  /// The page as people see and share it. Black boxes and the signature become part of the picture.
+  /// The page as people see and share it. Black boxes, signatures and text become part of the picture.
   static func render(_ options: RenderOptions) throws {
     guard let source = options.source, let output = options.output else { throw ScanKitError("The page has no picture.") }
     let page = filtered(try load(source), by: options.filter)
@@ -103,20 +106,41 @@ enum Pictures {
     let picture = redraw(UIImage(cgImage: page), size: size) { canvas in
       canvas.setFillColor(UIColor.black.cgColor)
       options.marks.forEach { canvas.fill($0.rect(in: size).integral) }
-      if let signature = options.signature { draw(signature, on: canvas, size: size) }
+      for item in options.items {
+        if item.type == "text" { write(item, on: canvas, size: size) } else { draw(item, on: canvas, size: size) }
+      }
     }
     try save(picture, to: output)
   }
 
-  private static func draw(_ signature: SignatureRecord, on canvas: CGContext, size: CGSize) {
-    let ink = UIColor(red: 0.06, green: 0.12, blue: 0.35, alpha: 1)
+  private static let ink = UIColor(red: 0.06, green: 0.12, blue: 0.35, alpha: 1)
+
+  /// Typed text, as large as its box allows.
+  private static func write(_ item: ItemRecord, on canvas: CGContext, size: CGSize) {
+    let box = item.box.rect(in: size)
+    let sideways = item.turn % 2 == 1
+    let room = sideways ? CGSize(width: box.height, height: box.width) : box.size
+    let sample: CGFloat = 100
+    let natural = (item.text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: sample)])
+    guard natural.width > 0, natural.height > 0 else { return }
+    let fontSize = sample * min(room.width / natural.width, room.height / natural.height)
+    canvas.saveGState()
+    canvas.translateBy(x: box.midX, y: box.midY)
+    canvas.rotate(by: CGFloat(item.turn) * .pi / 2)
+    UIGraphicsPushContext(canvas)
+    (item.text as NSString).draw(at: CGPoint(x: -room.width / 2, y: -natural.height * fontSize / sample / 2), withAttributes: [.font: UIFont.systemFont(ofSize: fontSize), .foregroundColor: ink])
+    UIGraphicsPopContext()
+    canvas.restoreGState()
+  }
+
+  private static func draw(_ drawing: ItemRecord, on canvas: CGContext, size: CGSize) {
     let lineShare: CGFloat = 0.02
-    let box = signature.box.rect(in: size)
+    let box = drawing.box.rect(in: size)
     canvas.setStrokeColor(ink.cgColor)
     canvas.setLineWidth(max(2, min(box.width, box.height) * lineShare * 2))
     canvas.setLineCap(.round)
     canvas.setLineJoin(.round)
-    for stroke in signature.strokes {
+    for stroke in drawing.strokes {
       let points = stroke.map { CGPoint(x: box.minX + $0.x * box.width, y: box.minY + $0.y * box.height) }
       guard let first = points.first else { continue }
       canvas.move(to: first)

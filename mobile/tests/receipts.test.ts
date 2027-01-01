@@ -10,7 +10,7 @@ const TODAY = new Date(2027, 0, 15);
 /** One row of text. Vision reports the left and right halves of a receipt as separate lines, so " | " splits them here too. */
 const paper = (...rows: string[]): readonly Word[] =>
   rows.flatMap((row, index) => row.split(" | ").flatMap((half, side) => half.split(" ").map((text, at) => ({ text, line: index + side * 100, x: side * 0.6 + at * 0.08, y: index * 0.05 + side * 0.004, w: 0.07, h: 0.03 }))));
-const page = (words: readonly Word[], more: Partial<Page> = {}): Page => ({ id: "p", source: "s", picture: "r", width: 1000, height: 2400, filter: "clean", marks: [], signature: null, words, codes: [], changedAt: 0, was: [], ...more });
+const page = (words: readonly Word[], more: Partial<Page> = {}): Page => ({ id: "p", source: "s", picture: "r", width: 1000, height: 2400, filter: "clean", marks: [], items: [], original: null, corners: null, wordsAt: 0, words, codes: [], changedAt: 0, was: [], ...more });
 const receipt = (title: string, date: string | null, total: number | null, currency: string | null = "USD"): Scan => ({ id: title, kind: "receipt", title, named: false, createdAt: new Date(2026, 11, 30).getTime(), changedAt: 0, stamps: {}, deletedAt: null, pages: [], deletedPages: [], gonePages: [], codes: [], receipt: { date, total, currency } });
 const read = (rows: readonly string[], region = "US") => readReceipt(rowsOf(paper(...rows)), region, TODAY);
 

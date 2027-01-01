@@ -30,6 +30,9 @@ export function revise(old: Scan, next: Content, at: number): Scan {
     title: old.title !== next.title || old.named !== next.named,
     kind: old.kind !== next.kind,
     receipt: textFor(old.receipt) !== textFor(next.receipt),
+    contact: textFor(old.contact) !== textFor(next.contact),
+    folder: old.folder !== next.folder,
+    favorite: old.favorite !== next.favorite,
     deletedAt: old.deletedAt !== next.deletedAt,
     order: reordered(old, next),
   };
@@ -38,7 +41,7 @@ export function revise(old: Scan, next: Content, at: number): Scan {
     const was = before.get(page.id);
     if (!was) return { ...page, changedAt: at };
     if (was.picture !== page.picture) return { ...page, changedAt: at, was: [...was.was, was.picture].slice(-MAX_HISTORY) };
-    return was.deletedAt === page.deletedAt ? page : { ...page, changedAt: at };
+    return was.deletedAt === page.deletedAt && was.wordsAt === page.wordsAt ? page : { ...page, changedAt: at };
   };
   return { ...next, changedAt: at, stamps: { ...old.stamps, ...Object.fromEntries(PARTS.filter((part) => changed[part]).map((part) => [part, at])) }, pages: next.pages.map(dated), deletedPages: next.deletedPages.map(dated) };
 }
@@ -59,6 +62,17 @@ export function withPage(scan: Scan, id: string): Scan {
   const page = scan.deletedPages.find((item) => item.id === id);
   if (!page) return scan;
   return { ...scan, pages: [...scan.pages.slice(0, page.place), alive(page), ...scan.pages.slice(page.place)], deletedPages: scan.deletedPages.filter((item) => item.id !== id) };
+}
+
+/** Takes pages out that now live in another scan. */
+export const withoutMoved = (scan: Scan, ids: readonly string[]): Scan => ({ ...scan, pages: scan.pages.filter(({ id }) => !ids.includes(id)), gonePages: [...new Set([...scan.gonePages, ...ids])].sort() });
+
+/** Puts new pages where an old one was. The old one goes to Recently deleted. */
+export function withReplaced(scan: Scan, id: string, pages: readonly Page[], at: number): Scan {
+  const place = scan.pages.findIndex((page) => page.id === id);
+  if (place < 0) return { ...scan, pages: [...scan.pages, ...pages] };
+  const left = withoutPage(scan, id, at);
+  return { ...left, pages: [...left.pages.slice(0, place), ...pages, ...left.pages.slice(place)] };
 }
 
 /** Removes a deleted page for good. */
@@ -88,7 +102,9 @@ function mergePage(a: Shelved, b: Shelved): { readonly page: Shelved; readonly o
   const [kept, left] = keepA ? [a, b] : [b, a];
   const sameWas = textFor(a.was) === textFor(b.was);
   const was = apart || (a.picture === b.picture && !sameWas) ? [...new Set([...a.was, ...b.was, left.picture])].filter((name) => name !== kept.picture).sort().slice(-MAX_HISTORY) : kept.was;
-  const page = { ...alive(kept), was, changedAt: latest.changedAt };
+  // Corrected words fit the same photo, whatever else was done to the page.
+  const typed = left.source === kept.source && left.wordsAt > kept.wordsAt ? left : kept;
+  const page = { ...alive(kept), was, words: typed.words, wordsAt: typed.wordsAt, changedAt: latest.changedAt };
   const deletedAt = latest.deletedAt;
   return {
     page: deletedAt === undefined ? page : { ...page, deletedAt, place: latest.place ?? 0, ...(latest.version ? { version: true } : {}) },
@@ -126,6 +142,9 @@ export function mergeScans(a: Scan, b: Scan): Scan {
     named: named.named,
     kind: pick("kind", ({ kind }) => kind).kind,
     receipt: pick("receipt", ({ receipt }) => receipt).receipt,
+    contact: pick("contact", ({ contact }) => contact).contact,
+    folder: pick("folder", ({ folder }) => folder).folder,
+    favorite: pick("favorite", ({ favorite }) => favorite).favorite,
     deletedAt: pick("deletedAt", ({ deletedAt }) => deletedAt).deletedAt,
     stamps: Object.fromEntries(PARTS.flatMap((part) => (a.stamps[part] === undefined && b.stamps[part] === undefined ? [] : [[part, Math.max(stamp(a, part), stamp(b, part))]]))),
     codes: [...new Map([...first.codes, ...second.codes].map((code) => [code.value, code])).values()],

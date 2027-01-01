@@ -8,6 +8,8 @@ export interface Intake {
   readonly filter: Filter;
   /** The scan they're added to, or null for a new one. */
   readonly toScan: string | null;
+  /** The page they take the place of, or null to go at the end. */
+  readonly instead: string | null;
   /** How often the app started reading them. */
   readonly tries: number;
   readonly at: number;

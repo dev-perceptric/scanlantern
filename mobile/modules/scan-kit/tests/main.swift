@@ -95,6 +95,50 @@ for filter in ["original", "gray", "ink", "clean"] {
   check(after.contains("RENTAL") && !after.contains("9012"), "\(filter): the number is gone from the picture: \(after)")
 }
 
+// A signature is drawn and a date is typed, each inside its box.
+options.marks = []
+options.filter = "original"
+var typed = ItemRecord()
+typed.type = "text"
+typed.box = box(0.1, 0.8, 0.5, 0.05)
+typed.text = "Seen 14 March"
+options.items = [typed]
+try Pictures.render(options)
+let filled = wordRecords(try Reader.read(try Pictures.load(file("hidden.jpg"))))
+check(filled.first { $0.text == "Seen" }.map { $0.y > 0.78 && $0.y < 0.84 && $0.x < 0.15 } ?? false, "typed text lands in its box: \(joined(filled))")
+typed.box = box(0.5, 0.2, 0.05, 0.5)
+typed.turn = 1
+options.items = [typed]
+try Pictures.render(options)
+let upright = wordRecords(try Reader.read(Pictures.turnRight(Pictures.turnRight(Pictures.turnRight(try Pictures.load(file("hidden.jpg"))).cgImage!).cgImage!).cgImage!))
+check(joined(upright).contains("14 March"), "turned text reads right when the page is turned back: \(joined(upright))")
+options.items = []
+options.marks = [hide]
+options.filter = "clean"
+try Pictures.render(options)
+
+// Cropping: the top half keeps the heading and loses the number.
+let top = try Pictures.crop(try Pictures.load(file("source.jpg")), to: [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 0.4), CGPoint(x: 0, y: 0.4)])
+let cropped = wordRecords(try Reader.read(top))
+check(abs(top.width - 1000) < 8 && abs(top.height - 560) < 8, "a crop has the size of its corners: \(top.width) by \(top.height)")
+check(joined(cropped).contains("RENTAL") && !joined(cropped).contains("9012"), "a crop keeps what's inside it: \(joined(cropped))")
+if let heading, let after = cropped.first(where: { $0.text == "RENTAL" }) { check(abs(after.y * 0.4 - heading.y) < 0.01 && abs(after.x - heading.x) < 0.01, "a crop puts things where the app expects them") }
+
+// A backup opens with its password only.
+let packed = file("packed")
+try FileManager.default.createDirectory(at: packed, withIntermediateDirectories: true)
+try Data("the scans".utf8).write(to: packed.appendingPathComponent("scans.json"))
+try FileManager.default.copyItem(at: file("source.jpg"), to: packed.appendingPathComponent("one.jpg"))
+try Backup.write(packed, to: file("all.scanlantern"), password: "longer pass 1")
+let inside = try Data(contentsOf: file("all.scanlantern"))
+check(inside.range(of: Data("the scans".utf8)) == nil, "a backup can't be read without its password")
+check((try? Backup.read(file("all.scanlantern"), into: file("wrong"), password: "no")) == nil, "a wrong password doesn't open a backup")
+do {
+  try Backup.read(file("all.scanlantern"), into: file("unpacked"), password: "longer pass 1")
+  check((try? String(contentsOf: file("unpacked/scans.json"), encoding: .utf8)) == "the scans" && (try? Data(contentsOf: file("unpacked/one.jpg"))) == (try? Data(contentsOf: file("source.jpg"))), "a backup comes back whole")
+} catch { check(false, "a backup opens: \(error)") }
+check((try? Backup.read(file("source.jpg"), into: file("other"), password: "x")) == nil, "another file isn't taken for a backup")
+
 var pdfPage = PdfPageRecord()
 pdfPage.picture = file("hidden.jpg")
 pdfPage.words = words.filter { !$0.text.contains("90123456") }

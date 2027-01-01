@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { isDone, readPages } from "../src/lib/intake";
 import type { Page, Scan } from "../src/lib/types";
 
-const page = (source: string): Page => ({ id: source, source, picture: `${source}-look`, width: 10, height: 14, filter: "clean", marks: [], signature: null, words: [], codes: [], changedAt: 0, was: [] });
-const scan = (more: Partial<Scan>): Scan => ({ id: "s", kind: "document", title: "s", named: false, createdAt: 0, changedAt: 0, stamps: {}, deletedAt: null, pages: [], deletedPages: [], gonePages: [], codes: [], receipt: null, ...more });
+const page = (source: string): Page => ({ id: source, source, picture: `${source}-look`, width: 10, height: 14, filter: "clean", marks: [], items: [], original: null, corners: null, wordsAt: 0, words: [], codes: [], changedAt: 0, was: [] });
+const scan = (more: Partial<Scan>): Scan => ({ id: "s", kind: "document", title: "s", named: false, createdAt: 0, changedAt: 0, stamps: {}, deletedAt: null, pages: [], deletedPages: [], gonePages: [], codes: [], receipt: null, contact: null, folder: null, favorite: false, ...more });
 const broken = async (): Promise<Page> => {
   throw new Error("no");
 };
@@ -22,7 +22,7 @@ test("a picture that can't be opened at all is left out and counted", async () =
 });
 
 test("pages that reached a scan aren't added again", () => {
-  const job = { id: "j", files: ["a", "b"], filter: "clean", toScan: null, tries: 0, at: 0 } as const;
+  const job = { id: "j", files: ["a", "b"], filter: "clean", toScan: null, instead: null, tries: 0, at: 0 } as const;
   assert.equal(isDone(job, [scan({ pages: [page("z")] })]), false);
   assert.equal(isDone(job, [scan({ pages: [page("b")] })]), true);
   assert.equal(isDone(job, [scan({ deletedPages: [{ ...page("a"), deletedAt: 1, place: 0 }] })]), true);

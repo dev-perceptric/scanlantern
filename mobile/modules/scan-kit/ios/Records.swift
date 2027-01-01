@@ -19,9 +19,14 @@ struct PointRecord: Record {
   @Field var y: Double = 0
 }
 
-struct SignatureRecord: Record {
+/// Something a person put on a page: "ink" with strokes, or "text".
+struct ItemRecord: Record {
+  @Field var type: String = "ink"
   @Field var box: BoxRecord = BoxRecord()
   @Field var strokes: [[PointRecord]] = []
+  @Field var text: String = ""
+  /// Quarter turns to the right.
+  @Field var turn: Int = 0
 }
 
 struct RenderOptions: Record {
@@ -29,7 +34,7 @@ struct RenderOptions: Record {
   @Field var output: URL?
   @Field var filter: String = "clean"
   @Field var marks: [BoxRecord] = []
-  @Field var signature: SignatureRecord?
+  @Field var items: [ItemRecord] = []
 }
 
 struct WordRecord: Record {

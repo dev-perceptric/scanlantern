@@ -1,5 +1,5 @@
 // What the Swift module offers. Pictures and folders are file:// addresses.
-import type { Box, Filter, PageCode, Signature, Word } from "../../../src/lib/types";
+import type { Box, Corners, Filter, Item, PageCode, Point, Word } from "../../../src/lib/types";
 
 export interface ReadResult {
   readonly width: number;
@@ -13,7 +13,7 @@ export interface RenderRequest {
   readonly output: string;
   readonly filter: Filter;
   readonly marks: readonly Box[];
-  readonly signature: Signature | null;
+  readonly items: readonly Item[];
 }
 
 export interface PdfRequest {
@@ -34,7 +34,11 @@ export interface Language {
 export interface ScanKit {
   readonly hasCamera: () => boolean;
   readonly scanPages: (folder: string) => Promise<readonly string[]>;
-  readonly importPhoto: (source: string, output: string) => Promise<void>;
+  /** Returns the corners when a sheet was cut out of the photo. The whole photo is saved only then. */
+  readonly importPhoto: (source: string, output: string, whole: string) => Promise<Corners | null>;
+  readonly crop: (source: string, corners: readonly Point[], output: string) => Promise<void>;
+  readonly writeBackup: (folder: string, output: string, password: string) => Promise<void>;
+  readonly readBackup: (source: string, folder: string, password: string) => Promise<void>;
   readonly read: (source: string) => Promise<ReadResult>;
   readonly turnRight: (source: string, output: string) => Promise<void>;
   readonly render: (request: RenderRequest) => Promise<void>;

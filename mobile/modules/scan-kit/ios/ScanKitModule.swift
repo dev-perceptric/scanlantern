@@ -42,9 +42,29 @@ public final class ScanKitModule: Module {
       }
     }.runOnQueue(.main)
 
-    /// Brings a photo in as a page: upright, straightened, and without its location.
-    AsyncFunction("importPhoto") { (source: URL, output: URL) in
-      try Pictures.save(UIImage(cgImage: Pictures.flatten(try Pictures.load(source))), to: output)
+    /// Brings a photo in as a page: upright, straightened, and without its location. When it was cropped, the whole photo is kept too, and the corners are returned.
+    AsyncFunction("importPhoto") { (source: URL, output: URL, whole: URL) -> [[String: Double]]? in
+      let photo = try Pictures.load(source)
+      guard let corners = Pictures.sheet(in: photo), let page = try? Pictures.crop(photo, to: corners) else {
+        try Pictures.save(UIImage(cgImage: photo), to: output)
+        return nil
+      }
+      try Pictures.save(UIImage(cgImage: photo), to: whole)
+      try Pictures.save(UIImage(cgImage: page), to: output)
+      return corners.map { ["x": $0.x, "y": $0.y] }
+    }
+
+    AsyncFunction("crop") { (source: URL, corners: [PointRecord], output: URL) in
+      try Pictures.save(Pictures.shrink(UIImage(cgImage: try Pictures.crop(try Pictures.load(source), to: corners.map { CGPoint(x: $0.x, y: $0.y) }))), to: output)
+    }
+
+    /// Writes files into one locked backup.
+    AsyncFunction("writeBackup") { (folder: URL, output: URL, password: String) in
+      try Backup.write(folder, to: output, password: password)
+    }
+
+    AsyncFunction("readBackup") { (source: URL, folder: URL, password: String) in
+      try Backup.read(source, into: folder, password: password)
     }
 
     AsyncFunction("read") { (source: URL) -> [String: Any] in

@@ -1,6 +1,6 @@
 import { contactFrom, contactTitle } from "./contact";
 import { money } from "./money";
-import { calmCase, linesOf, overlaps, shareableWords } from "./page";
+import { calmCase, hiddenWords, linesOf, shareableWords, wordList } from "./page";
 import { paragraphsOf, type Paragraph } from "./paragraphs";
 import { rowsOf, shopOf } from "./receipt";
 import { sumOf } from "./receipt-list";
@@ -29,14 +29,10 @@ export function nameFor(kind: Kind, pages: readonly Page[], at: Date): string {
   return suggestTitle(kind, person ? [person] : pages.flatMap((page) => linesOf(shareableWords(page))), at);
 }
 
-const MIN_HIDDEN = 3;
-const wordList = (text: string): readonly string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-
 /** True when the name holds a word that's blacked out on a page and can't be read anywhere else in the scan. */
 export function hiddenInTitle({ title, pages }: Pick<Scan, "title" | "pages">): boolean {
-  const shown = new Set(pages.flatMap((page) => shareableWords(page).flatMap(({ text }) => wordList(text))));
-  const hidden = new Set(pages.flatMap(({ words, marks }) => words.filter((word) => marks.some((mark) => overlaps(mark, word))).flatMap(({ text }) => wordList(text))));
-  return wordList(title).some((word) => word.length >= MIN_HIDDEN && hidden.has(word) && !shown.has(word));
+  const hidden = hiddenWords(pages);
+  return wordList(title).some((word) => hidden.has(word));
 }
 
 /** A name that works on any computer. */

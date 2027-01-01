@@ -1,10 +1,20 @@
 // Working with pages: their text, black boxes and turning. No React Native here, so tests can run it.
-import type { Box, Code, Page, Scan, Signature, Word } from "./types";
+import type { Box, Code, Item, Page, Scan, Word } from "./types";
 
 export const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** The words that may leave the app: any word a black box touches is left out. */
 export const shareableWords = ({ words, marks }: Pick<Page, "words" | "marks">): readonly Word[] => words.filter((word) => !marks.some((mark) => overlaps(mark, word)));
+
+const MIN_HIDDEN = 3;
+export const wordList = (text: string): readonly string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Words that are blacked out and can't be read anywhere else in the scan. */
+export function hiddenWords(pages: readonly Pick<Page, "words" | "marks">[]): ReadonlySet<string> {
+  const shown = new Set(pages.flatMap((page) => shareableWords(page).flatMap(({ text }) => wordList(text))));
+  const covered = pages.flatMap(({ words, marks }) => words.filter((word) => marks.some((mark) => overlaps(mark, word))).flatMap(({ text }) => wordList(text)));
+  return new Set(covered.filter((word) => word.length >= MIN_HIDDEN && !shown.has(word)));
+}
 
 /** Each code once, without the blacked-out ones. */
 export function codesOf({ codes, pages }: Pick<Scan, "codes" | "pages">): readonly Code[] {
@@ -49,7 +59,8 @@ export const calmCase = (text: string): string => (text === text.toUpperCase() ?
 /** Where a box ends up after the page turns a quarter to the right. */
 export const rotateBox = ({ x, y, w, h }: Box): Box => ({ x: 1 - y - h, y: x, w: h, h: w });
 
-export const rotateSignature = ({ box, strokes }: Signature): Signature => ({ box: rotateBox(box), strokes: strokes.map((stroke) => stroke.map(({ x, y }) => ({ x: 1 - y, y: x }))) });
+export const rotateItem = (item: Item): Item =>
+  item.type === "ink" ? { ...item, box: rotateBox(item.box), strokes: item.strokes.map((stroke) => stroke.map(({ x, y }) => ({ x: 1 - y, y: x }))) } : { ...item, box: rotateBox(item.box), turn: (item.turn + 1) % 4 };
 
 export function move<T>(items: readonly T[], from: number, by: -1 | 1): readonly T[] {
   const to = from + by;

@@ -1,25 +1,12 @@
 // Reads a business card. What we can't place is left out, and the person checks the rest in Apple's own contact form.
-import { calmCase, linePlaces } from "./page";
-import type { Word } from "./types";
-
-export interface Phone {
-  readonly type: "CELL" | "WORK" | "FAX";
-  readonly number: string;
-}
-
-export interface Contact {
-  readonly name: string | null;
-  readonly job: string | null;
-  readonly company: string | null;
-  readonly phones: readonly Phone[];
-  readonly emails: readonly string[];
-  readonly website: string | null;
-  readonly address: string | null;
-}
+import { calmCase, hiddenWords, linePlaces, shareableWords, wordList } from "./page";
+import type { Contact, Phone, Scan, Word } from "./types";
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const WEBSITE = /(?:https?:\/\/|www\.)[^\s,]+|\b[a-z\d-]+(?:\.[a-z\d-]+)*\.(?:com|net|org|io|co|app|dev|info|biz|eu|uk|de|fr|es|it|nl|ca|au|vn)(?:\/\S*)?(?![\w.])/i;
 const NUMBER = /\+?\(?\d[\d\s().-]{5,}\d/g;
+/** Keeps the lines of two pages apart. */
+const PAGE_LINES = 1000;
 const MIN_DIGITS = 7;
 const MAX_DIGITS = 15;
 const COMPANY = /\b(inc|llc|ltd|limited|corp|corporation|company|co|group|gmbh|ag|s\.?a\.?|sarl|bv|plc|studio|agency|partners|associates|bank|university|hospital|clinic|jsc)\b\.?/i;
@@ -63,6 +50,16 @@ export function contactFrom(words: readonly Word[]): Contact {
   const name = rest.filter((line) => line !== company && NAME.test(line.text)).sort((a, b) => score(b) - score(a)).at(0);
 
   return { name: name ? nameCase(name.text) : null, job: job ? calmCase(job.text) : null, company: company?.text ?? null, phones, emails, website, address };
+}
+
+/** What a card scan says: what the person typed, or else what's on the page. Words blacked out since then are left out. */
+export function contactOf(scan: Pick<Scan, "contact" | "pages">): Contact {
+  const { contact, pages } = scan;
+  if (!contact) return contactFrom(pages.flatMap((page, index) => shareableWords(page).map((word) => ({ ...word, line: word.line + index * PAGE_LINES }))));
+  const hidden = hiddenWords(pages);
+  const open = (text: string): boolean => !wordList(text).some((word) => hidden.has(word));
+  const kept = (text: string | null): string | null => (text !== null && open(text) ? text : null);
+  return { name: kept(contact.name), job: kept(contact.job), company: kept(contact.company), phones: contact.phones.filter(({ number }) => open(number)), emails: contact.emails.filter(open), website: kept(contact.website), address: kept(contact.address) };
 }
 
 /** What to call the card in the list. */

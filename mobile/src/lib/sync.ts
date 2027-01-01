@@ -44,14 +44,14 @@ interface CloudFile {
   readonly gone: boolean;
 }
 
-const VERSION = 2;
+const VERSION = 3;
 const PICTURE = /^[\w-]+\.jpg$/;
 
 /** Always later than the last change, even when this phone's clock runs behind. */
 export const nextChange = (last: number, now: number): number => Math.max(now, last + 1);
 
 /** Every picture a scan needs, with those of its deleted pages. Two versions of a page can share one. */
-export const picturesOf = ({ pages, deletedPages }: Pick<Scan, "pages" | "deletedPages">): readonly string[] => [...new Set([...pages, ...deletedPages].flatMap((page) => [page.source, page.picture]))];
+export const picturesOf = ({ pages, deletedPages }: Pick<Scan, "pages" | "deletedPages">): readonly string[] => [...new Set([...pages, ...deletedPages].flatMap(({ source, picture, original }) => (original ? [source, picture, original] : [source, picture])))];
 
 const nameFor = ({ id, changedAt, scan }: Entry): string => `${id}~${changedAt}.${scan ? "json" : "gone"}`;
 
@@ -66,17 +66,17 @@ const isPage = (value: unknown): value is Page =>
   isRecord(value) &&
   typeof value.id === "string" &&
   [value.source, value.picture].every((name) => typeof name === "string" && PICTURE.test(name)) &&
+  (value.original === null || (typeof value.original === "string" && PICTURE.test(value.original))) &&
   [value.width, value.height].every((size) => typeof size === "number" && size > 0) &&
   FILTERS.some((filter) => filter === value.filter) &&
-  Array.isArray(value.marks) &&
-  [value.words, value.codes, value.was].every(Array.isArray) &&
-  typeof value.changedAt === "number";
+  [value.marks, value.items, value.words, value.codes, value.was].every(Array.isArray) &&
+  [value.changedAt, value.wordsAt].every((at) => typeof at === "number");
 
 /** Checks what came from iCloud. A newer app may have written it, and picture names must stay inside the scans folder. */
 function scanFrom(text: string, { id, changedAt }: CloudFile): Scan {
   const data: unknown = JSON.parse(text);
   const scan = isRecord(data) && data.version === VERSION ? data.scan : null;
-  const good = isRecord(scan) && scan.id === id && scan.changedAt === changedAt && typeof scan.title === "string" && typeof scan.createdAt === "number" && KINDS.some((kind) => kind === scan.kind) && isRecord(scan.stamps) && [scan.codes, scan.gonePages].every(Array.isArray) && [scan.pages, scan.deletedPages].every((pages) => Array.isArray(pages) && pages.every(isPage));
+  const good = isRecord(scan) && scan.id === id && scan.changedAt === changedAt && typeof scan.title === "string" && typeof scan.createdAt === "number" && KINDS.some((kind) => kind === scan.kind) && isRecord(scan.stamps) && (scan.folder === null || typeof scan.folder === "string") && [scan.codes, scan.gonePages].every(Array.isArray) && [scan.pages, scan.deletedPages].every((pages) => Array.isArray(pages) && pages.every(isPage));
   if (!good) throw new Error("This scan can't be read here.");
   return scan as unknown as Scan; // checked just above
 }
