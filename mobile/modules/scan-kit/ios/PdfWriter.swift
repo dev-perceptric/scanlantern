@@ -1,6 +1,46 @@
 import CoreText
 import UIKit
 
+/// A PDF in the making. UIKit's own renderer gives every page the size of the first, so this one sets each page's size itself.
+private final class PdfFile {
+  let cgContext: CGContext
+  private let data = NSMutableData()
+  private var isOnPage = false
+  private var isOpen = true
+
+  init(info: [String: Any]) throws {
+    guard let consumer = CGDataConsumer(data: data), let context = CGContext(consumer: consumer, mediaBox: nil, info as CFDictionary) else { throw ScanKitError("The PDF couldn't be made.") }
+    cgContext = context
+    UIGraphicsPushContext(context)
+  }
+
+  /// After an error, the drawing target still has to go back.
+  deinit { if isOpen { UIGraphicsPopContext() } }
+
+  func beginPage(_ size: CGSize) {
+    endPage()
+    var box = CGRect(origin: .zero, size: size)
+    cgContext.beginPDFPage([kCGPDFContextMediaBox as String: Data(bytes: &box, count: MemoryLayout<CGRect>.size)] as CFDictionary)
+    isOnPage = true
+    // UIKit counts down from the top, and a PDF counts up from the bottom.
+    cgContext.translateBy(x: 0, y: size.height)
+    cgContext.scaleBy(x: 1, y: -1)
+  }
+
+  func finished() -> Data {
+    endPage()
+    UIGraphicsPopContext()
+    isOpen = false
+    cgContext.closePDF()
+    return data as Data
+  }
+
+  private func endPage() {
+    if isOnPage { cgContext.endPDFPage() }
+    isOnPage = false
+  }
+}
+
 /// Writes pages as a PDF: the picture, with its words drawn invisibly on top so the file can be searched.
 enum PdfWriter {
   private static let pointsPerMm: CGFloat = 72 / 25.4
@@ -18,21 +58,14 @@ enum PdfWriter {
       info[kCGPDFContextOwnerPassword as String] = password
       info[kCGPDFContextEncryptionKeyLength as String] = 128
     }
-    let format = UIGraphicsPDFRendererFormat()
-    format.documentInfo = info
-
-    var failure: Error?
-    let data = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: a4), format: format).pdfData { pdf in
-      do {
-        if let report = options.report { draw(report, in: pdf) }
-        if options.cards { try drawCards(options, in: pdf) } else { try drawPages(options, in: pdf) }
-      } catch { failure = error }
-    }
-    if let failure { throw failure }
+    let pdf = try PdfFile(info: info)
+    if let report = options.report { draw(report, in: pdf) }
+    if options.cards { try drawCards(options, in: pdf) } else { try drawPages(options, in: pdf) }
+    let data = pdf.finished()
     try data.write(to: output, options: [.atomic, .completeFileProtection])
   }
 
-  private static func drawPages(_ options: PdfOptions, in pdf: UIGraphicsPDFRendererContext) throws {
+  private static func drawPages(_ options: PdfOptions, in pdf: PdfFile) throws {
     for (index, page) in options.pages.enumerated() {
       try autoreleasepool {
         let image = try picture(of: page, small: options.small)
@@ -45,7 +78,7 @@ enum PdfWriter {
         }
         let scale = min(sheet.width / image.size.width, sheet.height / image.size.height)
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        pdf.beginPage(withBounds: CGRect(origin: .zero, size: sheet), pageInfo: [:])
+        pdf.beginPage(sheet)
         draw(page, image, in: CGRect(x: (sheet.width - size.width) / 2, y: (sheet.height - size.height) / 2, width: size.width, height: size.height), on: pdf.cgContext)
         if options.numbers { number("\(index + 1) / \(options.pages.count)", on: sheet, in: pdf.cgContext) }
       }
@@ -53,7 +86,7 @@ enum PdfWriter {
   }
 
   /// Front and back under each other, at the size they have in your hand.
-  private static func drawCards(_ options: PdfOptions, in pdf: UIGraphicsPDFRendererContext) throws {
+  private static func drawCards(_ options: PdfOptions, in pdf: PdfFile) throws {
     let margin: CGFloat = 60
     let gap: CGFloat = 36
     let sheet = Locale.current.measurementSystem == .us ? letter : a4
@@ -66,7 +99,7 @@ enum PdfWriter {
         let longSide = isCard ? cardWidth : passportWidth
         let size = ratio >= 1 ? CGSize(width: longSide, height: longSide / ratio) : CGSize(width: longSide * ratio, height: longSide)
         if top + size.height > sheet.height - margin {
-          pdf.beginPage(withBounds: CGRect(origin: .zero, size: sheet), pageInfo: [:])
+          pdf.beginPage(sheet)
           top = margin
         }
         draw(page, image, in: CGRect(x: (sheet.width - size.width) / 2, y: top, width: size.width, height: size.height), on: pdf.cgContext)
@@ -86,7 +119,7 @@ enum PdfWriter {
   }
 
   /// A list with amounts, on as many pages as it needs.
-  private static func draw(_ report: ReportRecord, in pdf: UIGraphicsPDFRendererContext) {
+  private static func draw(_ report: ReportRecord, in pdf: PdfFile) {
     let sheet = Locale.current.measurementSystem == .us ? letter : a4
     let margin: CGFloat = 54
     let amountShare: CGFloat = 0.4
@@ -101,7 +134,7 @@ enum PdfWriter {
       return box.height
     }
     func newPage() {
-      pdf.beginPage(withBounds: CGRect(origin: .zero, size: sheet), pageInfo: [:])
+      pdf.beginPage(sheet)
       top = margin
     }
     newPage()

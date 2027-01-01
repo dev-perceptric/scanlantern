@@ -161,6 +161,17 @@ let open = PDFDocument(url: file("open.pdf"))
 check(open?.pageCount == 2, "one PDF page for each scan")
 check(open?.string?.contains("RENTAL") == true, "the PDF can be searched: \(open?.string ?? "nothing")")
 check(open?.string?.contains("9012") == false, "the hidden number isn't in the PDF text")
+let shape = open?.page(at: 0)?.bounds(for: .mediaBox).size ?? .zero
+check(abs(shape.height / max(shape.width, 1) - 1.4) < 0.01, "a PDF page has the shape of its scan: \(shape)")
+var widePage = PdfPageRecord()
+widePage.picture = file("wide.jpg")
+try Pictures.redraw(blank, size: CGSize(width: 1400, height: 1000)).jpegData(compressionQuality: 0.8)?.write(to: file("wide.jpg"))
+pdf.pages = [pdfPage, widePage]
+pdf.output = file("mixed.pdf")
+try PdfWriter.write(pdf)
+let wideShape = PDFDocument(url: file("mixed.pdf"))?.page(at: 1)?.bounds(for: .mediaBox).size ?? .zero
+check(wideShape.width > wideShape.height, "a wide page stays wide: \(wideShape)")
+pdf.pages = [pdfPage, pdfPage]
 if let first = open?.page(at: 0), let found = open?.findString("RENTAL", withOptions: []).first {
   let place = found.bounds(for: first)
   let height = first.bounds(for: .mediaBox).height
