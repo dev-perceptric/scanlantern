@@ -1,16 +1,21 @@
 import { Stack, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Switch } from "react-native";
+import { StyleSheet, Switch, View } from "react-native";
 import { Field } from "@/components/Field";
 import { BarText } from "@/components/header";
+import { PagePicture } from "@/components/PagePicture";
+import { Tray } from "@/components/Paper";
 import { Screen } from "@/components/Screen";
-import { Button, Card, Empty, Notice, Row, Txt } from "@/components/ui";
+import { Button, Card, Empty, Notice, RADIUS, Row, Tag, Txt } from "@/components/ui";
 import { sharePdf, sharePicture } from "@/lib/disk";
 import { shareableWords } from "@/lib/page";
 import { passwordProblem } from "@/lib/password";
 import { useTheme } from "@/lib/theme";
 import { fileName } from "@/lib/title";
 import { useScan, useTask } from "@/lib/use-scan";
+
+const SHEET_WIDTH = 200;
+const SHEET_HEIGHT = 170;
 
 export default function Share(): ReactNode {
   const scan = useScan();
@@ -41,8 +46,12 @@ export default function Share(): ReactNode {
     <>
       <Stack.Screen options={{ headerLeft: () => <BarText title="Close" onPress={() => router.back()} /> }} />
       <Screen>
+        <Tray light={0.5} style={styles.tray}>
+          <PagePicture page={scan.pages[0]} label="The first page" width={Math.min(SHEET_WIDTH, (SHEET_HEIGHT * scan.pages[0].width) / scan.pages[0].height)} />
+          <View><Tag icon={locked ? "lock" : "document"} lit={locked}>{`${fileName(scan.title)}.pdf`}</Tag></View>
+        </Tray>
         <Card>
-          <Row right={<Switch accessibilityLabel="Ask for a password" value={locked} onValueChange={setLocked} trackColor={{ true: colors.lamp }} />}>
+          <Row right={<Switch accessibilityLabel="Ask for a password" value={locked} onValueChange={setLocked} trackColor={{ true: colors.toggle }} />}>
             <Txt kind="strong">Ask for a password</Txt>
             <Txt kind="small">People need it to open the PDF.</Txt>
           </Row>
@@ -50,13 +59,14 @@ export default function Share(): ReactNode {
         {locked ? (
           <>
             <Field label="Password" value={password} onChangeText={setPassword} autoCapitalize="none" autoCorrect={false} spellCheck={false} textContentType="none" autoComplete="off" />
-            {tried && wrong ? <Notice icon="medium" tone="medium">{wrong}</Notice> : <Txt kind="small">{"Send it in a separate message. We can't recover it if it's lost, but your scan here stays open to you."}</Txt>}
+            {tried && wrong ? <Notice icon="warn" tone="warn">{wrong}</Notice> : <Txt kind="small">{"Send it in a separate message. We can't recover it if it's lost, but your scan here stays open to you."}</Txt>}
           </>
         ) : null}
-        <Txt kind="small">{`The file is called ${fileName(scan.title)}.pdf. You can change the name on the scan's page.`}</Txt>
         <Button title="Share PDF" icon="share" busy={working} onPress={share} />
         {locked ? null : scan.pages.map((page, index) => <Button key={page.id} title={scan.pages.length > 1 ? `Share page ${index + 1} as a picture` : "Share as a picture"} look="plain" icon="photos" disabled={working} onPress={() => void run(() => sharePicture(page.picture))} />)}
       </Screen>
     </>
   );
 }
+
+const styles = StyleSheet.create({ tray: { borderRadius: RADIUS, alignItems: "center", gap: 20, paddingHorizontal: 20, paddingVertical: 28 } });

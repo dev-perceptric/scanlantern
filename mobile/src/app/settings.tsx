@@ -18,7 +18,7 @@ export default function Settings(): ReactNode {
     <Screen>
       <SectionTitle>Privacy</SectionTitle>
       <Card>
-        <Row right={<Switch accessibilityLabel="Lock with Face ID" value={lock.enabled} onValueChange={(on) => void lock.setEnabled(on).then(setNote)} trackColor={{ true: colors.lamp }} />}>
+        <Row right={<Switch accessibilityLabel="Lock with Face ID" value={lock.enabled} onValueChange={(on) => void lock.setEnabled(on).then(setNote)} trackColor={{ true: colors.toggle }} />}>
           <Txt kind="strong">Lock with Face ID</Txt>
           <Txt kind="small">Asks when you open the app, and after a minute away.</Txt>
         </Row>
@@ -30,15 +30,15 @@ export default function Settings(): ReactNode {
         items={THEMES}
         keyOf={(theme) => theme}
         render={(theme) => (
-          <Row chevron={false} label={THEME_LABEL[theme]} selected={choice === theme} onPress={() => choose(theme)} right={choice === theme ? <Icon name="check" color={colors.lampInk} /> : null}>
-            <Txt shade="title">{THEME_LABEL[theme]}</Txt>
+          <Row chevron={false} label={THEME_LABEL[theme]} selected={choice === theme} onPress={() => choose(theme)} right={choice === theme ? <Icon name="check" color={colors.title} /> : null}>
+            <Txt>{THEME_LABEL[theme]}</Txt>
           </Row>
         )}
       />
       <Card>
-        <Row label="Font licenses" onPress={() => router.push("/licenses")}><Txt shade="title">Font licenses</Txt></Row>
+        <Row label="Font licenses" onPress={() => router.push("/licenses")}><Txt>Font licenses</Txt></Row>
       </Card>
-      <Txt kind="small" shade="label" style={{ textAlign: "center" }}>{`Version ${Constants.expoConfig?.version ?? ""}`}</Txt>
+      <Txt kind="code">{`Version ${Constants.expoConfig?.version ?? ""}`}</Txt>
     </Screen>
   );
 }

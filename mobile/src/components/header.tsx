@@ -12,10 +12,8 @@ export function useBarOptions(): StackOptions {
   const { colors } = useTheme();
   return {
     headerStyle: { backgroundColor: colors.ground },
-    headerLargeStyle: { backgroundColor: colors.ground },
-    headerTitleStyle: { fontFamily: "DINish-Bold", color: colors.title },
-    headerLargeTitleStyle: { fontFamily: "DINish-ExtraBold", color: colors.title },
-    headerTintColor: colors.lampInk,
+    headerTitleStyle: { fontFamily: "Inter-SemiBold", fontSize: 16, color: colors.title },
+    headerTintColor: colors.title,
     headerShadowVisible: false,
     headerBackButtonDisplayMode: "minimal",
     contentStyle: { backgroundColor: colors.ground },
@@ -26,7 +24,7 @@ export function BarIcon({ icon, label, onPress }: { readonly icon: IconName; rea
   const { colors } = useTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} style={styles.icon}>
-      <Icon name={icon} size={21} color={colors.lampInk} />
+      <Icon name={icon} size={21} color={colors.title} />
     </Pressable>
   );
 }
@@ -34,7 +32,7 @@ export function BarIcon({ icon, label, onPress }: { readonly icon: IconName; rea
 export function BarText({ title, onPress, strong = false, disabled = false }: { readonly title: string; readonly onPress: () => void; readonly strong?: boolean; readonly disabled?: boolean }): ReactNode {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} hitSlop={8} onPress={onPress} style={[styles.text, disabled && styles.off]}>
-      <Txt kind={strong ? "strong" : "body"} shade="lampInk" maxFontSizeMultiplier={BAR_TEXT_GROWTH}>{title}</Txt>
+      <Txt kind={strong ? "strong" : "body"} maxFontSizeMultiplier={BAR_TEXT_GROWTH}>{title}</Txt>
     </Pressable>
   );
 }

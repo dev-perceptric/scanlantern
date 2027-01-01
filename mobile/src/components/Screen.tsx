@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useTheme } from "@/lib/theme";
-import { GAP } from "./ui";
+import { EDGE, GAP } from "./ui";
 
 export function Screen({ children, footer }: { readonly children: ReactNode; readonly footer?: ReactNode }): ReactNode {
   const { colors } = useTheme();
@@ -15,4 +15,4 @@ export function Screen({ children, footer }: { readonly children: ReactNode; rea
   );
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 }, content: { padding: GAP, paddingBottom: 40, gap: GAP } });
+const styles = StyleSheet.create({ fill: { flex: 1 }, content: { padding: EDGE, paddingBottom: 40, gap: GAP } });

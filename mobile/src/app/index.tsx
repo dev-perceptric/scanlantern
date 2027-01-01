@@ -1,45 +1,49 @@
-import { Stack, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { ActivityIndicator, FlatList, Image, StyleSheet, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Field } from "@/components/Field";
 import { BarIcon } from "@/components/header";
 import { Lantern } from "@/components/Lantern";
-import { Button, Card, Empty, GAP, Icon, Notice, Row, Skeleton, Txt } from "@/components/ui";
-import { fileUri, hasCamera } from "@/lib/disk";
+import { PagePicture } from "@/components/PagePicture";
+import { Rule, Tray } from "@/components/Paper";
+import { Button, EDGE, Empty, Icon, Notice, RoundButton, Skeleton, Txt } from "@/components/ui";
+import { Welcome } from "@/components/Welcome";
+import { hasCamera } from "@/lib/disk";
 import { useLibrary } from "@/lib/library";
 import { matches } from "@/lib/search";
 import { useTheme } from "@/lib/theme";
+import { detailOf, shortDetailOf } from "@/lib/title";
 import type { Scan } from "@/lib/types";
 import { useAdd } from "@/lib/use-scan";
 
-const KIND_LABEL = { document: "Document", id: "ID", code: "Code" } as const;
+const TRAY_HEIGHT = 190;
+const SHEET_HEIGHT = 150;
+const SHEET_SHARE = 0.72;
+/** Above this text size, one scan gets the whole width. */
+const BIG_TEXT = 1.5;
 
-const detail = (scan: Scan): string => {
-  const day = new Date(scan.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-  const pages = scan.pages.length > 1 ? `, ${scan.pages.length} pages` : "";
-  return `${KIND_LABEL[scan.kind]}${pages} · ${day}`;
-};
-
-function ScanRow({ scan }: { readonly scan: Scan }): ReactNode {
+function ScanTile({ scan, width }: { readonly scan: Scan; readonly width: number }): ReactNode {
   const router = useRouter();
   const { colors } = useTheme();
   // IDs show an icon here, so nobody reads one over your shoulder.
-  const picture = scan.kind === "document" ? scan.pages[0]?.picture : undefined;
+  const page = scan.kind === "document" ? scan.pages[0] : undefined;
   return (
-    <Card style={styles.item}>
-      <Row label={`${scan.title}. ${detail(scan)}`} onPress={() => router.push(`/scan/${scan.id}`)}>
-        <View style={styles.line}>
-          <View style={[styles.thumb, { backgroundColor: colors.shade, borderColor: colors.lineStrong }]}>
-            {picture ? <Image source={{ uri: fileUri(picture) }} style={styles.picture} resizeMode="cover" /> : <Icon name={scan.kind} size={24} color={colors.lampInk} />}
+    <Pressable accessibilityRole="button" accessibilityLabel={`${scan.title}. ${detailOf(scan)}`} onPress={() => router.push(`/scan/${scan.id}`)} style={({ pressed }) => [{ width }, pressed && styles.pressed]}>
+      <Tray style={styles.tray}>
+        {page ? (
+          <PagePicture page={page} label="" width={Math.min(width * SHEET_SHARE, (SHEET_HEIGHT * page.width) / page.height)} />
+        ) : (
+          <View style={[styles.square, { backgroundColor: scan.kind === "id" ? colors.action : colors.lamp }]}>
+            <Icon name={scan.kind} size={28} color={scan.kind === "id" ? colors.onAction : colors.onLamp} />
           </View>
-          <View style={styles.fill}>
-            <Txt kind="strong" numberOfLines={2}>{scan.title}</Txt>
-            <Txt kind="small">{detail(scan)}</Txt>
-          </View>
-        </View>
-      </Row>
-    </Card>
+        )}
+      </Tray>
+      <View style={styles.caption}>
+        <Txt kind="strong" numberOfLines={2}>{scan.title}</Txt>
+        <Txt kind="code">{shortDetailOf(scan)}</Txt>
+      </View>
+    </Pressable>
   );
 }
 
@@ -48,49 +52,61 @@ export default function Library(): ReactNode {
   const { colors } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
   const add = useAdd();
   const [search, setSearch] = useState("");
   const shown = (scans ?? []).filter((scan) => matches(scan, search));
   const camera = hasCamera();
+  const columns = fontScale > BIG_TEXT ? 1 : 2;
+  const tileWidth = (width - EDGE * 2 - styles.pair.gap * (columns - 1)) / columns;
 
   return (
-    <View style={[styles.fill, { backgroundColor: colors.ground }]}>
-      <Stack.Screen options={{ headerRight: () => <BarIcon icon="settings" label="Settings" onPress={() => router.push("/settings")} /> }} />
+    <View style={[styles.fill, { backgroundColor: colors.ground, paddingTop: insets.top }]}>
+      <View style={styles.top}>
+        <View style={styles.brand}>
+          <Lantern size={26} />
+          <Txt style={styles.name} maxFontSizeMultiplier={1.4}>ScanLantern</Txt>
+        </View>
+        <BarIcon icon="settings" label="Settings" onPress={() => router.push("/settings")} />
+      </View>
+      <Rule inset={EDGE} />
       <FlatList
+        key={columns}
+        numColumns={columns}
         data={shown}
         keyExtractor={(scan) => scan.id}
-        renderItem={({ item }) => <ScanRow scan={item} />}
-        contentInsetAdjustmentBehavior="automatic"
+        renderItem={({ item }) => <ScanTile scan={item} width={tileWidth} />}
+        columnWrapperStyle={columns > 1 ? styles.pair : undefined}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={styles.content}
-        ListHeaderComponent={scans?.length ? <View style={styles.search}><Field label="Search" hideLabel placeholder="Search names and text" value={search} onChangeText={setSearch} autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" /></View> : undefined}
+        ListHeaderComponent={
+          scans?.length ? (
+            <View style={styles.head}>
+              <Txt kind="display">Your scans</Txt>
+              <Field label="Search" hideLabel placeholder="Search names and text" value={search} onChangeText={setSearch} autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" style={styles.search} />
+            </View>
+          ) : undefined
+        }
         ListEmptyComponent={
-          error ? <Notice icon="medium" tone="medium">{error}</Notice>
+          error ? <Notice icon="warn" tone="warn">{error}</Notice>
           : scans === null ? <Skeleton />
           : search ? <Empty icon="search" title="Nothing matches">Try a shorter word, or one from the page itself.</Empty>
-          : (
-            <View style={styles.welcome}>
-              <Lantern size={72} />
-              <Txt kind="title" style={styles.center}>Scan your first page</Txt>
-              <Txt style={styles.center}>{"Point the camera at a document, an ID or a code. We'll work out what it is and tidy it up. Your scans stay on this iPhone."}</Txt>
-            </View>
-          )
+          : <Welcome />
         }
       />
-      <View style={[styles.bar, { paddingBottom: insets.bottom + 12, backgroundColor: colors.ground, borderColor: colors.line }]}>
+      <Rule inset={EDGE} />
+      <View style={[styles.bar, { paddingBottom: insets.bottom + 12 }]}>
         {busy ? (
           <View accessible accessibilityLiveRegion="polite" accessibilityLabel={busy} style={styles.busy}>
-            <ActivityIndicator color={colors.lampInk} />
+            <ActivityIndicator color={colors.title} />
             <Txt kind="strong">{busy}</Txt>
           </View>
         ) : (
           <>
-            <Button title={camera ? "Scan" : "Pick photos"} icon={camera ? "camera" : "photos"} onPress={() => void add(camera ? "camera" : "photos")} />
-            <View style={styles.more}>
-              {camera ? <Button title="Photos" look="plain" icon="photos" onPress={() => void add("photos")} style={styles.fill} /> : null}
-              <Button title="QR code" look="plain" icon="code" onPress={() => router.push("/codes")} style={styles.fill} />
-            </View>
+            <Button title={camera ? "Scan" : "Pick photos"} icon={camera ? "camera" : "photos"} onPress={() => void add(camera ? "camera" : "photos")} style={styles.fill} />
+            {camera ? <RoundButton icon="photos" label="Photos" onPress={() => void add("photos")} /> : null}
+            <RoundButton icon="code" label="QR code" onPress={() => router.push("/codes")} />
           </>
         )}
       </View>
@@ -100,15 +116,17 @@ export default function Library(): ReactNode {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  center: { textAlign: "center" },
-  content: { padding: GAP, paddingBottom: 32 },
-  search: { paddingBottom: GAP },
-  item: { marginBottom: 10 },
-  line: { flexDirection: "row", alignItems: "center", gap: 14 },
-  thumb: { width: 52, height: 66, borderRadius: 6, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  picture: { width: "100%", height: "100%" },
-  welcome: { alignItems: "center", gap: 14, paddingTop: 48, paddingHorizontal: 12 },
-  bar: { padding: GAP, gap: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  more: { flexDirection: "row", gap: 10 },
-  busy: { minHeight: 110, alignItems: "center", justifyContent: "center", gap: 12 },
+  pressed: { opacity: 0.7 },
+  top: { minHeight: 56, paddingLeft: EDGE, paddingRight: EDGE - 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  brand: { flexDirection: "row", alignItems: "center", gap: 8 },
+  name: { fontFamily: "Inter-SemiBold", fontSize: 19, letterSpacing: -0.6 },
+  content: { paddingHorizontal: EDGE, paddingBottom: 32, gap: 26 },
+  head: { paddingTop: 28, gap: 18 },
+  search: { borderRadius: 99, paddingHorizontal: 20 },
+  pair: { gap: 14 },
+  tray: { height: TRAY_HEIGHT, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  square: { width: 60, height: 60, alignItems: "center", justifyContent: "center" },
+  caption: { paddingTop: 10, gap: 3 },
+  bar: { minHeight: 76, paddingHorizontal: EDGE, paddingTop: 12, flexDirection: "row", alignItems: "center", gap: 10 },
+  busy: { flex: 1, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
 });

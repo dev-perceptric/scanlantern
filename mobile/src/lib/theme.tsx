@@ -1,50 +1,50 @@
-// Brand colors (brand/scanlantern.css), for Night and Day. The lamp is the only accent.
+// Warm paper and ink, for Day and Night. Buttons are ink. The lantern's yellow is kept for small marks.
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Appearance, Platform, useColorScheme } from "react-native";
 import { readValue, saveValue } from "./storage";
 
-const FILLS = { critical: "#ff5a5f", high: "#ff8a45", medium: "#ffb547", low: "#5aa2ff", info: "#a9b4c8", ok: "#5fd98f" } as const;
-
-const NIGHT = {
-  ground: "#0b101b",
-  card: "#111826",
-  shade: "#161e2e",
-  pressed: "#1c2537",
-  line: "#1d2638",
-  lineStrong: "#2c3750",
-  title: "#f2f5fb",
-  strong: "#d3d9e5",
-  text: "#a9b2c4",
-  label: "#8b95aa",
+const DAY = {
+  ground: "#fdfcfc",
+  card: "#ffffff",
+  tray: "#f3f2f0",
+  pressed: "#eceae7",
+  raised: "#ffffff",
+  line: "#e5e3e1",
+  lineStrong: "#d3d0cc",
+  dot: "#dedbd7",
+  title: "#130f0c",
+  text: "#6b6560",
+  action: "#130f0c",
+  onAction: "#ffffff",
   lamp: "#ffc857",
-  lampInk: "#ffc857",
-  onLamp: "#14100a",
-  tone: { critical: "#ff6b6e", high: "#ff9150", medium: "#ffbd4f", low: "#69a8ff", info: "#a9b4c8", ok: "#5fd98f" },
-  fill: FILLS,
-  glow: 0.16,
+  spark: "#e8a317",
+  onLamp: "#130f0c",
+  toggle: "#130f0c",
+  tone: { danger: "#b3261e", warn: "#8f5a00", info: "#6b6560" },
 } as const;
 
-type Shape<T> = { readonly [K in keyof T]: T[K] extends string ? string : T[K] extends number ? number : Shape<T[K]> };
-export type Palette = Shape<typeof NIGHT>;
-export type Tone = keyof typeof FILLS;
+type Shape<T> = { readonly [K in keyof T]: T[K] extends string ? string : Shape<T[K]> };
+export type Palette = Shape<typeof DAY>;
+export type Tone = keyof Palette["tone"];
 
-const DAY: Palette = {
-  ground: "#f1f3f8",
-  card: "#ffffff",
-  shade: "#eef1f6",
-  pressed: "#e4e8f0",
-  line: "#dfe4ec",
-  lineStrong: "#c3cbd8",
-  title: "#0e1525",
-  strong: "#253046",
-  text: "#435069",
-  label: "#576379",
+const NIGHT: Palette = {
+  ground: "#12100e",
+  card: "#1b1816",
+  tray: "#1a1715",
+  pressed: "#292522",
+  raised: "#48413c",
+  line: "#2b2724",
+  lineStrong: "#423c37",
+  dot: "#312c28",
+  title: "#f7f4f1",
+  text: "#a8a19a",
+  action: "#f7f4f1",
+  onAction: "#130f0c",
   lamp: "#ffc857",
-  lampInk: "#8a5400",
-  onLamp: "#14100a",
-  tone: { critical: "#c01d2b", high: "#b2420c", medium: "#8f5a00", low: "#1f5fc4", info: "#4f5d78", ok: "#1b7a3b" },
-  fill: FILLS,
-  glow: 0.3,
+  spark: "#ffc857",
+  onLamp: "#130f0c",
+  toggle: "#b8811a",
+  tone: { danger: "#ff8a80", warn: "#ffc857", info: "#a8a19a" },
 };
 
 export const THEMES = ["auto", "day", "night"] as const;

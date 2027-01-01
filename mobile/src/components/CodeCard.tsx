@@ -42,7 +42,7 @@ function LinkCode({ content }: { readonly content: Extract<CodeContent, { type: 
         <Txt kind="title" selectable>{shown.site}</Txt>
         <Txt kind="code" selectable>{shown.url}</Txt>
       </Card>
-      {shown.warnings.map((warning) => <Notice key={warning} icon="medium" tone="medium">{warning}</Notice>)}
+      {shown.warnings.map((warning) => <Notice key={warning} icon="warn" tone="warn">{warning}</Notice>)}
       {found ? null : <Button title="Check where it goes" look="plain" icon="search" busy={working} onPress={() => void run(async () => setFound(await finalAddress(content.url)))} />}
       {found ? null : <Txt kind="small">{"This asks the site for its final address without opening the page. The site can see that someone asked."}</Txt>}
       <Button title="Open link" icon="web" onPress={() => void WebBrowser.openBrowserAsync(shown.url)} />

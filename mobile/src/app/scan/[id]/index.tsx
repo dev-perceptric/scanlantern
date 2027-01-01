@@ -1,30 +1,32 @@
 import { Stack, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { CodeCard } from "@/components/CodeCard";
 import { confirmDelete, problem } from "@/components/dialogs";
-import { Field } from "@/components/Field";
 import { BarIcon } from "@/components/header";
 import { PagePicture } from "@/components/PagePicture";
+import { Tray } from "@/components/Paper";
 import { Screen } from "@/components/Screen";
-import { Button, Empty, Icon, Notice, Row, Rows, SectionTitle, Txt } from "@/components/ui";
+import { Button, Empty, Notice, RADIUS, Segments, Tag, Txt } from "@/components/ui";
 import { hasCamera } from "@/lib/disk";
 import { useLibrary } from "@/lib/library";
 import { useTheme } from "@/lib/theme";
-import type { Kind } from "@/lib/types";
+import { detailOf } from "@/lib/title";
 import { useScan, useTask } from "@/lib/use-scan";
 
 const MAX_TITLE = 60;
-const KIND_TEXT: Readonly<Record<Exclude<Kind, "code">, readonly [string, string]>> = {
-  document: ["Document", "One PDF page for each scan."],
-  id: ["ID or passport", "Front and back on one sheet, at real size."],
-};
+const KINDS = [
+  { value: "document", label: "Document", text: "One PDF page for each scan." },
+  { value: "id", label: "ID or passport", text: "Front and back on one sheet, at real size." },
+] as const;
+const SHEET = 300;
 
 export default function ScanScreen(): ReactNode {
   const scan = useScan();
   const router = useRouter();
   const { add, change, remove, busy } = useLibrary();
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
+  const { width } = useWindowDimensions();
   const adding = useTask("That page didn't work");
   const [title, setTitle] = useState<string | null>(null);
 
@@ -45,38 +47,34 @@ export default function ScanScreen(): ReactNode {
     <>
       <Stack.Screen options={{ headerRight: scan.pages.length ? () => <BarIcon icon="share" label="Share" onPress={() => router.push(`/scan/${scan.id}/share`)} /> : undefined }} />
       <Screen>
-        <Field label="Name" value={title ?? scan.title} onChangeText={setTitle} onBlur={saveTitle} onSubmitEditing={saveTitle} maxLength={MAX_TITLE} returnKeyType="done" />
+        <View style={styles.head}>
+          <TextInput accessibilityLabel="Name" accessibilityHint="Change the name of this scan" value={title ?? scan.title} onChangeText={setTitle} onBlur={saveTitle} submitBehavior="blurAndSubmit" maxLength={MAX_TITLE} multiline rows={Platform.OS === "web" ? 1 : undefined} returnKeyType="done" keyboardAppearance={dark ? "dark" : "light"} selectionColor={colors.spark} style={[styles.name, { color: colors.title }]} />
+          <Tag icon={scan.kind}>{detailOf(scan)}</Tag>
+        </View>
 
         {scan.codes.map((code) => <CodeCard key={code.value} code={code} />)}
 
         {scan.pages.length ? (
-          <View style={styles.pages}>
-            {scan.pages.map((page, index) => (
-              <Pressable key={page.id} accessibilityRole="button" accessibilityLabel={`Edit page ${index + 1} of ${scan.pages.length}`} onPress={() => router.push({ pathname: "/scan/[id]/page", params: { id: scan.id, page: page.id } })} style={({ pressed }) => [styles.page, pressed && styles.pressed]}>
-                <PagePicture page={page} label={`Page ${index + 1}`} width="100%" />
-                <Txt kind="label" style={styles.center}>{`Page ${index + 1}`}</Txt>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-
-        {scan.pages.length ? (
           <>
+            <Tray light={0.35} style={styles.tray}>
+              {scan.pages.map((page, index) => (
+                <Pressable key={page.id} accessibilityRole="button" accessibilityLabel={`Edit page ${index + 1} of ${scan.pages.length}`} onPress={() => router.push({ pathname: "/scan/[id]/page", params: { id: scan.id, page: page.id } })} style={({ pressed }) => [styles.page, pressed && styles.pressed]}>
+                  <PagePicture page={page} label={`Page ${index + 1}`} width={Math.min(scan.pages.length > 1 ? (width - 112) / 2 : width - 104, (SHEET * page.width) / page.height)} />
+                  {scan.pages.length > 1 ? <Txt kind="code" shade="title">{String(index + 1)}</Txt> : null}
+                </Pressable>
+              ))}
+            </Tray>
+            <Txt kind="small">{scan.kind === "id" && scan.pages.every((page) => !page.marks.length) ? "Sending this to someone? Tap a page to black out numbers they don't need." : "Tap a page to sign it, clean it up or black something out."}</Txt>
             <Button title="Share" icon="share" onPress={() => router.push(`/scan/${scan.id}/share`)} />
-            <Button title={busy ?? (scan.kind === "id" && scan.pages.length === 1 ? "Add the back" : "Add a page")} look="plain" icon="camera" busy={adding.working} onPress={() => void adding.run(async () => void (await add(hasCamera() ? "camera" : "photos", scan.id)))} />
-            <Button title="See the text" look="plain" icon="text" onPress={() => router.push(`/scan/${scan.id}/text`)} />
-            {scan.kind === "id" && scan.pages.every((page) => !page.marks.length) ? <Notice icon="mark">{"Sending this to someone? Tap a page to black out numbers they don't need."}</Notice> : null}
-            <SectionTitle>Save as</SectionTitle>
-            <Rows
-              items={["document", "id"] as const}
-              keyOf={(kind) => kind}
-              render={(kind) => (
-                <Row chevron={false} label={KIND_TEXT[kind].join(". ")} selected={scan.kind === kind} onPress={() => void change(scan.id, { kind }).catch((error: unknown) => problem("That didn't save", error))} right={scan.kind === kind ? <Icon name="check" color={colors.lampInk} /> : null}>
-                  <Txt kind="strong">{KIND_TEXT[kind][0]}</Txt>
-                  <Txt kind="small">{KIND_TEXT[kind][1]}</Txt>
-                </Row>
-              )}
-            />
+            <View style={styles.pair}>
+              <Button title={busy ?? (scan.kind === "id" && scan.pages.length === 1 ? "Add back" : "Add page")} look="plain" icon="camera" busy={adding.working} onPress={() => void adding.run(async () => void (await add(hasCamera() ? "camera" : "photos", scan.id)))} style={styles.half} />
+              <Button title="Text" look="plain" icon="text" onPress={() => router.push(`/scan/${scan.id}/text`)} style={styles.half} />
+            </View>
+            <View style={styles.kind}>
+              <Txt kind="heading">Save as</Txt>
+              <Segments options={KINDS} value={scan.kind === "id" ? "id" : "document"} onChange={(kind) => void change(scan.id, { kind }).catch((error: unknown) => problem("That didn't save", error))} />
+              <Txt kind="small">{KINDS.find(({ value }) => value === scan.kind)?.text}</Txt>
+            </View>
           </>
         ) : null}
         <Button title="Delete scan" look="danger" icon="trash" onPress={askDelete} />
@@ -85,4 +83,13 @@ export default function ScanScreen(): ReactNode {
   );
 }
 
-const styles = StyleSheet.create({ center: { textAlign: "center" }, pressed: { opacity: 0.7 }, pages: { flexDirection: "row", flexWrap: "wrap", gap: 16 }, page: { flexGrow: 1, flexBasis: "44%", maxWidth: 420, gap: 6 } });
+const styles = StyleSheet.create({
+  pressed: { opacity: 0.7 },
+  head: { gap: 10 },
+  name: { padding: 0, fontFamily: "Newsreader-Display", fontSize: 36, lineHeight: 40, letterSpacing: -0.9 },
+  tray: { borderRadius: RADIUS, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 24, paddingHorizontal: 20, paddingVertical: 32 },
+  page: { alignItems: "center", gap: 10 },
+  pair: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  half: { flexGrow: 1, flexBasis: "45%" },
+  kind: { gap: 12, paddingTop: 12 },
+});

@@ -5,7 +5,7 @@ import { DrawLayer } from "@/components/DrawLayer";
 import { BarText } from "@/components/header";
 import { PagePicture } from "@/components/PagePicture";
 import { Screen } from "@/components/Screen";
-import { Button, Empty, GAP, Txt } from "@/components/ui";
+import { Button, Empty, EDGE, Txt } from "@/components/ui";
 import { useLibrary } from "@/lib/library";
 import { placeSignature } from "@/lib/signature";
 import { useTheme } from "@/lib/theme";
@@ -31,7 +31,7 @@ export default function Sign(): ReactNode {
   const page = scan?.pages.find((item) => item.id === pageId);
   if (!scan || !page) return <Screen><Empty icon="document" title="This page is gone">It was deleted from this iPhone.</Empty></Screen>;
 
-  const sheetWidth = width - 2 * GAP;
+  const sheetWidth = width - 2 * EDGE;
   const sheetHeight = (sheetWidth * page.height) / page.width;
   const signature = placeSignature(strokes, spot ?? USUAL_SPOT, PAD_RATIO, page);
   const save = (): Promise<void> =>
@@ -71,4 +71,4 @@ export default function Sign(): ReactNode {
   );
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 }, top: { padding: GAP, gap: 12 }, pad: { width: "100%", borderRadius: 14, borderWidth: 1, backgroundColor: "#ffffff", overflow: "hidden" }, pair: { flexDirection: "row", gap: 10 } });
+const styles = StyleSheet.create({ fill: { flex: 1 }, top: { padding: EDGE, gap: 12 }, pad: { width: "100%", borderRadius: 14, borderWidth: 1, backgroundColor: "#ffffff", overflow: "hidden" }, pair: { flexDirection: "row", gap: 10 } });

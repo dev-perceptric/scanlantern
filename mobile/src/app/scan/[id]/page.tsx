@@ -5,15 +5,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DrawLayer } from "@/components/DrawLayer";
 import { confirmDelete } from "@/components/dialogs";
 import { PagePicture } from "@/components/PagePicture";
+import { Rule, Tray } from "@/components/Paper";
 import { Screen } from "@/components/Screen";
-import { Button, Empty, GAP, Icon, TOUCH, Txt, type IconName } from "@/components/ui";
+import { Button, Empty, GAP, Icon, Segments, TOUCH, Txt, type IconName } from "@/components/ui";
 import { useLibrary } from "@/lib/library";
 import { move } from "@/lib/page";
 import { useTheme } from "@/lib/theme";
 import { FILTERS, type Filter } from "@/lib/types";
 import { useScan, useTask } from "@/lib/use-scan";
 
-const FILTER_LABEL: Readonly<Record<Filter, string>> = { clean: "Clean", original: "Original", gray: "Gray", ink: "Black and white" };
+const FILTER_LABEL: Readonly<Record<Filter, string>> = { clean: "Clean", original: "Original", gray: "Gray", ink: "Ink" };
 /** Room for the title bar and the tools. */
 const CHROME = 320;
 const MIN_PAGE = 240;
@@ -21,9 +22,11 @@ const MIN_PAGE = 240;
 function Tool({ icon, label, onPress, disabled = false, on = false }: { readonly icon: IconName; readonly label: string; readonly onPress: () => void; readonly disabled?: boolean; readonly on?: boolean }): ReactNode {
   const { colors } = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected: on }} disabled={disabled} onPress={onPress} style={[styles.tool, on && { backgroundColor: colors.pressed }, disabled && styles.off]}>
-      <Icon name={icon} size={22} color={on ? colors.lampInk : colors.title} />
-      <Txt kind="label" shade={on ? "lampInk" : "text"} numberOfLines={1} maxFontSizeMultiplier={1.4}>{label}</Txt>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected: on }} disabled={disabled} onPress={onPress} style={[styles.tool, disabled && styles.off]}>
+      <View style={[styles.toolIcon, on && { backgroundColor: colors.lamp }]}>
+        <Icon name={icon} size={21} color={on ? colors.onLamp : colors.title} />
+      </View>
+      <Txt kind="label" shade="title" numberOfLines={1} maxFontSizeMultiplier={1.4}>{label}</Txt>
     </Pressable>
   );
 }
@@ -55,14 +58,15 @@ export default function PageScreen(): ReactNode {
   return (
     <View style={[styles.fill, { backgroundColor: colors.ground }]}>
       <Stack.Screen options={{ title: scan.pages.length > 1 ? `Page ${index + 1} of ${scan.pages.length}` : "Edit page" }} />
-      <View style={styles.stage}>
+      <Tray style={styles.stage}>
         <PagePicture page={page} label={`Page ${index + 1}`} width={pageWidth}>
           {mode === "mark" && !working ? <DrawLayer mode="box" color="#000000" onBox={(box) => void run(() => editPage(scan.id, page.id, { marks: [...page.marks, box] }))} /> : null}
           {working ? <View style={styles.cover}><ActivityIndicator size="large" color="#ffffff" /></View> : null}
         </PagePicture>
-      </View>
+      </Tray>
 
-      <View style={[styles.panel, { borderColor: colors.line, paddingBottom: insets.bottom + 8 }]}>
+      <Rule />
+      <View style={[styles.panel, { paddingBottom: insets.bottom + 8 }]}>
         {mode === "mark" ? (
           <>
             <Txt kind="small" style={styles.center}>{"Drag over anything you want to hide. It's blacked out in what you share, and its text is removed too."}</Txt>
@@ -73,10 +77,8 @@ export default function PageScreen(): ReactNode {
           </>
         ) : mode === "filter" ? (
           <>
-            <View style={styles.filters}>
-              {FILTERS.map((filter) => <Button key={filter} title={FILTER_LABEL[filter]} look={page.filter === filter ? "lamp" : "plain"} disabled={working} onPress={() => void run(() => editPage(scan.id, page.id, { filter }))} style={styles.filter} />)}
-            </View>
-            <Button title="Done" look="text" onPress={() => setMode("view")} />
+            <Segments options={FILTERS.map((filter) => ({ value: filter, label: FILTER_LABEL[filter] }))} value={page.filter} disabled={working} onChange={(filter) => void run(() => editPage(scan.id, page.id, { filter }))} />
+            <Button title="Done" onPress={() => setMode("view")} />
           </>
         ) : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tools}>
@@ -100,10 +102,9 @@ const styles = StyleSheet.create({
   center: { textAlign: "center" },
   stage: { flex: 1, alignItems: "center", justifyContent: "center", padding: GAP },
   cover: { ...StyleSheet.absoluteFill, backgroundColor: "#00000080", alignItems: "center", justifyContent: "center" },
-  panel: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, paddingHorizontal: GAP, gap: 12 },
+  panel: { paddingTop: 12, paddingHorizontal: GAP, gap: 12 },
   pair: { flexDirection: "row", gap: 10 },
-  filters: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  filter: { flexGrow: 1, flexBasis: "45%" },
   tools: { flexGrow: 1, justifyContent: "space-around", gap: 4 },
+  toolIcon: { width: 40, height: 32, alignItems: "center", justifyContent: "center" },
   tool: { minWidth: 76, minHeight: TOUCH + 16, paddingHorizontal: 6, borderRadius: 10, alignItems: "center", justifyContent: "center", gap: 4 },
 });

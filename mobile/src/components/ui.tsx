@@ -5,36 +5,40 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, t
 import { useTheme, type Palette, type Tone } from "@/lib/theme";
 
 export const FONTS = {
-  "DINish-Regular": require("../../assets/fonts/DINishWide-Regular.ttf"),
-  "DINish-SemiBold": require("../../assets/fonts/DINishWide-SemiBold.ttf"),
-  "DINish-Bold": require("../../assets/fonts/DINishWide-Bold.ttf"),
-  "DINish-ExtraBold": require("../../assets/fonts/DINishWide-ExtraBold.ttf"),
-  "Ioskeley-Regular": require("../../assets/fonts/IoskeleyMono-Regular.ttf"),
-  "Ioskeley-SemiBold": require("../../assets/fonts/IoskeleyMono-SemiBold.ttf"),
+  "Newsreader-Display": require("../../assets/fonts/Newsreader-Display.ttf"),
+  "Inter-Regular": require("../../assets/fonts/Inter-Regular.ttf"),
+  "Inter-Medium": require("../../assets/fonts/Inter-Medium.ttf"),
+  "Inter-SemiBold": require("../../assets/fonts/Inter-SemiBold.ttf"),
+  "Plex-Mono": require("../../assets/fonts/IBMPlexMono-Regular.ttf"),
 } as const;
 
 export const TOUCH = 44;
 export const GAP = 16;
-const RADIUS = 14;
+/** The space between a screen's edge and what is on it. */
+export const EDGE = 20;
+export const RADIUS = 12;
+const PILL = 99;
 
 const TYPE = {
-  title: { fontFamily: "DINish-Bold", fontSize: 26, lineHeight: 31, letterSpacing: -0.4 },
-  heading: { fontFamily: "DINish-Bold", fontSize: 20, lineHeight: 25, letterSpacing: -0.2 },
-  body: { fontFamily: "DINish-Regular", fontSize: 16, lineHeight: 24 },
-  strong: { fontFamily: "DINish-SemiBold", fontSize: 16, lineHeight: 22 },
-  small: { fontFamily: "DINish-Regular", fontSize: 14, lineHeight: 20 },
-  label: { fontFamily: "DINish-SemiBold", fontSize: 13, lineHeight: 18 },
-  code: { fontFamily: "Ioskeley-Regular", fontSize: 13, lineHeight: 20 },
+  display: { fontFamily: "Newsreader-Display", fontSize: 42, lineHeight: 45, letterSpacing: -1.1 },
+  title: { fontFamily: "Newsreader-Display", fontSize: 31, lineHeight: 36, letterSpacing: -0.7 },
+  heading: { fontFamily: "Newsreader-Display", fontSize: 24, lineHeight: 29, letterSpacing: -0.4 },
+  body: { fontFamily: "Inter-Regular", fontSize: 16, lineHeight: 24, letterSpacing: -0.1 },
+  strong: { fontFamily: "Inter-Medium", fontSize: 16, lineHeight: 22, letterSpacing: -0.1 },
+  small: { fontFamily: "Inter-Regular", fontSize: 14, lineHeight: 20 },
+  label: { fontFamily: "Inter-Medium", fontSize: 13, lineHeight: 18 },
+  code: { fontFamily: "Plex-Mono", fontSize: 13, lineHeight: 19 },
 } satisfies Readonly<Record<string, TextStyle>>;
 
 type Kind = keyof typeof TYPE;
-type Shade = "title" | "strong" | "text" | "label" | "lampInk" | "onLamp" | Tone;
+type Shade = "title" | "text" | "onAction" | "onLamp" | Tone;
 
-const TONES: readonly string[] = ["critical", "high", "medium", "low", "info", "ok"];
+const TONES: readonly string[] = ["danger", "warn", "info"];
 const isTone = (shade: Shade): shade is Tone => TONES.includes(shade);
 const shadeOf = (colors: Palette, shade: Shade): string => (isTone(shade) ? colors.tone[shade] : colors[shade]);
 
-const DEFAULT_SHADE: Readonly<Record<Kind, Shade>> = { title: "title", heading: "title", body: "text", strong: "title", small: "text", label: "label", code: "strong" };
+const HEADINGS: readonly Kind[] = ["display", "title", "heading"];
+const DEFAULT_SHADE: Readonly<Record<Kind, Shade>> = { display: "title", title: "title", heading: "title", body: "title", strong: "title", small: "text", label: "text", code: "text" };
 
 interface TxtProps extends Omit<TextProps, "style"> {
   readonly kind?: Kind;
@@ -44,8 +48,7 @@ interface TxtProps extends Omit<TextProps, "style"> {
 
 export function Txt({ kind = "body", shade, style, ...rest }: TxtProps): ReactNode {
   const { colors } = useTheme();
-  const heading = kind === "title" || kind === "heading";
-  return <Text accessibilityRole={heading ? "header" : undefined} {...rest} style={[TYPE[kind], { color: shadeOf(colors, shade ?? DEFAULT_SHADE[kind]) }, style]} />;
+  return <Text accessibilityRole={HEADINGS.includes(kind) ? "header" : undefined} {...rest} style={[TYPE[kind], { color: shadeOf(colors, shade ?? DEFAULT_SHADE[kind]) }, style]} />;
 }
 
 /** SF Symbols on iPhone. The second name is the look-alike used when previewing in a browser. */
@@ -53,7 +56,7 @@ const ICONS = {
   chevron: ["chevron.right", "chevron_right"],
   down: ["chevron.down", "keyboard_arrow_down"],
   settings: ["gearshape", "settings"],
-  medium: ["exclamationmark.triangle.fill", "warning"],
+  warn: ["exclamationmark.triangle.fill", "warning"],
   info: ["info.circle", "info"],
   check: ["checkmark", "check"],
   copy: ["doc.on.doc", "content_copy"],
@@ -92,7 +95,7 @@ export function Card({ children, style }: { readonly children: ReactNode; readon
 
 export function Divider(): ReactNode {
   const { colors } = useTheme();
-  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.lineStrong, marginLeft: GAP }} />;
+  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: GAP }} />;
 }
 
 /** Puts a thin line between its children. */
@@ -126,7 +129,7 @@ export function Row({ children, onPress, label, hint, selected, disabled, right,
     <>
       <View style={styles.fill}>{children}</View>
       {right}
-      {chevron ? <Icon name="chevron" size={13} color={colors.label} /> : null}
+      {chevron ? <Icon name="chevron" size={13} color={colors.text} /> : null}
     </>
   );
   if (!onPress) return <View style={styles.row}>{body}</View>;
@@ -140,18 +143,18 @@ export function Row({ children, onPress, label, hint, selected, disabled, right,
 interface ButtonProps {
   readonly title: string;
   readonly onPress: () => void;
-  readonly look?: "lamp" | "plain" | "text" | "danger";
+  readonly look?: "main" | "plain" | "text" | "danger";
   readonly icon?: IconName;
   readonly busy?: boolean;
   readonly disabled?: boolean;
   readonly style?: StyleProp<ViewStyle>;
 }
 
-export function Button({ title, onPress, look = "lamp", icon, busy = false, disabled = false, style }: ButtonProps): ReactNode {
+export function Button({ title, onPress, look = "main", icon, busy = false, disabled = false, style }: ButtonProps): ReactNode {
   const { colors } = useTheme();
   const off = busy || disabled;
-  const ink = { lamp: colors.onLamp, plain: colors.title, text: colors.lampInk, danger: colors.tone.critical }[look];
-  const back = { lamp: colors.lamp, plain: colors.card, text: "transparent", danger: "transparent" }[look];
+  const ink = { main: colors.onAction, plain: colors.title, text: colors.title, danger: colors.tone.danger }[look];
+  const back = { main: colors.action, plain: colors.card, text: "transparent", danger: "transparent" }[look];
   return (
     <Pressable
       accessibilityRole="button"
@@ -159,7 +162,7 @@ export function Button({ title, onPress, look = "lamp", icon, busy = false, disa
       accessibilityState={{ disabled: off, busy }}
       disabled={off}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, { backgroundColor: back, borderColor: look === "plain" ? colors.lineStrong : "transparent" }, (pressed || disabled) && styles.faded, style]}
+      style={({ pressed }) => [styles.button, { backgroundColor: back, borderColor: look === "plain" ? colors.line : "transparent" }, look === "plain" && styles.lift, (pressed || disabled) && styles.faded, style]}
     >
       {busy ? <ActivityIndicator color={ink} /> : icon ? <Icon name={icon} size={17} color={ink} /> : null}
       <Txt kind="strong" style={[styles.buttonText, { color: ink }]}>{title}</Txt>
@@ -167,12 +170,51 @@ export function Button({ title, onPress, look = "lamp", icon, busy = false, disa
   );
 }
 
+export function RoundButton({ icon, label, onPress }: { readonly icon: IconName; readonly label: string; readonly onPress: () => void }): ReactNode {
+  const { colors } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.round, styles.lift, { backgroundColor: colors.card, borderColor: colors.line }, pressed && styles.faded]}>
+      <Icon name={icon} size={21} color={colors.title} />
+    </Pressable>
+  );
+}
+
+/** A few choices side by side, with the picked one raised. */
+export function Segments<T extends string>({ options, value, onChange, disabled = false }: { readonly options: readonly { readonly value: T; readonly label: string }[]; readonly value: T; readonly onChange: (value: T) => void; readonly disabled?: boolean }): ReactNode {
+  const { colors } = useTheme();
+  return (
+    <View accessibilityRole="radiogroup" style={[styles.segments, { backgroundColor: colors.pressed }]}>
+      {options.map((option) => {
+        const on = option.value === value;
+        return (
+          <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ checked: on, disabled }} disabled={disabled} onPress={() => onChange(option.value)} style={[styles.segment, on && styles.lift, { backgroundColor: on ? colors.raised : "transparent" }]}>
+            <Txt kind="label" shade={on ? "title" : "text"} style={styles.center}>{option.label}</Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A small typed note with its icon in a square. */
+export function Tag({ icon, children, lit = false }: { readonly icon: IconName; readonly children: string; readonly lit?: boolean }): ReactNode {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.tag, { backgroundColor: colors.card }]}>
+      <View style={[styles.tagIcon, { backgroundColor: lit ? colors.lamp : colors.action }]}>
+        <Icon name={icon} size={14} color={lit ? colors.onLamp : colors.onAction} />
+      </View>
+      <Txt kind="code" shade="title" style={styles.tagText}>{children}</Txt>
+    </View>
+  );
+}
+
 export function Notice({ icon = "info", tone = "info", children }: { readonly icon?: IconName; readonly tone?: Tone; readonly children: string }): ReactNode {
   const { colors } = useTheme();
   return (
-    <View accessibilityRole="alert" accessible style={[styles.notice, { backgroundColor: colors.shade, borderColor: colors.line }]}>
+    <View accessibilityRole="alert" accessible style={[styles.notice, { backgroundColor: colors.tray }]}>
       <Icon name={icon} size={18} color={colors.tone[tone]} />
-      <Txt kind="small" shade="strong" style={styles.fill}>{children}</Txt>
+      <Txt kind="small" shade="title" style={styles.fill}>{children}</Txt>
     </View>
   );
 }
@@ -184,12 +226,14 @@ export function SectionTitle({ children }: { readonly children: string }): React
 export function Empty({ icon, title, children, action }: { readonly icon: IconName; readonly title: string; readonly children: string; readonly action?: ReactNode }): ReactNode {
   const { colors } = useTheme();
   return (
-    <Card style={styles.empty}>
-      <Icon name={icon} size={30} color={colors.lampInk} />
-      <Txt kind="heading" style={styles.center}>{title}</Txt>
-      <Txt style={styles.center}>{children}</Txt>
+    <View style={styles.empty}>
+      <View style={[styles.emptyIcon, { backgroundColor: colors.action }]}>
+        <Icon name={icon} size={22} color={colors.onAction} />
+      </View>
+      <Txt kind="title">{title}</Txt>
+      <Txt shade="text">{children}</Txt>
       {action}
-    </Card>
+    </View>
   );
 }
 
@@ -199,7 +243,7 @@ export function Skeleton({ rows = 4 }: { readonly rows?: number }): ReactNode {
   return (
     <View accessible accessibilityLabel="Loading" accessibilityRole="progressbar" style={styles.skeleton}>
       {Array.from({ length: rows }, (_, index) => (
-        <View key={index} style={[styles.bone, { backgroundColor: colors.shade }]} />
+        <View key={index} style={[styles.bone, { backgroundColor: colors.tray }]} />
       ))}
     </View>
   );
@@ -211,11 +255,19 @@ const styles = StyleSheet.create({
   faded: { opacity: 0.55 },
   card: { borderRadius: RADIUS, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   row: { minHeight: 52, paddingHorizontal: GAP, paddingVertical: 12, flexDirection: "row", alignItems: "center", gap: 12 },
-  button: { minHeight: 50, paddingHorizontal: 18, paddingVertical: 12, borderRadius: RADIUS, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  lift: { shadowColor: "#130f0c", shadowOpacity: 0.07, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+  button: { minHeight: 50, paddingHorizontal: 20, paddingVertical: 12, borderRadius: PILL, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9 },
   buttonText: { flexShrink: 1, textAlign: "center" },
-  notice: { flexDirection: "row", alignItems: "flex-start", gap: 10, padding: 14, borderRadius: RADIUS, borderWidth: StyleSheet.hairlineWidth },
-  section: { marginTop: 8 },
-  empty: { alignItems: "center", gap: 10, paddingHorizontal: 24, paddingVertical: 32 },
+  round: { width: 52, height: 52, borderRadius: PILL, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  segments: { flexDirection: "row", padding: 3, borderRadius: 24 },
+  segment: { flex: 1, minHeight: TOUCH, paddingHorizontal: 6, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  tag: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", maxWidth: "100%" },
+  tagIcon: { width: 28, minHeight: 28, alignSelf: "stretch", alignItems: "center", justifyContent: "center" },
+  tagText: { flexShrink: 1, paddingHorizontal: 9, paddingVertical: 4 },
+  notice: { flexDirection: "row", alignItems: "flex-start", gap: 10, padding: 14, borderRadius: RADIUS },
+  section: { marginTop: 16 },
+  empty: { alignItems: "flex-start", gap: 14, paddingVertical: 28 },
+  emptyIcon: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
   skeleton: { gap: 12 },
   bone: { height: 72, borderRadius: RADIUS },
 });

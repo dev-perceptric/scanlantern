@@ -18,10 +18,10 @@ function Screens(): ReactNode {
   const bar = useBarOptions();
   const base = dark ? DarkTheme : DefaultTheme;
   return (
-    <NavigationTheme value={{ ...base, colors: { ...base.colors, primary: colors.lampInk, background: colors.ground, card: colors.card, text: colors.title, border: colors.line } }}>
+    <NavigationTheme value={{ ...base, colors: { ...base.colors, primary: colors.title, background: colors.ground, card: colors.card, text: colors.title, border: colors.line } }}>
       <StatusBar style={dark ? "light" : "dark"} />
       <Stack screenOptions={bar}>
-        <Stack.Screen name="index" options={{ title: "Scans", headerLargeTitleEnabled: true }} />
+        <Stack.Screen name="index" options={{ headerShown: false, title: "Scans" }} />
         <Stack.Screen name="scan/[id]/index" options={{ title: "" }} />
         <Stack.Screen name="scan/[id]/page" options={{ title: "Edit page", gestureEnabled: false }} />
         <Stack.Screen name="scan/[id]/text" options={{ title: "Text" }} />
