@@ -163,9 +163,9 @@ export const badJson = (): NextResponse => apiError(HTTP.badRequest, "bad_json",
 
 // ---------- JSON shapes ----------
 
-const iso = (date: Date | null): string | null => (date ? date.toISOString() : null);
+export const iso = (date: Date | null): string | null => (date ? date.toISOString() : null);
 
-const severityCounts = (severities: readonly Severity[]): Readonly<Record<Severity, number>> =>
+export const severityCounts = (severities: readonly Severity[]): Readonly<Record<Severity, number>> =>
   Object.fromEntries(SEVERITIES.map((severity) => [severity, severities.filter((item) => item === severity).length])) as Record<Severity, number>; // every severity is filled in
 
 export function targetJson(target: TargetRow): Record<string, unknown> {
